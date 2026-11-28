@@ -1,15 +1,20 @@
-import { QinOrmDatabase as Db, QinOrmHibernateSmokeTestMain, UserQin } from "java:com.qin.orm";
+import { QinOrmDatabase as Db, QinOrmHibernateSmokeTestMain, User } from "java:com.qin.orm";
 
 const fixture = QinOrmHibernateSmokeTestMain.database();
 const manager = fixture.createEntityManager();
 QinOrmHibernateSmokeTestMain.seed(manager);
 manager.close();
 
-const User = new UserQin();
 const db = new Db("jdbc:h2:mem:", "sa", "", "qin_orm");
 const a = db.select(1);
 const b = db.select(User.id).where(User.id.eq(1002));
+const column = User.id;
+const c = db.select(column).where(column.eq(1003));
+const instance = new User();
 console.log(a);
 console.log(b);
+console.log(c);
+console.log(User.KIND);
+console.log(instance.id);
 db.close();
 fixture.close();

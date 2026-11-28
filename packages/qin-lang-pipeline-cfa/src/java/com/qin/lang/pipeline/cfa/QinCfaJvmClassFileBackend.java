@@ -1978,7 +1978,7 @@ public final class QinCfaJvmClassFileBackend {
             Map<String, LocalBinding> localBindings,
             int nextLocalSlot,
             QinCfaProgram.BuiltinCallExpression builtinCallExpression) {
-        StaticCallMethod staticCallMethod = staticCallMethodOrNull(builtinCallExpression);
+        StaticCallMethod staticCallMethod = staticCallMethodOrNull(builtinCallExpression, bindings, localBindings);
         if (staticCallMethod == null) {
             return false;
         }
@@ -2775,6 +2775,11 @@ public final class QinCfaJvmClassFileBackend {
             return;
         }
 
+        if (expression instanceof QinCfaProgram.JavaClassLiteralExpression
+                && parameterType.isAssignableFrom(Class.class)) {
+            emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
+            return;
+        }
         if (expression instanceof QinCfaProgram.JavaNewExpression javaNewExpression
                 && isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)) {
             emitJavaNewExpression(code, javaNewExpression);
@@ -2804,7 +2809,7 @@ public final class QinCfaJvmClassFileBackend {
         }
         if (expression instanceof QinCfaProgram.BuiltinCallExpression builtinCallExpression
                 && (isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)
-                    || isJavaMemberAssignable(builtinCallExpression, parameterType, bindings, localBindings))) {
+                    || isScopedJavaArgumentAssignable(builtinCallExpression, parameterType, bindings, localBindings))) {
             emitBuiltinCallAsObject(
                     code,
                     generatedClassDesc,
@@ -3748,7 +3753,7 @@ public final class QinCfaJvmClassFileBackend {
         }
         Map<QinCfaProgram.Expression, Class<?>> memberTypes = new LinkedHashMap<>();
         for (QinCfaProgram.Expression argument : arguments) {
-            Class<?> type = javaMemberType(argument, bindings, localBindings);
+            Class<?> type = scopedJavaArgumentType(argument, bindings, localBindings);
             if (type != null) {
                 memberTypes.put(argument, type);
             }
@@ -4240,13 +4245,36 @@ public final class QinCfaJvmClassFileBackend {
         return parameterType.isAssignableFrom(memberType) ? (parameterType == memberType ? 0 : 1) : -1;
     }
 
-    private boolean isJavaMemberAssignable(
+    private boolean isScopedJavaArgumentAssignable(
             QinCfaProgram.Expression expression,
             Class<?> parameterType,
             Map<String, DeclarationBinding> bindings,
             Map<String, LocalBinding> localBindings) {
-        Class<?> memberType = javaMemberType(expression, bindings, localBindings);
-        return !parameterType.isPrimitive() && memberType != null && parameterType.isAssignableFrom(memberType);
+        Class<?> type = scopedJavaArgumentType(expression, bindings, localBindings);
+        return !parameterType.isPrimitive() && type != null && parameterType.isAssignableFrom(type);
+    }
+
+    private Class<?> scopedJavaArgumentType(
+            QinCfaProgram.Expression expression,
+            Map<String, DeclarationBinding> bindings,
+            Map<String, LocalBinding> localBindings) {
+        if (!(expression instanceof QinCfaProgram.BuiltinCallExpression builtin)) {
+            return null;
+        }
+        Class<?> memberType = javaMemberType(builtin, bindings, localBindings);
+        if (memberType != null) {
+            return memberType;
+        }
+        StaticCallMethod call = staticCallMethodOrNull(builtin, bindings, localBindings);
+        if (call == null) {
+            return null;
+        }
+        try {
+            return resolveInstanceMethod(call.ownerClass().getName(), call.methodName(), call.arguments(),
+                    bindings, localBindings).returnType();
+        } catch (IllegalArgumentException unresolved) {
+            return null;
+        }
     }
 
     private Class<?> javaMemberType(
@@ -4518,6 +4546,9 @@ public final class QinCfaJvmClassFileBackend {
     private Class<?> staticExpressionType(
             QinCfaProgram.Expression expression,
             Map<String, LocalBinding> localBindings) {
+        if (expression instanceof QinCfaProgram.JavaClassLiteralExpression) {
+            return Class.class;
+        }
         if (expression instanceof QinCfaProgram.IdentifierReference identifierReference) {
             LocalBinding localBinding = localBindings.get(identifierReference.name());
             return localBinding == null ? null : localBinding.staticType();
@@ -4960,6 +4991,13 @@ public final class QinCfaJvmClassFileBackend {
     }
 
     private StaticCallMethod staticCallMethodOrNull(QinCfaProgram.BuiltinCallExpression builtinCallExpression) {
+        return staticCallMethodOrNull(builtinCallExpression, Map.of(), Map.of());
+    }
+
+    private StaticCallMethod staticCallMethodOrNull(
+            QinCfaProgram.BuiltinCallExpression builtinCallExpression,
+            Map<String, DeclarationBinding> bindings,
+            Map<String, LocalBinding> localBindings) {
         if (!"Global".equals(builtinCallExpression.receiverName())
                 || !"__qin_call_method__".equals(builtinCallExpression.methodName())
                 || builtinCallExpression.arguments().size() < 2
@@ -4967,7 +5005,14 @@ public final class QinCfaJvmClassFileBackend {
             return null;
         }
         QinCfaProgram.Expression receiver = builtinCallExpression.arguments().get(0);
-        Class<?> ownerClass = staticExpressionType(receiver);
+        Class<?> ownerClass = staticExpressionType(receiver, localBindings);
+        if (ownerClass == null && receiver instanceof QinCfaProgram.IdentifierReference name
+                && !localBindings.containsKey(name.name())) {
+            DeclarationBinding binding = bindings.get(name.name());
+            if (binding != null && binding.initializer() instanceof QinCfaProgram.StaticMethodCallExpression call) {
+                ownerClass = staticExpressionType(call);
+            }
+        }
         if (ownerClass == null || ownerClass.isPrimitive() || ownerClass == Object.class) {
             return null;
         }

@@ -6,16 +6,14 @@ transactions. Spring Data JPA repositories remain responsible for CRUD.
 
 ## Standalone scalar queries
 
-Put the Qin ORM library, a Jakarta Persistence 3.2 provider such as Hibernate
-ORM, and the database's JDBC driver on the application runtime classpath.
-Generate `UserQin` from the JPA `User` entity with the Qin ORM annotation
-processor.
+Put the compiled JPA entity and Qin ORM on the Qin compiler classpath. Add
+a Jakarta Persistence 3.2 provider such as Hibernate ORM and the database's
+JDBC driver to the runtime classpath.
 
 ```ts
 import { QinOrmDatabase as Db } from "java:com.qin.orm";
-import { UserQin } from "java:com.example";
+import { User } from "java:com.example";
 
-const User = new UserQin();
 const db = new Db("jdbc:postgresql://localhost:5432", username, password, "accounts");
 const a = db.select(1);
 const b = db.select(User.id).where(User.id.eq(1002));
@@ -24,9 +22,13 @@ console.log(b); // 1002 when the row exists
 db.close();
 ```
 
-`select(1)` executes a parameterized integer query. A column supplies its
-entity type, so `select(User.id)` infers the JPQL `FROM` and uses the entity's
-JPA mapping. `where` executes the single-result query and binds the value.
+`select(1)` executes a parameterized integer query. In Qin JVM code, `User.id`
+on the imported `@Entity` class is a column reference. It carries the entity
+class, JPA property name and Java type. Qin infers the JPQL `FROM` from that
+reference, and JPA applies the table and column mappings. Use `@Table` to
+specify a physical table name explicitly. Instance access such as `user.id`
+reads the value of an entity object. `where` executes the single-result
+query and binds the value.
 It returns `null` for no match and throws `NonUniqueResultException` for
 multiple matches. Use `.one()` or `.all()` to execute without a filter.
 Qin uses `=` for assignment. Use `.eq(value)` for a query comparison.

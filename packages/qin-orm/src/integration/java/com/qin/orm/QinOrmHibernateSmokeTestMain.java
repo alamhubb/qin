@@ -135,8 +135,8 @@ public final class QinOrmHibernateSmokeTestMain {
     }
 
     private static void checkStandaloneQueries(QinOrmSession session) {
-        var user = new UserQin();
-        check(1002L, session.select(user.id).where(user.id.eq(1002L)).one());
+        var id = QinOrm.column(User.class, "id", Long.class);
+        check(1002L, session.select(id).where(id.eq(1002L)).one());
         check("jdbc:postgresql://localhost:5432/balance?sslmode=require",
                 QinOrmDatabase.resolveJdbcUrl("postgresql://localhost:5432?sslmode=require", "balance"));
         check("jdbc:postgresql://localhost:5432/balance",
@@ -145,11 +145,11 @@ public final class QinOrmHibernateSmokeTestMain {
         var db = new QinOrmDatabase("jdbc:h2:mem:", "sa", "", "qin_orm");
         try (db) {
             check(1, db.select(1));
-            check(1002L, db.select(user.id).where(user.id.eq(1002L)));
-            check(null, db.select(user.id).where(user.id.eq(9999L)));
-            check(2, db.select(user.id).all().size());
+            check(1002L, db.select(id).where(id.eq(1002L)));
+            check(null, db.select(id).where(id.eq(9999L)));
+            check(2, db.select(id).all().size());
             try {
-                db.select(user.id).one();
+                db.select(id).one();
                 throw new AssertionError("Expected NonUniqueResultException");
             } catch (NonUniqueResultException expected) {
                 // A scalar query must not arbitrarily choose one of several rows.
@@ -188,19 +188,6 @@ public final class QinOrmHibernateSmokeTestMain {
     }
 
     public record Summary(long customerId, long total) {
-    }
-
-    @Entity(name = "AccountUser")
-    @Table(name = "qin_user")
-    public static class User {
-        @Id long id;
-
-        protected User() {
-        }
-
-        User(long id) {
-            this.id = id;
-        }
     }
 
     @Entity

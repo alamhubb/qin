@@ -3917,6 +3917,12 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
             if (!declarationLookup.containsKey(objectName)
                     && (!computed || "Literal".equals(simpleName(propertyAst)))) {
                 String propertyName = extractMemberPropertyName(propertyAst);
+                if (!computed) {
+                    QinIrExpression column = QinJpaColumn.lower(javaImportLookup.get(objectName), propertyName);
+                    if (column != null) {
+                        return column;
+                    }
+                }
                 return new QinIrMemberAccessExpression(objectName, propertyName);
             }
         }
@@ -3940,9 +3946,15 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
         if (memberExpressionAst.object() instanceof Identifier objectIdentifier) {
             if (!declarationLookup.containsKey(objectIdentifier.name())
                     && (!memberExpressionAst.computed() || memberExpressionAst.property() instanceof Literal)) {
-                return new QinIrMemberAccessExpression(
-                        objectIdentifier.name(),
-                        extractMemberPropertyName(memberExpressionAst.property()));
+                String propertyName = extractMemberPropertyName(memberExpressionAst.property());
+                if (!memberExpressionAst.computed()) {
+                    QinIrExpression column = QinJpaColumn.lower(
+                            javaImportLookup.get(objectIdentifier.name()), propertyName);
+                    if (column != null) {
+                        return column;
+                    }
+                }
+                return new QinIrMemberAccessExpression(objectIdentifier.name(), propertyName);
             }
         }
 

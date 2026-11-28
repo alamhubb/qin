@@ -17,6 +17,10 @@ public final class QinOrm {
         return new QinOrmEntity<>(entityClass);
     }
 
+    public static <E, V> QinOrmColumn<E, V> column(Class<E> entityClass, String name, Class<V> type) {
+        return entity(entityClass).column(name, type);
+    }
+
     public static QinOrmSession session(EntityManager entityManager) {
         return new QinOrmSession(entityManager);
     }

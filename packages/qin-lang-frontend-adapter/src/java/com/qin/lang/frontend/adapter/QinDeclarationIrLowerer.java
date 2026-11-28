@@ -7375,6 +7375,12 @@ final class QinDeclarationIrLowerer {
         if (receiverName != null && QinJavaSdkAliasSupport.isKnownAlias(receiverName)) {
             return null;
         }
+        if (receiverName != null && !locals.containsKey(receiverName)) {
+            QinIrExpression column = QinJpaColumn.lower(javaImportLookup.get(receiverName), propertyName);
+            if (column != null) {
+                return column;
+            }
+        }
         QinIrObjectLiteral objectLiteral = fixedObjectLiteralExpressionOrNull(
                 receiverAst,
                 javaImportLookup,
