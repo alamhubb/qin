@@ -4,6 +4,45 @@ Qin ORM is an entity-first Qin query DSL that renders JPQL and executes it
 through the application's JPA `EntityManager`. It does not own entity writes or
 transactions. Spring Data JPA repositories remain responsible for CRUD.
 
+## Standalone scalar queries
+
+Put the Qin ORM library, a Jakarta Persistence 3.2 provider such as Hibernate
+ORM, and the database's JDBC driver on the application runtime classpath.
+Generate `UserQin` from the JPA `User` entity with the Qin ORM annotation
+processor.
+
+```ts
+import { QinOrmDatabase as Db } from "java:com.qin.orm";
+import { UserQin } from "java:com.example";
+
+const User = new UserQin();
+const db = new Db("jdbc:postgresql://localhost:5432", username, password, "accounts");
+const a = db.select(1);
+const b = db.select(User.id).where(User.id.eq(1002));
+console.log(a); // 1
+console.log(b); // 1002 when the row exists
+db.close();
+```
+
+`select(1)` executes a parameterized integer query. A column supplies its
+entity type, so `select(User.id)` infers the JPQL `FROM` and uses the entity's
+JPA mapping. `where` executes the single-result query and binds the value.
+It returns `null` for no match and throws `NonUniqueResultException` for
+multiple matches. Use `.one()` or `.all()` to execute without a filter.
+Qin uses `=` for assignment. Use `.eq(value)` for a query comparison.
+
+Use a PostgreSQL server URL with a separate database name, a full PostgreSQL
+JDBC URL with the matching name, or a complete JDBC URL with an empty database
+name. For H2 in-memory tests, pass `jdbc:h2:mem:` and the database name
+separately. The standalone connection opens JPA factories lazily, caches them
+by entity type, and releases them with `close()`. It uses the existing schema.
+
+With an application-managed `EntityManager`, `QinOrm.session(manager)` also
+supports `select(User.id)`. Its `where` remains chainable and `.one()` executes
+the scalar query.
+
+## JPQL queries
+
 ```java
 QinOrmSession db = QinOrm.session(entityManager);
 UserEntityQin User = new UserEntityQin();

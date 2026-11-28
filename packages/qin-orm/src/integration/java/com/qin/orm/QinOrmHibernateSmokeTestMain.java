@@ -4,6 +4,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Id;
+import jakarta.persistence.NonUniqueResultException;
 import jakarta.persistence.PersistenceConfiguration;
 import jakarta.persistence.Table;
 import org.springframework.data.domain.PageRequest;
@@ -100,6 +101,8 @@ public final class QinOrmHibernateSmokeTestMain {
             check(List.of(1L, 2L), db.nativeQuery("select row_number() over(order by id) from "
                             + paymentTable + " where customerId = :id")
                     .bind("id", 1L).as(Long.class).all());
+
+            checkStandaloneQueries(db);
         }
         System.out.println("QinOrmHibernateSmokeTestMain OK");
     }
@@ -109,6 +112,7 @@ public final class QinOrmHibernateSmokeTestMain {
                 .managedClass(Payment.class)
                 .managedClass(Customer.class)
                 .managedClass(City.class)
+                .managedClass(User.class)
                 .property(PersistenceConfiguration.JDBC_URL, "jdbc:h2:mem:qin_orm")
                 .property(PersistenceConfiguration.JDBC_USER, "sa")
                 .property(PersistenceConfiguration.SCHEMAGEN_DATABASE_ACTION, "drop-and-create")
@@ -124,8 +128,39 @@ public final class QinOrmHibernateSmokeTestMain {
         manager.persist(new Payment(2L, 1L, 50L, "active"));
         manager.persist(new Payment(3L, 2L, 30L, null));
         manager.persist(new Payment(4L, 9L, 30L, null));
+        manager.persist(new User(1002L));
+        manager.persist(new User(1003L));
         manager.getTransaction().commit();
         manager.clear();
+    }
+
+    private static void checkStandaloneQueries(QinOrmSession session) {
+        var user = new UserQin();
+        check(1002L, session.select(user.id).where(user.id.eq(1002L)).one());
+        check("jdbc:postgresql://localhost:5432/balance?sslmode=require",
+                QinOrmDatabase.resolveJdbcUrl("postgresql://localhost:5432?sslmode=require", "balance"));
+        check("jdbc:postgresql://localhost:5432/balance",
+                QinOrmDatabase.resolveJdbcUrl("jdbc:postgresql://localhost:5432/balance", "balance"));
+        expectIllegalArgument(() -> QinOrmDatabase.resolveJdbcUrl("jdbc:postgresql://localhost/other", "balance"));
+        var db = new QinOrmDatabase("jdbc:h2:mem:", "sa", "", "qin_orm");
+        try (db) {
+            check(1, db.select(1));
+            check(1002L, db.select(user.id).where(user.id.eq(1002L)));
+            check(null, db.select(user.id).where(user.id.eq(9999L)));
+            check(2, db.select(user.id).all().size());
+            try {
+                db.select(user.id).one();
+                throw new AssertionError("Expected NonUniqueResultException");
+            } catch (NonUniqueResultException expected) {
+                // A scalar query must not arbitrarily choose one of several rows.
+            }
+        }
+        try {
+            db.select(1);
+            throw new AssertionError("Expected a closed database to reject queries");
+        } catch (IllegalStateException expected) {
+            // Closing the standalone connection also closes its provider factories.
+        }
     }
 
     private static void check(Object expected, Object actual) {
@@ -153,6 +188,19 @@ public final class QinOrmHibernateSmokeTestMain {
     }
 
     public record Summary(long customerId, long total) {
+    }
+
+    @Entity(name = "AccountUser")
+    @Table(name = "qin_user")
+    public static class User {
+        @Id long id;
+
+        protected User() {
+        }
+
+        User(long id) {
+            this.id = id;
+        }
     }
 
     @Entity

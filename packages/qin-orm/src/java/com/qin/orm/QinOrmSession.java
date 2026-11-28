@@ -14,6 +14,11 @@ public final class QinOrmSession {
         return QinOrmSelect.entity(entity, entityManager);
     }
 
+    public <E, V> QinOrmSelect<E, V> select(QinOrmExpression<E, V> expression) {
+        Objects.requireNonNull(expression, "expression");
+        return select(QinOrm.entity(expression.entityClass()), expression);
+    }
+
     public <R> QinOrmNativeQuery<R> nativeQuery(String sql, Class<R> resultType) {
         return new QinOrmNativeQuery<>(entityManager, sql, resultType);
     }

@@ -799,11 +799,14 @@ public final class QinCfaJvmClassFileBackend {
         ResolvedMethod resolvedMethod = resolveInstanceMethod(
                 javaInstanceMethodCall.ownerBinaryName(),
                 javaInstanceMethodCall.methodName(),
-                javaInstanceMethodCall.arguments());
+                javaInstanceMethodCall.arguments(),
+                bindings,
+                Map.of());
 
         code.getstatic(generatedClassDesc, binding.fieldName(), OBJECT_DESC);
         emitJavaReceiverCast(code, resolvedMethod);
-        emitArgumentsForParameters(code, javaInstanceMethodCall.arguments(), resolvedMethod.parameterTypes());
+        emitArgumentsForParameters(code, javaInstanceMethodCall.arguments(), resolvedMethod.parameterTypes(),
+                resolvedMethod.parameterDescs(), generatedClassDesc, bindings, Map.of(), 0, resolvedMethod.varArgs());
         invokeInstanceMethod(code, resolvedMethod);
         discardReturnValue(code, resolvedMethod.returnType());
     }
@@ -832,7 +835,9 @@ public final class QinCfaJvmClassFileBackend {
         ResolvedMethod resolvedMethod = resolveInstanceMethod(
                 javaInstanceMethodCallExpression.ownerBinaryName(),
                 javaInstanceMethodCallExpression.methodName(),
-                javaInstanceMethodCallExpression.arguments());
+                javaInstanceMethodCallExpression.arguments(),
+                bindings,
+                localBindings);
 
         emitExpressionAsObject(
                 code,
@@ -865,11 +870,14 @@ public final class QinCfaJvmClassFileBackend {
         ResolvedMethod resolvedMethod = resolveInstanceMethod(
                 javaInstanceConsoleLog.ownerBinaryName(),
                 javaInstanceConsoleLog.methodName(),
-                javaInstanceConsoleLog.arguments());
+                javaInstanceConsoleLog.arguments(),
+                bindings,
+                Map.of());
 
         code.getstatic(generatedClassDesc, binding.fieldName(), OBJECT_DESC);
         emitJavaReceiverCast(code, resolvedMethod);
-        emitArgumentsForParameters(code, javaInstanceConsoleLog.arguments(), resolvedMethod.parameterTypes());
+        emitArgumentsForParameters(code, javaInstanceConsoleLog.arguments(), resolvedMethod.parameterTypes(),
+                resolvedMethod.parameterDescs(), generatedClassDesc, bindings, Map.of(), 0, resolvedMethod.varArgs());
         invokeInstanceMethod(code, resolvedMethod);
         emitBoxIfNeeded(code, resolvedMethod.returnType());
         code.invokestatic(JS_SDK_CONSOLE_DESC, "log", CONSOLE_LOG_SIGNATURE);
@@ -1977,7 +1985,9 @@ public final class QinCfaJvmClassFileBackend {
         ResolvedMethod resolvedMethod = resolveInstanceMethod(
                 staticCallMethod.ownerClass().getName(),
                 staticCallMethod.methodName(),
-                staticCallMethod.arguments());
+                staticCallMethod.arguments(),
+                bindings,
+                localBindings);
         emitExpressionAsObject(
                 code,
                 generatedClassDesc,
@@ -2793,7 +2803,8 @@ public final class QinCfaJvmClassFileBackend {
             return;
         }
         if (expression instanceof QinCfaProgram.BuiltinCallExpression builtinCallExpression
-                && isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)) {
+                && (isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)
+                    || isJavaMemberAssignable(builtinCallExpression, parameterType, bindings, localBindings))) {
             emitBuiltinCallAsObject(
                     code,
                     generatedClassDesc,
@@ -3722,11 +3733,27 @@ public final class QinCfaJvmClassFileBackend {
             String ownerBinaryName,
             String methodName,
             List<QinCfaProgram.Expression> arguments) {
+        return resolveInstanceMethod(ownerBinaryName, methodName, arguments, Map.of(), Map.of());
+    }
+
+    private ResolvedMethod resolveInstanceMethod(
+            String ownerBinaryName,
+            String methodName,
+            List<QinCfaProgram.Expression> arguments,
+            Map<String, DeclarationBinding> bindings,
+            Map<String, LocalBinding> localBindings) {
         ResolvedMethod generatedMethod = resolveGeneratedInstanceMethod(ownerBinaryName, methodName, arguments);
         if (generatedMethod != null) {
             return generatedMethod;
         }
-        ResolvedMethod resolvedMethod = resolveMethod(ownerBinaryName, methodName, arguments);
+        Map<QinCfaProgram.Expression, Class<?>> memberTypes = new LinkedHashMap<>();
+        for (QinCfaProgram.Expression argument : arguments) {
+            Class<?> type = javaMemberType(argument, bindings, localBindings);
+            if (type != null) {
+                memberTypes.put(argument, type);
+            }
+        }
+        ResolvedMethod resolvedMethod = resolveMethod(ownerBinaryName, methodName, arguments, memberTypes);
         if (resolvedMethod.staticMethod()) {
             throw new IllegalArgumentException("Method is static, expected instance method: "
                     + ownerBinaryName + "." + methodName);
@@ -3738,6 +3765,14 @@ public final class QinCfaJvmClassFileBackend {
             String ownerBinaryName,
             String methodName,
             List<QinCfaProgram.Expression> arguments) {
+        return resolveMethod(ownerBinaryName, methodName, arguments, Map.of());
+    }
+
+    private ResolvedMethod resolveMethod(
+            String ownerBinaryName,
+            String methodName,
+            List<QinCfaProgram.Expression> arguments,
+            Map<QinCfaProgram.Expression, Class<?>> memberTypes) {
         try {
             Class<?> ownerClass = resolveJavaClass(ownerBinaryName);
             Method comparatorFacadeMethod = findJavaComparatorFacadeMethod(ownerClass, methodName, arguments);
@@ -3754,7 +3789,7 @@ public final class QinCfaJvmClassFileBackend {
                 if (!method.getName().equals(methodName)) {
                     continue;
                 }
-                int score = compatibilityScore(arguments, method.getParameterTypes(), method.isVarArgs());
+                int score = compatibilityScore(arguments, method.getParameterTypes(), method.isVarArgs(), memberTypes);
                 if (score < 0) {
                     continue;
                 }
@@ -4075,8 +4110,16 @@ public final class QinCfaJvmClassFileBackend {
             List<QinCfaProgram.Expression> arguments,
             Class<?>[] parameterTypes,
             boolean varArgs) {
+        return compatibilityScore(arguments, parameterTypes, varArgs, Map.of());
+    }
+
+    private int compatibilityScore(
+            List<QinCfaProgram.Expression> arguments,
+            Class<?>[] parameterTypes,
+            boolean varArgs,
+            Map<QinCfaProgram.Expression, Class<?>> memberTypes) {
         if (varArgs) {
-            return varArgsCompatibilityScore(arguments, parameterTypes);
+            return varArgsCompatibilityScore(arguments, parameterTypes, memberTypes);
         }
         if (arguments.size() == 1
                 && arguments.get(0) instanceof QinCfaProgram.SpreadArgumentExpression) {
@@ -4087,7 +4130,7 @@ public final class QinCfaJvmClassFileBackend {
         }
         int total = 0;
         for (int i = 0; i < arguments.size(); i++) {
-            int parameterScore = compatibilityScore(arguments.get(i), parameterTypes[i]);
+            int parameterScore = compatibilityScore(arguments.get(i), parameterTypes[i], memberTypes);
             if (parameterScore < 0) {
                 return -1;
             }
@@ -4184,6 +4227,56 @@ public final class QinCfaJvmClassFileBackend {
             return staticType == parameterType ? 0 : 1;
         }
         return -1;
+    }
+
+    private int compatibilityScore(
+            QinCfaProgram.Expression argument,
+            Class<?> parameterType,
+            Map<QinCfaProgram.Expression, Class<?>> memberTypes) {
+        Class<?> memberType = memberTypes.get(argument);
+        if (memberType == null) {
+            return compatibilityScore(argument, parameterType);
+        }
+        return parameterType.isAssignableFrom(memberType) ? (parameterType == memberType ? 0 : 1) : -1;
+    }
+
+    private boolean isJavaMemberAssignable(
+            QinCfaProgram.Expression expression,
+            Class<?> parameterType,
+            Map<String, DeclarationBinding> bindings,
+            Map<String, LocalBinding> localBindings) {
+        Class<?> memberType = javaMemberType(expression, bindings, localBindings);
+        return !parameterType.isPrimitive() && memberType != null && parameterType.isAssignableFrom(memberType);
+    }
+
+    private Class<?> javaMemberType(
+            QinCfaProgram.Expression expression,
+            Map<String, DeclarationBinding> bindings,
+            Map<String, LocalBinding> localBindings) {
+        if (!(expression instanceof QinCfaProgram.BuiltinCallExpression member)
+                || !"Global".equals(member.receiverName()) || !"__qin_member_get__".equals(member.methodName())
+                || member.arguments().size() != 2
+                || !(member.arguments().get(1) instanceof QinCfaProgram.StringLiteral property)) {
+            return null;
+        }
+        QinCfaProgram.Expression receiver = member.arguments().getFirst();
+        Class<?> ownerType = staticExpressionType(receiver, localBindings);
+        if (ownerType == null && receiver instanceof QinCfaProgram.IdentifierReference name) {
+            DeclarationBinding binding = bindings.get(name.name());
+            if (!localBindings.containsKey(name.name()) && binding != null
+                    && binding.initializer() instanceof QinCfaProgram.JavaNewExpression initializer) {
+                ownerType = staticExpressionType(initializer, localBindings);
+            }
+        }
+        if (ownerType == null) {
+            return null;
+        }
+        try {
+            var field = ownerType.getField(property.value());
+            return Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() ? null : field.getType();
+        } catch (NoSuchFieldException ignored) {
+            return null;
+        }
     }
 
     private int generatedLocalArgumentMatchScore(
@@ -5087,7 +5180,10 @@ public final class QinCfaJvmClassFileBackend {
         return declaration == null || declaration.binaryName() == null ? "" : declaration.binaryName();
     }
 
-    private int varArgsCompatibilityScore(List<QinCfaProgram.Expression> arguments, Class<?>[] parameterTypes) {
+    private int varArgsCompatibilityScore(
+            List<QinCfaProgram.Expression> arguments,
+            Class<?>[] parameterTypes,
+            Map<QinCfaProgram.Expression, Class<?>> memberTypes) {
         if (parameterTypes.length == 0) {
             return -1;
         }
@@ -5097,7 +5193,7 @@ public final class QinCfaJvmClassFileBackend {
         }
         int total = 10;
         for (int i = 0; i < fixedCount; i++) {
-            int parameterScore = compatibilityScore(arguments.get(i), parameterTypes[i]);
+            int parameterScore = compatibilityScore(arguments.get(i), parameterTypes[i], memberTypes);
             if (parameterScore < 0) {
                 return -1;
             }
@@ -5105,7 +5201,7 @@ public final class QinCfaJvmClassFileBackend {
         }
         Class<?> arrayType = parameterTypes[fixedCount];
         if (arguments.size() == parameterTypes.length) {
-            int arrayScore = compatibilityScore(arguments.get(fixedCount), arrayType);
+            int arrayScore = compatibilityScore(arguments.get(fixedCount), arrayType, memberTypes);
             if (arrayScore >= 0) {
                 return total + arrayScore;
             }
@@ -5116,7 +5212,7 @@ public final class QinCfaJvmClassFileBackend {
         }
         Class<?> componentType = arrayType.getComponentType();
         for (int i = fixedCount; i < arguments.size(); i++) {
-            int parameterScore = compatibilityScore(arguments.get(i), componentType);
+            int parameterScore = compatibilityScore(arguments.get(i), componentType, memberTypes);
             if (parameterScore < 0) {
                 return -1;
             }
