@@ -3728,11 +3728,7 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
     }
 
     private QinIrExpression lowerCallArgument(Object expressionAst, Map<String, String> javaImportLookup) {
-        QinIrExpression expression = lowerExpression(expressionAst, javaImportLookup);
-        if (expression instanceof QinIrNumberLiteral || expression instanceof QinIrStringLiteral) {
-            return expression;
-        }
-        throw qjsError("QJS2002", "Only integer and string call arguments are supported");
+        return lowerRuntimeExpression(expressionAst, javaImportLookup, Map.of());
     }
 
     QinIrExpression lowerExpression(Object expressionAst, Map<String, String> javaImportLookup) {
@@ -3923,6 +3919,11 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                         return column;
                     }
                 }
+                if (javaImportLookup.containsKey(objectName)) {
+                    return new QinIrBuiltinCallExpression("Global", "__qin_member_get__", List.of(
+                            new QinIrJavaClassLiteralExpression(objectName, javaImportLookup.get(objectName)),
+                            new QinIrStringLiteral(propertyName)));
+                }
                 return new QinIrMemberAccessExpression(objectName, propertyName);
             }
         }
@@ -3953,6 +3954,12 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                     if (column != null) {
                         return column;
                     }
+                }
+                if (javaImportLookup.containsKey(objectIdentifier.name())) {
+                    return new QinIrBuiltinCallExpression("Global", "__qin_member_get__", List.of(
+                            new QinIrJavaClassLiteralExpression(objectIdentifier.name(),
+                                    javaImportLookup.get(objectIdentifier.name())),
+                            new QinIrStringLiteral(propertyName)));
                 }
                 return new QinIrMemberAccessExpression(objectIdentifier.name(), propertyName);
             }

@@ -2329,6 +2329,11 @@ public final class JavaEsmGlobal {
             if (classMirrorMember != BUILTIN_MISS) {
                 return classMirrorMember;
             }
+            for (Class<?> memberClass : clazz.getClasses()) {
+                if (memberClass.getSimpleName().equals(propertyKey(property))) {
+                    return memberClass;
+                }
+            }
             Map<String, Object> properties = CLASS_EXPANDO_PROPERTIES.get(clazz);
             if (properties != null && properties.containsKey(propertyKey(property))) {
                 return properties.get(propertyKey(property));
@@ -7792,7 +7797,9 @@ public final class JavaEsmGlobal {
         Method varArgsCandidate = null;
         boolean varArgsCandidateCacheable = false;
         boolean cacheableMiss = true;
-        for (Method method : candidateMethods(ownerClass, name, args.length, staticOnly)) {
+        List<Method> candidates = new ArrayList<>(candidateMethods(ownerClass, name, args.length, staticOnly));
+        candidates.sort(Comparator.comparingInt(method -> runtimeArgumentPenalty(method, args)));
+        for (Method method : candidates) {
             boolean cacheableCompatibility = isValueInsensitiveCompatibility(method);
             if (!cacheableCompatibility) {
                 cacheableMiss = false;
@@ -7817,6 +7824,74 @@ public final class JavaEsmGlobal {
             TYPED_METHOD_LOOKUP_CACHE.put(cacheKey, METHOD_LOOKUP_MISS);
         }
         return varArgsCandidate;
+    }
+
+    private static int functionalReturnPenalty(Method method, Object[] args) {
+        int penalty = 0;
+        Class<?>[] parameters = method.getParameterTypes();
+        for (int index = 0; index < Math.min(parameters.length, args.length); index++) {
+            Method functional = functionalInterfaceMethod(parameters[index]);
+            Object value = unwrapExportSlotValue(args[index]);
+            if (value instanceof JavaFunctionalAdapter adapter) {
+                value = adapter.callable();
+            }
+            if (functional != null && value instanceof InterpretedFunction function) {
+                Object declaredShape = function.definition.get("__qin_function_value_shape");
+                Map<String, Object> ast = function.ast();
+                String shape = declaredShape == null
+                        ? (Boolean.TRUE.equals(ast.get("expression"))
+                                || containsValueReturn(ast.get("body")) ? "value" : "void")
+                        : String.valueOf(declaredShape);
+                if (("value".equals(shape) && functional.getReturnType() == void.class)
+                        || ("void".equals(shape) && functional.getReturnType() != void.class)) {
+                    penalty++;
+                }
+            }
+        }
+        return penalty;
+    }
+
+    private static int runtimeArgumentPenalty(Method method, Object[] args) {
+        int penalty = functionalReturnPenalty(method, args) * 100;
+        Class<?>[] parameters = method.getParameterTypes();
+        for (int index = 0; index < Math.min(parameters.length, args.length); index++) {
+            Class<?> parameter = parameters[index];
+            Class<?> boxed = parameter.isPrimitive() ? primitiveWrapperType(parameter) : parameter;
+            Object value = args[index];
+            if (value == null || boxed == value.getClass()) {
+                continue;
+            }
+            if (parameter == Object.class) {
+                penalty += 20;
+            } else if (boxed.isInstance(value)) {
+                penalty += 1;
+            } else if (value instanceof Number && Number.class.isAssignableFrom(boxed)) {
+                penalty += 2;
+            } else if (isJavaFunctionalInterface(parameter) && isRuntimeCallableValue(value)) {
+                penalty += 3;
+            } else {
+                penalty += 30;
+            }
+        }
+        return penalty;
+    }
+
+    private static boolean containsValueReturn(Object node) {
+        if (node instanceof List<?> nodes) {
+            return nodes.stream().anyMatch(JavaEsmGlobal::containsValueReturn);
+        }
+        if (!(node instanceof Map<?, ?> ast)) {
+            return false;
+        }
+        String type = String.valueOf(ast.get("type"));
+        if ("ReturnStatement".equals(type)) {
+            return ast.get("argument") != null;
+        }
+        if ("ArrowFunctionExpression".equals(type) || "FunctionExpression".equals(type)
+                || "FunctionDeclaration".equals(type) || "ClassDeclaration".equals(type)) {
+            return false;
+        }
+        return ast.values().stream().anyMatch(JavaEsmGlobal::containsValueReturn);
     }
 
     private static Method findCompatibleGeneratedStaticOverload(Class<?> ownerClass, String name, Object[] args) {
@@ -7958,7 +8033,7 @@ public final class JavaEsmGlobal {
     private static List<Method> computeCandidateMethods(Class<?> ownerClass) {
         List<Method> methods = new ArrayList<>();
         for (Method method : ownerClass.getMethods()) {
-            methods.add(method);
+            methods.add(publiclyAccessibleMethod(ownerClass, method));
         }
         for (Class<?> current = ownerClass;
                 current != null && current != Object.class;
@@ -7977,6 +8052,33 @@ public final class JavaEsmGlobal {
             }
         }
         return List.copyOf(methods);
+    }
+
+    private static Method publiclyAccessibleMethod(Class<?> ownerClass, Method method) {
+        if (Modifier.isPublic(method.getDeclaringClass().getModifiers())) {
+            return method;
+        }
+        for (Class<?> contract : ownerClass.getInterfaces()) {
+            try {
+                Method declared = contract.getMethod(method.getName(), method.getParameterTypes());
+                Method accessible = publiclyAccessibleMethod(contract, declared);
+                if (Modifier.isPublic(accessible.getDeclaringClass().getModifiers())) {
+                    return accessible;
+                }
+            } catch (NoSuchMethodException ignored) {
+                // The method may belong to another interface or the superclass.
+            }
+        }
+        Class<?> parent = ownerClass.getSuperclass();
+        if (parent != null) {
+            try {
+                return publiclyAccessibleMethod(parent,
+                        parent.getMethod(method.getName(), method.getParameterTypes()));
+            } catch (NoSuchMethodException ignored) {
+                // Keep the original declaration when no public contract declares it.
+            }
+        }
+        return method;
     }
 
     private static Object[] coerceArguments(Object[] args, Class<?>[] parameterTypes) {
@@ -10360,7 +10462,8 @@ public final class JavaEsmGlobal {
             return true;
         }
         if (parameterType.isPrimitive()) {
-            return primitiveWrapperType(parameterType).isInstance(value) || value instanceof Number;
+            return primitiveWrapperType(parameterType).isInstance(value)
+                    || (parameterType != boolean.class && parameterType != char.class && value instanceof Number);
         }
         return false;
     }

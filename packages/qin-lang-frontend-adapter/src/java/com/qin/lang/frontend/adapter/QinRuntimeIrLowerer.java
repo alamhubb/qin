@@ -231,7 +231,7 @@ final class QinRuntimeIrLowerer {
 
         String ownerBinaryName = javaImportLookup.get(receiverName);
         if (ownerBinaryName != null) {
-            List<QinIrExpression> arguments = adapter.lowerCallArguments(callExpression.arguments(), javaImportLookup);
+            List<QinIrExpression> arguments = adapter.lowerCallArguments(callExpression.arguments(), javaImportLookup, declarationLookup);
             return new QinTopLevelIrAssembler.LoweredStatement(
                     null,
                     null,
@@ -243,7 +243,7 @@ final class QinRuntimeIrLowerer {
 
         QinIrExpression declaration = declarationLookup.get(receiverName);
         if (declaration instanceof QinIrJavaNewExpression javaNewExpression) {
-            List<QinIrExpression> arguments = adapter.lowerCallArguments(callExpression.arguments(), javaImportLookup);
+            List<QinIrExpression> arguments = adapter.lowerCallArguments(callExpression.arguments(), javaImportLookup, declarationLookup);
             return new QinTopLevelIrAssembler.LoweredStatement(
                     null,
                     null,
@@ -294,7 +294,7 @@ final class QinRuntimeIrLowerer {
             throw qjsError("QJS2003", "Only Java instance method call statement is supported: " + receiverName);
         }
 
-        List<QinIrExpression> arguments = adapter.lowerCallArguments(callExpression.arguments(), javaImportLookup);
+        List<QinIrExpression> arguments = adapter.lowerCallArguments(callExpression.arguments(), javaImportLookup, declarationLookup);
         return new QinTopLevelIrAssembler.LoweredStatement(
                 null,
                 null,

@@ -1321,6 +1321,13 @@ public final class QinCfaJvmClassFileBackend {
             code.invokevirtual(ClassDesc.of("java.lang.Number"), "doubleValue", MethodTypeDesc.ofDescriptor("()D"));
             return;
         }
+        if (parameterType == long.class || parameterType == float.class
+                || parameterType == short.class || parameterType == byte.class) {
+            code.checkcast(ClassDesc.of("java.lang.Number"));
+            code.invokevirtual(ClassDesc.of("java.lang.Number"), parameterType.getName() + "Value",
+                    MethodTypeDesc.ofDescriptor("()" + parameterType.descriptorString()));
+            return;
+        }
         if (parameterType == boolean.class) {
             code.checkcast(BOOLEAN_DESC);
             code.invokevirtual(BOOLEAN_DESC, "booleanValue", MethodTypeDesc.ofDescriptor("()Z"));
@@ -2727,6 +2734,22 @@ public final class QinCfaJvmClassFileBackend {
 
         if (expression instanceof QinCfaProgram.NumberLiteral numberLiteral) {
             double numberValue = numberLiteral.value();
+            if (parameterType == long.class || parameterType == Long.class) {
+                code.loadConstant((long) numberValue);
+                if (parameterType == Long.class) {
+                    code.invokestatic(ClassDesc.of("java.lang.Long"), "valueOf",
+                            MethodTypeDesc.ofDescriptor("(J)Ljava/lang/Long;"));
+                }
+                return;
+            }
+            if (parameterType == float.class || parameterType == Float.class) {
+                code.loadConstant((float) numberValue);
+                if (parameterType == Float.class) {
+                    code.invokestatic(ClassDesc.of("java.lang.Float"), "valueOf",
+                            MethodTypeDesc.ofDescriptor("(F)Ljava/lang/Float;"));
+                }
+                return;
+            }
             if (parameterType == int.class) {
                 code.loadConstant((int) numberValue);
                 return;
@@ -2764,14 +2787,8 @@ public final class QinCfaJvmClassFileBackend {
             return;
         }
         if (expression instanceof QinCfaProgram.IdentifierReference) {
-            if (parameterType.isPrimitive()) {
-                throw new IllegalArgumentException("Identifier reference cannot target primitive parameter: "
-                        + parameterType.getName());
-            }
             emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
-            if (parameterType != Object.class) {
-                emitCheckcastRuntimeClass(code, parameterType);
-            }
+            coerceObjectStackForParameter(code, parameterType);
             return;
         }
 
@@ -2820,6 +2837,13 @@ public final class QinCfaJvmClassFileBackend {
             if (parameterType != Object.class) {
                 emitCheckcastRuntimeClass(code, parameterType);
             }
+            return;
+        }
+
+        if (expression instanceof QinCfaProgram.BuiltinCallExpression
+                && compatibilityScore(expression, parameterType) >= 0) {
+            emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
+            coerceObjectStackForParameter(code, parameterType);
             return;
         }
 
@@ -4179,6 +4203,12 @@ public final class QinCfaJvmClassFileBackend {
             if (parameterType == Integer.class) {
                 return 1;
             }
+            if (parameterType == long.class || parameterType == float.class) {
+                return 1;
+            }
+            if (parameterType == Long.class || parameterType == Float.class) {
+                return 2;
+            }
             if (parameterType == double.class) {
                 return 0;
             }
@@ -4219,10 +4249,13 @@ public final class QinCfaJvmClassFileBackend {
             return -1;
         }
         if (argument instanceof QinCfaProgram.IdentifierReference) {
-            return parameterType.isPrimitive() ? -1 : (parameterType == Object.class ? 2 : 3);
+            return parameterType.isPrimitive() ? 10 : (parameterType == Object.class ? 2 : 3);
         }
         if (isJavaFunctionalExpression(argument) && isJavaFunctionalInterface(parameterType)) {
-            return 0;
+            String valueShape = javaFunctionValueShape(argument);
+            boolean returnsVoid = functionalInterfaceMethod(parameterType).getReturnType() == void.class;
+            return ("value".equals(valueShape) && returnsVoid)
+                    || ("void".equals(valueShape) && !returnsVoid) ? 2 : 0;
         }
         Class<?> staticType = staticExpressionType(argument);
         if (staticType != null
@@ -4230,6 +4263,10 @@ public final class QinCfaJvmClassFileBackend {
                 && !parameterType.isPrimitive()
                 && parameterType.isAssignableFrom(staticType)) {
             return staticType == parameterType ? 0 : 1;
+        }
+        if (argument instanceof QinCfaProgram.BuiltinCallExpression
+                && (staticType == null || staticType == Object.class)) {
+            return 10;
         }
         return -1;
     }
@@ -5046,6 +5083,25 @@ public final class QinCfaJvmClassFileBackend {
         } catch (IllegalArgumentException | TypeNotPresentException exception) {
             return Optional.empty();
         }
+    }
+
+    private String javaFunctionValueShape(QinCfaProgram.Expression expression) {
+        if (expression instanceof QinCfaProgram.FunctionLiteral literal) {
+            return literal.returnExpression() instanceof QinCfaProgram.NullLiteral ? "void" : "value";
+        }
+        if (expression instanceof QinCfaProgram.BuiltinCallExpression call) {
+            for (QinCfaProgram.Expression argument : call.arguments()) {
+                if (argument instanceof QinCfaProgram.ObjectLiteral definition) {
+                    String shape = objectStringProperty(definition, "__qin_function_value_shape");
+                    if (shape != null) {
+                        return shape;
+                    }
+                } else if (isJavaFunctionalExpression(argument)) {
+                    return javaFunctionValueShape(argument);
+                }
+            }
+        }
+        return null;
     }
 
     private boolean isJavaFunctionalExpression(QinCfaProgram.Expression expression) {
