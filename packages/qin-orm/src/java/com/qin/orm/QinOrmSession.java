@@ -10,6 +10,10 @@ public final class QinOrmSession {
         this.entityManager = Objects.requireNonNull(entityManager, "entityManager");
     }
 
+    EntityManager entityManager() {
+        return entityManager;
+    }
+
     public <E> QinOrmSelect<E, E> select(QinOrmEntity<E> entity) {
         return QinOrmSelect.entity(entity, entityManager);
     }

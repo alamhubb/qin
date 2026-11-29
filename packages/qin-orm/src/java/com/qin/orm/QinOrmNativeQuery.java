@@ -3,6 +3,7 @@ package com.qin.orm;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.NonUniqueResultException;
 import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,6 +14,7 @@ import java.util.Objects;
 
 public final class QinOrmNativeQuery<R> {
     private final EntityManager entityManager;
+    private final QinOrmDatabase database;
     private final String sql;
     private final Class<R> resultType;
     private final Map<String, Object> parameters;
@@ -20,17 +22,23 @@ public final class QinOrmNativeQuery<R> {
     private final int offset;
 
     QinOrmNativeQuery(EntityManager entityManager, String sql, Class<R> resultType) {
-        this(entityManager, sql, resultType, Map.of(), -1, 0);
+        this(Objects.requireNonNull(entityManager, "entityManager"), null, sql, resultType, Map.of(), -1, 0);
+    }
+
+    QinOrmNativeQuery(QinOrmDatabase database, String sql, Class<R> resultType) {
+        this(null, Objects.requireNonNull(database, "database"), sql, resultType, Map.of(), -1, 0);
     }
 
     private QinOrmNativeQuery(
             EntityManager entityManager,
+            QinOrmDatabase database,
             String sql,
             Class<R> resultType,
             Map<String, Object> parameters,
             int limit,
             int offset) {
-        this.entityManager = Objects.requireNonNull(entityManager, "entityManager");
+        this.entityManager = entityManager;
+        this.database = database;
         this.sql = requireSql(sql);
         this.resultType = Objects.requireNonNull(resultType, "resultType");
         this.parameters = Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
@@ -39,7 +47,7 @@ public final class QinOrmNativeQuery<R> {
     }
 
     public <T> QinOrmNativeQuery<T> as(Class<T> type) {
-        return new QinOrmNativeQuery<>(entityManager, sql, type, parameters, limit, offset);
+        return new QinOrmNativeQuery<>(entityManager, database, sql, type, parameters, limit, offset);
     }
 
     public QinOrmNativeQuery<R> bind(String name, Object value) {
@@ -64,10 +72,24 @@ public final class QinOrmNativeQuery<R> {
     }
 
     public List<R> all() {
-        Query query = createQuery(limit);
-        @SuppressWarnings("unchecked")
-        List<R> results = (List<R>) query.getResultList();
-        return results;
+        return allWithLimit(limit);
+    }
+
+    /** Materialized alias/value rows. Requires native Tuple support from the JPA provider. */
+    public List<Map<String, Object>> maps() {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Tuple tuple : as(Tuple.class).all()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            for (var element : tuple.getElements()) {
+                String alias = element.getAlias();
+                if (alias == null || row.containsKey(alias)) {
+                    throw new IllegalArgumentException("Native map queries require unique column aliases");
+                }
+                row.put(alias, tuple.get(element));
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
     public R first() {
@@ -84,7 +106,12 @@ public final class QinOrmNativeQuery<R> {
     }
 
     private List<R> allWithLimit(int maxResults) {
-        Query query = createQuery(limit > 0 ? Math.min(limit, maxResults) : maxResults);
+        if (database != null) {
+            return database.execute(void.class, session -> new QinOrmNativeQuery<>(
+                    session.entityManager(), null, sql, resultType, parameters, limit, offset)
+                    .allWithLimit(maxResults));
+        }
+        Query query = createQuery(maxResults > 0 && limit > 0 ? Math.min(limit, maxResults) : maxResults);
         @SuppressWarnings("unchecked")
         List<R> results = (List<R>) query.getResultList();
         return new ArrayList<>(results);
@@ -105,7 +132,7 @@ public final class QinOrmNativeQuery<R> {
     }
 
     private QinOrmNativeQuery<R> copy(Map<String, Object> nextParameters, int nextLimit, int nextOffset) {
-        return new QinOrmNativeQuery<>(entityManager, sql, resultType,
+        return new QinOrmNativeQuery<>(entityManager, database, sql, resultType,
                 nextParameters, nextLimit, nextOffset);
     }
 

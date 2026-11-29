@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 
 public final class QinOrmHibernateSmokeTestMain {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         try (var factory = database();
              var manager = factory.createEntityManager()) {
             seed(manager);
@@ -103,6 +103,7 @@ public final class QinOrmHibernateSmokeTestMain {
                     .bind("id", 1L).as(Long.class).all());
 
             checkStandaloneQueries(db);
+            checkConcurrentShutdown();
         }
         System.out.println("QinOrmHibernateSmokeTestMain OK");
     }
@@ -145,6 +146,24 @@ public final class QinOrmHibernateSmokeTestMain {
         var db = new QinOrmDatabase("jdbc:h2:mem:", "sa", "", "qin_orm");
         try (db) {
             check(1, db.select(1));
+            check(List.of(1002L, 1003L), db.nativeQuery("select id from \"user\" order by id")
+                    .as(Long.class).all());
+            var selected = db.nativeQuery("select id as \"id\", cast(null as varchar) as \"note\" "
+                            + "from \"user\" where id >= :id order by id")
+                    .bind("id", 1002L).offset(1).limit(1).maps();
+            check(1, selected.size());
+            check(1003L, selected.getFirst().get("id"));
+            check(true, selected.getFirst().containsKey("note"));
+            check(null, selected.getFirst().get("note"));
+            check(1002L, db.nativeQuery("select id from \"user\" order by id").as(Long.class).first());
+            check(null, db.nativeQuery("select id from \"user\" where id = :id")
+                    .bind("id", 9999L).one());
+            try {
+                db.nativeQuery("select id from \"user\"").one();
+                throw new AssertionError("Expected NonUniqueResultException for native query");
+            } catch (NonUniqueResultException expected) {
+                // Standalone queries preserve the session single-result contract.
+            }
             check(1002L, db.select(id).where(id.eq(1002L)));
             check(null, db.select(id).where(id.eq(9999L)));
             check(2, db.select(id).all().size());
@@ -166,6 +185,45 @@ public final class QinOrmHibernateSmokeTestMain {
     private static void check(Object expected, Object actual) {
         if (!Objects.equals(expected, actual)) {
             throw new AssertionError("Expected " + expected + ", received " + actual);
+        }
+    }
+
+    private static void checkConcurrentShutdown() throws Exception {
+        var db = new QinOrmDatabase("jdbc:h2:mem:", "sa", "", "qin_orm");
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var closing = new java.util.concurrent.CountDownLatch(1);
+        try (db; var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var query = workers.submit(() -> db.execute(void.class, session -> {
+                    entered.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                    return session.nativeQuery("select 1", Integer.class).one();
+                }));
+                check(true, entered.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                var shutdown = workers.submit(() -> {
+                    closing.countDown();
+                    db.close();
+                });
+                try {
+                    check(true, closing.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                    shutdown.get(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    throw new AssertionError("Database shutdown must wait for active queries");
+                } catch (java.util.concurrent.TimeoutException expected) {
+                    // The query still owns its manager and factory.
+                } finally {
+                    release.countDown();
+                }
+                check(1, query.get(10, java.util.concurrent.TimeUnit.SECONDS));
+                shutdown.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
         }
     }
 

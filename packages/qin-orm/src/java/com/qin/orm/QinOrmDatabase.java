@@ -8,9 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
 
-/** Standalone connection for scalar queries over an existing database. */
+/** Standalone connection for queries over an existing database. */
 public final class QinOrmDatabase implements AutoCloseable {
     private static final String POSTGRESQL = "jdbc:postgresql://";
     private static final String H2_MEMORY = "jdbc:h2:mem:";
@@ -19,6 +20,7 @@ public final class QinOrmDatabase implements AutoCloseable {
     private final String username;
     private final String password;
     private final Map<Class<?>, EntityManagerFactory> factories = new LinkedHashMap<>();
+    private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
 
     public QinOrmDatabase(String url, String username, String password, String databaseName) {
@@ -36,9 +38,22 @@ public final class QinOrmDatabase implements AutoCloseable {
         return new QinOrmScalarQuery<>(this, expression);
     }
 
+    public QinOrmNativeQuery<Object> nativeQuery(String sql) {
+        return new QinOrmNativeQuery<>(this, sql, Object.class);
+    }
+
+    public <R> QinOrmNativeQuery<R> nativeQuery(String sql, Class<R> resultType) {
+        return new QinOrmNativeQuery<>(this, sql, resultType);
+    }
+
     <R> R execute(Class<?> entityType, Function<QinOrmSession, R> query) {
-        try (var manager = factory(entityType).createEntityManager()) {
-            return query.apply(QinOrm.session(manager));
+        lifecycle.readLock().lock();
+        try {
+            try (var manager = factory(entityType).createEntityManager()) {
+                return query.apply(QinOrm.session(manager));
+            }
+        } finally {
+            lifecycle.readLock().unlock();
         }
     }
 
@@ -62,23 +77,28 @@ public final class QinOrmDatabase implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        closed = true;
-        RuntimeException failure = null;
-        for (EntityManagerFactory factory : factories.values()) {
-            try {
-                factory.close();
-            } catch (RuntimeException error) {
-                if (failure == null) {
-                    failure = error;
-                } else {
-                    failure.addSuppressed(error);
+    public void close() {
+        lifecycle.writeLock().lock();
+        try {
+            closed = true;
+            RuntimeException failure = null;
+            for (EntityManagerFactory factory : factories.values()) {
+                try {
+                    factory.close();
+                } catch (RuntimeException error) {
+                    if (failure == null) {
+                        failure = error;
+                    } else {
+                        failure.addSuppressed(error);
+                    }
                 }
             }
-        }
-        factories.clear();
-        if (failure != null) {
-            throw failure;
+            factories.clear();
+            if (failure != null) {
+                throw failure;
+            }
+        } finally {
+            lifecycle.writeLock().unlock();
         }
     }
 

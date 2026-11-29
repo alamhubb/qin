@@ -4,7 +4,7 @@ Qin ORM is an entity-first Qin query DSL that renders JPQL and executes it
 through the application's JPA `EntityManager`. It does not own entity writes or
 transactions. Spring Data JPA repositories remain responsible for CRUD.
 
-## Standalone scalar queries
+## Standalone queries
 
 Put the compiled JPA entity and Qin ORM on the Qin compiler classpath. Add
 a Jakarta Persistence 3.2 provider such as Hibernate ORM and the database's
@@ -38,6 +38,26 @@ JDBC URL with the matching name, or a complete JDBC URL with an empty database
 name. For H2 in-memory tests, pass `jdbc:h2:mem:` and the database name
 separately. The standalone connection opens JPA factories lazily, caches them
 by entity type, and releases them with `close()`. It uses the existing schema.
+
+The standalone database also provides `nativeQuery(sql)` and
+`nativeQuery(sql, Result.class)`. Each execution opens an `EntityManager`,
+materializes the results and closes that manager. Database shutdown waits for
+active queries before closing the factories. Native queries support `bind`,
+`as`, `limit`, `offset`, `all`, `one` and `first`.
+
+```ts
+const rows = db.nativeQuery(
+    "select root_url, balance from balance_latest where status = :status"
+).bind("status", "ok").maps();
+```
+
+`maps()` returns `List<Map<String, Object>>` with column aliases as keys,
+including entries for SQL null values. Give each selected column a unique
+alias. The values retain the provider's Java types, including `BigDecimal`.
+This method requires native `Tuple` mapping, verified with Hibernate ORM
+7.4.1.Final against PostgreSQL 17 and H2 2.5.252. Session queries expose the
+same method. Regular multi-column `all()` results follow the existing JPA
+`List<Object[]>` convention.
 
 With an application-managed `EntityManager`, `QinOrm.session(manager)` also
 supports `select(User.id)`. Its `where` remains chainable and `.one()` executes
