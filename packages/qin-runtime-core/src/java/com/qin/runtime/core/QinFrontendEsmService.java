@@ -183,6 +183,7 @@ public final class QinFrontendEsmService {
             return List.of();
         }
         List<Path> pluginFiles = changedFiles.stream()
+                .filter(file -> file != null && moduleSourceMap.containsKey(file.toAbsolutePath().normalize()))
                 .filter(file -> {
                     String name = file.getFileName().toString();
                     return !name.endsWith(".ovs") && !name.endsWith(".cssts") && !name.endsWith(".java");

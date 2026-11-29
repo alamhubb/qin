@@ -220,42 +220,52 @@ public final class JavaEsmGlobal {
     }
 
     public static Object __qin_make_function__(Object definition) {
+        return makeFunction(definition, CALLER_CLASS_WALKER.getCallerClass().getClassLoader());
+    }
+
+    private static Object makeFunction(Object definition, ClassLoader moduleLoader) {
         if (definition instanceof QinCallable callable) {
             return callable;
         }
         if (definition instanceof Map<?, ?> definitionMap) {
-            return interpretedFunction(castMap(definitionMap));
+            return interpretedFunction(castMap(definitionMap), moduleLoader);
         }
         throw new IllegalArgumentException("Unsupported function definition: " + simpleName(definition));
     }
 
     public static Object __qin_make_function_bound__(Object definition, Object thisArg) {
-        return bindRuntimeCallableThis(__qin_make_function__(definition), thisArg);
+        return bindRuntimeCallableThis(makeFunction(definition, CALLER_CLASS_WALKER.getCallerClass().getClassLoader()), thisArg);
     }
 
     public static Object __qin_make_function_with_lexical_this__(Object definition, Object thisArg) {
+        ClassLoader moduleLoader = CALLER_CLASS_WALKER.getCallerClass().getClassLoader();
         if (definition instanceof Map<?, ?> definitionMap
                 && isArrowFunctionDefinition(castMap(definitionMap))) {
             LinkedHashMap<String, Object> rebound = new LinkedHashMap<>(castMap(definitionMap));
             rebound.put("thisValue", thisArg);
             rebound.put("__qin_arrow_lexical_this", true);
-            return interpretedFunction(rebound);
+            return interpretedFunction(rebound, moduleLoader);
         }
-        return __qin_make_function__(definition);
+        return makeFunction(definition, moduleLoader);
     }
 
     public static Object __qin_call_function_definition__(Object definition, Object thisArg, Object[] args) {
-        Object function = bindRuntimeCallableThis(__qin_make_function__(definition), thisArg);
+        Object function = bindRuntimeCallableThis(
+                makeFunction(definition, CALLER_CLASS_WALKER.getCallerClass().getClassLoader()), thisArg);
         return callAny(function, args == null ? new Object[0] : args);
     }
 
     private static InterpretedFunction interpretedFunction(Map<String, Object> definition) {
+        return interpretedFunction(definition, Thread.currentThread().getContextClassLoader());
+    }
+
+    private static InterpretedFunction interpretedFunction(Map<String, Object> definition, ClassLoader moduleLoader) {
         synchronized (INTERPRETED_FUNCTION_CACHE) {
             InterpretedFunction cached = INTERPRETED_FUNCTION_CACHE.get(definition);
             if (cached != null) {
                 return cached;
             }
-            InterpretedFunction function = new InterpretedFunction(definition);
+            InterpretedFunction function = new InterpretedFunction(definition, new LinkedHashMap<>(), moduleLoader);
             INTERPRETED_FUNCTION_CACHE.put(definition, function);
             return function;
         }
@@ -1635,7 +1645,11 @@ public final class JavaEsmGlobal {
     }
 
     public static Object __qin_module_ref_get__(Object name) {
-        Object value = resolveModuleReference(name);
+        ClassLoader callerLoader = CALLER_CLASS_WALKER.getCallerClass().getClassLoader();
+        Object value = resolveModuleReference(name, callerLoader);
+        if (value == UNRESOLVED_MODULE_REF && callerLoader == JavaEsmGlobal.class.getClassLoader()) {
+            value = resolveModuleReference(name);
+        }
         if (value != UNRESOLVED_MODULE_REF) {
             return unwrapExportSlotValue(value);
         }
@@ -1677,7 +1691,7 @@ public final class JavaEsmGlobal {
 
     public static Object __qin_assign__(Object name, Object value) {
         String key = String.valueOf(name);
-        if (assignModuleReference(key, value)
+        if (assignModuleReference(key, value, CALLER_CLASS_WALKER.getCallerClass().getClassLoader())
                 || GLOBAL_BINDINGS.containsKey(key)
                 || GLOBAL_OBJECT.containsKey(key)) {
             GLOBAL_BINDINGS.put(key, value);
@@ -12277,6 +12291,7 @@ public final class JavaEsmGlobal {
         private static final int MAX_LEXICAL_ENV_CHAIN_DEPTH =
                 Integer.getInteger("qin.runtime.maxLexicalEnvChainDepth", 4096);
         private final Map<String, Object> definition;
+        private final ClassLoader moduleLoader;
         private Map<String, Object> ast;
         private final Map<String, Object> closure;
         private final Object thisValue;
@@ -12293,12 +12308,10 @@ public final class JavaEsmGlobal {
         private Map<String, AccessorProperty> cachedInheritedInstanceAccessors;
         private List<String> cachedHoistedVarBindings;
 
-        private InterpretedFunction(Map<String, Object> definition) {
-            this(definition, new LinkedHashMap<>());
-        }
-
-        private InterpretedFunction(Map<String, Object> definition, Map<String, Object> ownProperties) {
+        private InterpretedFunction(Map<String, Object> definition, Map<String, Object> ownProperties,
+                                    ClassLoader moduleLoader) {
             this.definition = definition;
+            this.moduleLoader = moduleLoader;
             if (definition.get("ast") instanceof Map<?, ?>) {
                 this.ast = resolveFunctionAst(definition);
             }
@@ -12559,7 +12572,7 @@ public final class JavaEsmGlobal {
             if (ast != null) {
                 rebound.put("ast", ast);
             }
-            return new InterpretedFunction(rebound, ownProperties);
+            return new InterpretedFunction(rebound, ownProperties, moduleLoader);
         }
 
         private InterpretedFunction asClassMemberFunction() {
@@ -12572,7 +12585,7 @@ public final class JavaEsmGlobal {
             if (ast != null) {
                 marked.put("ast", ast);
             }
-            return new InterpretedFunction(marked, ownProperties);
+            return new InterpretedFunction(marked, ownProperties, moduleLoader);
         }
 
         private InterpretedFunction asClassMemberFunctionWithOwnerFrom(InterpretedFunction ownerSource) {
@@ -12587,7 +12600,7 @@ public final class JavaEsmGlobal {
             if (classMemberFunction.ast != null) {
                 marked.put("ast", classMemberFunction.ast);
             }
-            return new InterpretedFunction(marked, classMemberFunction.ownProperties);
+            return new InterpretedFunction(marked, classMemberFunction.ownProperties, moduleLoader);
         }
 
         private void copyIfMissing(Map<String, Object> target, Map<String, Object> source, String key) {
@@ -13087,7 +13100,7 @@ public final class JavaEsmGlobal {
                 methodDefinition.put("ownerSuperClassValue",
                         resolveIdentifier(extractPropertyName(superClassNode), resolvedClosure));
             }
-            return interpretedFunction(methodDefinition);
+            return interpretedFunction(methodDefinition, moduleLoader);
         }
 
         private Object applyLegacyMethodDecorators(
@@ -13510,7 +13523,7 @@ public final class JavaEsmGlobal {
                     runtimeDefinition.put("ownerSuperClassFunction", interpretedSuperClass);
                 }
             }
-            InterpretedFunction function = interpretedFunction(runtimeDefinition);
+            InterpretedFunction function = interpretedFunction(runtimeDefinition, moduleLoader);
             Object idNode = astNode.get("id");
             String type = String.valueOf(astNode.get("type"));
             if (("FunctionDeclaration".equals(type) || "ClassDeclaration".equals(type))
@@ -14186,9 +14199,9 @@ public final class JavaEsmGlobal {
             if ("Identifier".equals(String.valueOf(pattern.get("type")))) {
                 String name = String.valueOf(pattern.get("name"));
                 if (shouldWriteThroughTopLevelBinding(name)) {
-                    Object assigned = __qin_assign__(name, value);
+                    assignTopLevelBinding(name, value);
                     markLocalBinding(env, name);
-                    env.put(name, assigned);
+                    env.put(name, value);
                     return;
                 }
             }
@@ -15033,16 +15046,20 @@ public final class JavaEsmGlobal {
                 env.put(name, value);
                 return value;
             }
-            if (shouldWriteThroughTopLevelBinding(name)) {
-                Object assigned = __qin_assign__(name, value);
-                env.put(name, assigned);
-                return assigned;
+            Object reference = resolveRawLexicalValue(name, env);
+            if (reference instanceof Map<?, ?> descriptor && descriptor.containsKey("__qin_ref_name")) {
+                ModuleFieldRef ref = moduleFieldRefFromDescriptor(descriptor, moduleLoader);
+                if (ref != null) {
+                    ref.set(value);
+                } else if (!assignModuleReference(String.valueOf(descriptor.get("__qin_ref_name")), value, moduleLoader)) {
+                    throw new IllegalStateException("Unresolved module assignment: " + name);
+                }
+                return value;
             }
-            Object refName = capturedReferenceName(name, env);
-            if (refName != null) {
-                Object assigned = __qin_assign__(refName, value);
-                env.put(name, referenceDescriptor(refName));
-                return assigned;
+            if (shouldWriteThroughTopLevelBinding(name)) {
+                assignTopLevelBinding(name, value);
+                env.put(name, value);
+                return value;
             }
             if (!localBindings(env).contains(name) && assignOuterLexicalBinding(name, value, env)) {
                 return value;
@@ -15051,25 +15068,13 @@ public final class JavaEsmGlobal {
             return value;
         }
 
-        private Object capturedReferenceName(String name, Map<String, Object> env) {
-            Object envRef = referenceName(resolveRawLexicalValue(name, env));
-            if (envRef != null) {
-                return envRef;
+        private void assignTopLevelBinding(String name, Object value) {
+            if (!assignModuleReference(name, value, moduleLoader)
+                    && !GLOBAL_BINDINGS.containsKey(name) && !GLOBAL_OBJECT.containsKey(name)) {
+                throw new IllegalArgumentException("Unknown assignment target: " + name);
             }
-            return referenceName(resolveClosureValue(name));
-        }
-
-        private Object referenceName(Object value) {
-            if (value instanceof Map<?, ?> descriptorMap) {
-                return descriptorMap.get("__qin_ref_name");
-            }
-            return null;
-        }
-
-        private Map<String, Object> referenceDescriptor(Object refName) {
-            LinkedHashMap<String, Object> descriptor = new LinkedHashMap<>();
-            descriptor.put("__qin_ref_name", refName);
-            return descriptor;
+            GLOBAL_BINDINGS.put(name, value);
+            GLOBAL_OBJECT.put(name, value);
         }
 
         private boolean shouldWriteThroughTopLevelBinding(String name) {
@@ -15186,12 +15191,12 @@ public final class JavaEsmGlobal {
                 if (scopedRef instanceof ModuleFieldRef moduleFieldRef) {
                     return unwrapRuntimeReferenceValue(moduleFieldRef.get());
                 }
-                ModuleFieldRef serializedRef = moduleFieldRefFromDescriptor(descriptorMap);
+                ModuleFieldRef serializedRef = moduleFieldRefFromDescriptor(descriptorMap, moduleLoader);
                 if (serializedRef != null) {
                     return unwrapRuntimeReferenceValue(serializedRef.get());
                 }
             }
-            Object moduleRef = resolveModuleReference(refName);
+            Object moduleRef = resolveModuleReference(refName, moduleLoader);
             if (moduleRef != UNRESOLVED_MODULE_REF) {
                 return unwrapRuntimeReferenceValue(moduleRef);
             }
@@ -15332,7 +15337,8 @@ public final class JavaEsmGlobal {
             return UNRESOLVED_MODULE_REF;
         }
         synchronized (refs) {
-            for (ModuleFieldRef ref : refs) {
+            for (int index = refs.size() - 1; index >= 0; index--) {
+                ModuleFieldRef ref = refs.get(index);
                 if (ref.initialized()) {
                     return ref.get();
                 }
@@ -15341,7 +15347,21 @@ public final class JavaEsmGlobal {
         return UNRESOLVED_MODULE_REF;
     }
 
-    private static boolean assignModuleReference(String name, Object value) {
+    private static Object resolveModuleReference(Object name, ClassLoader moduleLoader) {
+        List<ModuleFieldRef> refs = MODULE_REFS.get(String.valueOf(name));
+        if (refs != null) {
+            synchronized (refs) {
+                for (ModuleFieldRef ref : refs) {
+                    if (ref.ownerClass().getClassLoader() == moduleLoader && ref.initialized()) {
+                        return ref.get();
+                    }
+                }
+            }
+        }
+        return UNRESOLVED_MODULE_REF;
+    }
+
+    private static boolean assignModuleReference(String name, Object value, ClassLoader moduleLoader) {
         List<ModuleFieldRef> refs = MODULE_REFS.get(String.valueOf(name));
         if (refs == null || refs.isEmpty()) {
             return false;
@@ -15349,7 +15369,7 @@ public final class JavaEsmGlobal {
         boolean assigned = false;
         synchronized (refs) {
             for (ModuleFieldRef ref : refs) {
-                if (ref.initialized()) {
+                if (ref.ownerClass().getClassLoader() == moduleLoader && ref.initialized()) {
                     ref.set(value);
                     assigned = true;
                 }
@@ -15415,7 +15435,10 @@ public final class JavaEsmGlobal {
         }
     }
 
-    private static ModuleFieldRef moduleFieldRefFromDescriptor(Map<?, ?> descriptorMap) {
+    private static ModuleFieldRef moduleFieldRefFromDescriptor(Map<?, ?> descriptorMap, ClassLoader moduleLoader) {
+        if (descriptorMap.get("__qin_ref") instanceof ModuleFieldRef ref) {
+            return ref;
+        }
         Object ownerName = descriptorMap.get("__qin_ref_owner");
         Object fieldName = descriptorMap.get("__qin_ref_field");
         if (ownerName == null || fieldName == null) {
@@ -15426,15 +15449,15 @@ public final class JavaEsmGlobal {
         List<ModuleFieldRef> refs = MODULE_REFS_BY_SERIALIZED_FIELD.get(new SerializedModuleFieldKey(owner, field));
         if (refs != null) {
             synchronized (refs) {
-                if (!refs.isEmpty()) {
-                    return refs.get(refs.size() - 1);
+                for (ModuleFieldRef ref : refs) {
+                    if (ref.ownerClass().getClassLoader() == moduleLoader) {
+                        return ref;
+                    }
                 }
             }
         }
         try {
-            ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
-            ClassLoader loader = contextLoader == null ? JavaEsmGlobal.class.getClassLoader() : contextLoader;
-            Class<?> ownerClass = Class.forName(owner, false, loader);
+            Class<?> ownerClass = Class.forName(owner, false, moduleLoader);
             return new ModuleFieldRef(ownerClass, field);
         } catch (ClassNotFoundException error) {
             throw new IllegalStateException("Unknown Qin module class in runtime reference: " + ownerName, error);
