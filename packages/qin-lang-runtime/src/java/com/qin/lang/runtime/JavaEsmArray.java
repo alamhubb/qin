@@ -1,6 +1,7 @@
 package com.qin.lang.runtime;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -476,7 +477,12 @@ public final class JavaEsmArray {
         target.add(value);
     }
 
+    @SuppressWarnings("unchecked")
     private static Object sort(List<Object> list, Object[] args) {
+        if (args.length == 1 && args[0] instanceof Comparator<?> comparator) {
+            list.sort((Comparator<Object>) comparator);
+            return list;
+        }
         requireArgRange("Array.sort", args, 0, 1);
         if (args.length == 0 || args[0] == null) {
             list.sort((left, right) -> String.valueOf(left).compareTo(String.valueOf(right)));

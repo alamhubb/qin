@@ -11,9 +11,11 @@ public final class QinJavaConcurrencyInteropSmokeTestMain {
         Path entry = root.resolve("main.qin");
         Files.writeString(entry, """
                 import { Duration } from "java:java.time";
-                import { HttpResponse } from "java:java.net.http";
+                import { HttpClient, HttpResponse } from "java:java.net.http";
                 import { Callable, Executors, TimeUnit } from "java:java.util.concurrent";
                 import { AtomicBoolean, AtomicInteger } from "java:java.util.concurrent.atomic";
+                import { ArrayList, Comparator } from "java:java.util";
+                import { BigDecimal } from "java:java.math";
                 import { String, IllegalStateException } from "java:java.lang";
                 const guard = new AtomicBoolean(false);
                 const ticks = new AtomicInteger(0);
@@ -21,6 +23,22 @@ public final class QinJavaConcurrencyInteropSmokeTestMain {
                 const callable: Callable<number> = () => 17;
                 function verify(): string {
                 let output = "";
+                const decimal = new BigDecimal("432.123456789012345678");
+                if (decimal.toPlainString() != "432.123456789012345678") {
+                    throw new IllegalStateException("BigDecimal constructor lost precision");
+                }
+                const values = new ArrayList();
+                values.add("z");
+                values.add("a");
+                values.sort(Comparator.comparing(value => value));
+                if (values.get(0) != "a") {
+                    throw new IllegalStateException("Java Comparator sort failed");
+                }
+                const client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+                client.shutdownNow();
+                if (!client.awaitTermination(Duration.ofSeconds(2))) {
+                    throw new IllegalStateException("HTTP client did not terminate");
+                }
                 try {
                     const first = executor.submit(() => 7);
                     const second = executor.submit(callable);

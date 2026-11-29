@@ -2,6 +2,7 @@ package com.qin.lang.runtime;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -7826,7 +7827,7 @@ public final class JavaEsmGlobal {
         return varArgsCandidate;
     }
 
-    private static int functionalReturnPenalty(Method method, Object[] args) {
+    private static int functionalReturnPenalty(Executable method, Object[] args) {
         int penalty = 0;
         Class<?>[] parameters = method.getParameterTypes();
         for (int index = 0; index < Math.min(parameters.length, args.length); index++) {
@@ -7851,7 +7852,7 @@ public final class JavaEsmGlobal {
         return penalty;
     }
 
-    private static int runtimeArgumentPenalty(Method method, Object[] args) {
+    private static int runtimeArgumentPenalty(Executable method, Object[] args) {
         int penalty = functionalReturnPenalty(method, args) * 100;
         Class<?>[] parameters = method.getParameterTypes();
         for (int index = 0; index < Math.min(parameters.length, args.length); index++) {
@@ -8055,14 +8056,14 @@ public final class JavaEsmGlobal {
     }
 
     private static Method publiclyAccessibleMethod(Class<?> ownerClass, Method method) {
-        if (Modifier.isPublic(method.getDeclaringClass().getModifiers())) {
+        if (isPublicApiClass(method.getDeclaringClass())) {
             return method;
         }
         for (Class<?> contract : ownerClass.getInterfaces()) {
             try {
                 Method declared = contract.getMethod(method.getName(), method.getParameterTypes());
                 Method accessible = publiclyAccessibleMethod(contract, declared);
-                if (Modifier.isPublic(accessible.getDeclaringClass().getModifiers())) {
+                if (isPublicApiClass(accessible.getDeclaringClass())) {
                     return accessible;
                 }
             } catch (NoSuchMethodException ignored) {
@@ -8079,6 +8080,11 @@ public final class JavaEsmGlobal {
             }
         }
         return method;
+    }
+
+    private static boolean isPublicApiClass(Class<?> type) {
+        return Modifier.isPublic(type.getModifiers())
+                && type.getModule().isExported(type.getPackageName(), JavaEsmGlobal.class.getModule());
     }
 
     private static Object[] coerceArguments(Object[] args, Class<?>[] parameterTypes) {
@@ -8807,7 +8813,9 @@ public final class JavaEsmGlobal {
                 return generatedJavaSdkAliasValue;
             }
             List<String> constructorFailures = new ArrayList<>();
-            for (Constructor<?> constructor : reflectedConstructorCandidates(ownerClass, superCallContext)) {
+            List<Constructor<?>> constructors = new ArrayList<>(reflectedConstructorCandidates(ownerClass, superCallContext));
+            constructors.sort(Comparator.comparingInt(constructor -> runtimeArgumentPenalty(constructor, args)));
+            for (Constructor<?> constructor : constructors) {
                 if (!constructor.isVarArgs() && constructor.getParameterCount() != args.length) {
                     continue;
                 }
