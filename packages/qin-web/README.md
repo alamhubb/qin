@@ -74,6 +74,14 @@ GetMapping`. Its fixture defines JavaScript decorator functions. This failure
 occurs before the CFA argument emitter or HTTP route handlers execute. The
 synchronous route and existing direct-route smoke checks pass independently.
 
+Named built-in web decorators imported from `qin` have a static JVM mapping
+for the unified `src/app.qin` entry. `WebRoot` emits the Qin application prefix,
+and `Controller`, `RequestMapping`, `GetMapping`, `PostMapping` and
+`DeleteMapping` emit Spring annotations. QinWeb's application assembler uses
+these annotations to register the declared controller's HTTP and RPC routes.
+`QinUnifiedAppEntryFullstackSmokeTestMain` checks aliased imports, all three
+HTTP verbs, RPC and Vite frontend serving on the same listener.
+
 ## Spring annotation integration
 
 Run `qin dev` in `examples/apps/qin-web-unified` to use fluent routes and real
@@ -119,7 +127,8 @@ its `vite` object, and its `plugins` array accepts Vite plugins. The Qin source
 compiler plugin is installed by the toolchain. Vue's official plugin is added
 when absent. `qin build` runs Vite's production build into the CLI's configured
 fullstack output directory (`dist/fullstack/web` by default). Direct runtime
-builds default to `build/fullstack/web`.
+builds read frontend sources from `--static-dir` and write Vite assets to
+`--web-out`, which defaults to `build/fullstack/web`.
 
 The built-in compiler owns OVS/CSSTS transformations and Vue
 `<script lang="cssts">` blocks. Existing `vite-plugin-ovs` and

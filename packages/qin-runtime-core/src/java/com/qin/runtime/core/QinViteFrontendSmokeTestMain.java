@@ -33,7 +33,7 @@ public final class QinViteFrontendSmokeTestMain {
                 """);
         Files.writeString(root.resolve(".env"), "VITE_QIN_CHECK=environment-ok\n");
         Files.writeString(app.resolve("index.html"), """
-                <!doctype html><html><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>
+                <!doctype html><html><body><div id="app"></div><script src="/app.js"></script></body></html>
                 """);
         Files.writeString(app.resolve("main.qin"), """
                 import { createApp } from 'vue';
@@ -110,7 +110,9 @@ public final class QinViteFrontendSmokeTestMain {
                 try (QinSpringMvcHost host = new QinSpringMvcHost(runtime, true)) {
                     host.start(0);
                     String base = "http://localhost:" + host.port();
-                    require(get(client, base, "/").contains("/@vite/client"), "Vite HTML transform");
+                    String html = get(client, base, "/");
+                    require(html.contains("/@vite/client") && html.contains("type=\"module\" src=\"/app.js\""),
+                            "Vite HTML transform upgrades the legacy bootstrap to a module");
                     String qin = get(client, base, "/main.qin?import");
                     require(!qin.contains(": number") && qin.contains("environment-ok"), "Qin type erasure and Vite environment transform");
                     require(get(client, base, "/probe.qin?import").contains("browser-runtime-only"), "Compile frontend without evaluating it");

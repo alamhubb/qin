@@ -57,7 +57,7 @@ public final class QinFrontendEsmService {
     private static final Pattern CONTROLLER_NAME_FIELD_PATTERN = Pattern.compile(
             "\\bcontrollerName\\s*=\\s*[\"']([^\"']+)[\"']");
     private static final Pattern CONTROLLER_ROUTE_PATTERN = Pattern.compile(
-            "@(?:Get|Post|Delete)Mapping\\s*\\([^)]*\\)\\s*(?:async\\s+)?([A-Za-z_$][\\w$]*)\\s*\\(");
+            "@([A-Za-z_$][\\w$]*)\\s*\\([^)]*\\)\\s*(?:async\\s+)?([A-Za-z_$][\\w$]*)\\s*\\(");
     private static final Pattern QIN_APP_OBJECT_START_PATTERN = Pattern.compile(
             "(?s)@WebRoot\\s*\\([^)]*\\)\\s*export\\s+object\\s+App\\s*\\{");
     private static final Pattern QIN_PACKAGE_OVERRIDES_BLOCK = Pattern.compile(
@@ -494,9 +494,10 @@ public final class QinFrontendEsmService {
     }
 
     private static boolean isServerControllerSource(String source) {
-        return source != null
-                && (source.contains("@RestController") || source.contains("@Controller"))
-                && CONTROLLER_EXPORT_NAME_PATTERN.matcher(source).find();
+        if (source == null || !CONTROLLER_EXPORT_NAME_PATTERN.matcher(source).find()) return false;
+        if (source.contains("@RestController") || source.contains("@Controller")) return true;
+        return controllerDecoratorNames(source, Set.of("Controller", "RestController")).stream()
+                .anyMatch(name -> Pattern.compile("@" + Pattern.quote(name) + "(?![\\w$])").matcher(source).find());
     }
 
     static String renderQinWebRpcControllerClient(String source) {
@@ -549,16 +550,24 @@ public final class QinFrontendEsmService {
     }
 
     private static List<String> controllerMethodNames(String source) {
-        Matcher matcher = CONTROLLER_ROUTE_PATTERN.matcher(source == null ? "" : source);
-        List<String> methods = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
+        Set<String> mappings = controllerDecoratorNames(source, Set.of("GetMapping", "PostMapping", "DeleteMapping"));
+        Matcher matcher = CONTROLLER_ROUTE_PATTERN.matcher(source);
+        Set<String> methods = new LinkedHashSet<>();
         while (matcher.find()) {
-            String method = matcher.group(1);
-            if (seen.add(method)) {
-                methods.add(method);
+            if (mappings.contains(matcher.group(1))) methods.add(matcher.group(2));
+        }
+        return List.copyOf(methods);
+    }
+
+    private static Set<String> controllerDecoratorNames(String source, Set<String> names) {
+        Set<String> localNames = new LinkedHashSet<>(names);
+        for (var binding : QinEsmModuleBindings.fromProgram(new QinParserFacade().parseProgram(source)).imports()) {
+            if (("qin".equals(binding.moduleSpecifier()) || "java:org.springframework.web.bind.annotation".equals(binding.moduleSpecifier()))
+                    && binding.importedName() != null && binding.localName() != null && names.contains(binding.importedName())) {
+                localNames.add(binding.localName());
             }
         }
-        return methods;
+        return localNames;
     }
 
     private void prewarmCsstsGraphModules() throws IOException {

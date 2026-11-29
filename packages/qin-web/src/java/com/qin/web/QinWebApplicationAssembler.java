@@ -2,8 +2,12 @@ package com.qin.web;
 
 import com.qin.lang.runtime.JavaEsmGlobal;
 import com.qin.runtime.core.QinHttpApp;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,7 +16,8 @@ public final class QinWebApplicationAssembler {
     public QinHttpApp assemble(Object appObject) {
         Objects.requireNonNull(appObject, "appObject cannot be null");
         QinWebApp app = QinWeb.create().health();
-        String webRoot = classAwareStringMember(appObject, "__qinWebRoot");
+        QinWebRoot root = appObject.getClass().getAnnotation(QinWebRoot.class);
+        String webRoot = root == null ? classAwareStringMember(appObject, "__qinWebRoot") : root.value();
         for (Object controller : controllers(appObject)) {
             registerController(app, webRoot, controller);
         }
@@ -29,17 +34,20 @@ public final class QinWebApplicationAssembler {
             throw new IllegalArgumentException("Qin controller has no @GetMapping/@PostMapping/@DeleteMapping routes: "
                     + controller);
         }
-        String basePath = joinPath(webRoot, classAwareStringMember(controller, "basePath"));
+        RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(controller.getClass(), RequestMapping.class);
+        List<String> basePaths = mapping == null ? List.of(classAwareStringMember(controller, "basePath")) : paths(mapping);
         String controllerName = controllerName(controller);
         for (RouteInfo route : routes) {
-            String fullPath = joinPath(basePath, route.path());
-            app.route(route.method(), fullPath, request -> JavaEsmGlobal.__qin_call_method__(controller, route.handler(), request));
+            QinWebHandler handler = request -> route.takesRequest()
+                    ? JavaEsmGlobal.__qin_call_method__(controller, route.handler(), request)
+                    : JavaEsmGlobal.__qin_call_method__(controller, route.handler());
+            for (String basePath : basePaths) {
+                app.route(route.method(), joinPath(joinPath(webRoot, basePath), route.path()), handler);
+            }
             if ("GET".equals(route.method())) {
-                app.query(controllerName + "." + route.handler(),
-                        request -> JavaEsmGlobal.__qin_call_method__(controller, route.handler(), request));
+                app.query(controllerName + "." + route.handler(), handler);
             } else {
-                app.mutation(controllerName + "." + route.handler(),
-                        request -> JavaEsmGlobal.__qin_call_method__(controller, route.handler(), request));
+                app.mutation(controllerName + "." + route.handler(), handler);
             }
         }
     }
@@ -56,6 +64,18 @@ public final class QinWebApplicationAssembler {
     }
 
     private List<RouteInfo> routes(Object controller) {
+        List<RouteInfo> annotated = new ArrayList<>();
+        for (var handler : controller.getClass().getMethods()) {
+            RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
+            if (mapping == null || handler.isBridge()) continue;
+            for (RequestMethod method : mapping.method()) {
+                for (String path : paths(mapping)) {
+                    annotated.add(new RouteInfo(method.name(), path, handler.getName(), handler.getParameterCount() > 0));
+                }
+            }
+        }
+        if (!annotated.isEmpty()) return annotated;
+
         Object value = member(controller, "__qinWebRoutes");
         if (!(value instanceof List<?>)) {
             Object controllerType = member(controller, "constructor");
@@ -85,7 +105,11 @@ public final class QinWebApplicationAssembler {
         if (method.isBlank() || handler.isBlank()) {
             throw new IllegalArgumentException("Qin controller route metadata requires method and handler");
         }
-        return new RouteInfo(method.toUpperCase(java.util.Locale.ROOT), path, handler);
+        return new RouteInfo(method.toUpperCase(java.util.Locale.ROOT), path, handler, true);
+    }
+
+    private static List<String> paths(RequestMapping mapping) {
+        return mapping.path().length == 0 ? List.of("") : Arrays.asList(mapping.path());
     }
 
     private String routeField(Map<?, ?> map, String name) {
@@ -158,6 +182,6 @@ public final class QinWebApplicationAssembler {
         return value.startsWith("/") ? value : "/" + value;
     }
 
-    private record RouteInfo(String method, String path, String handler) {
+    private record RouteInfo(String method, String path, String handler, boolean takesRequest) {
     }
 }

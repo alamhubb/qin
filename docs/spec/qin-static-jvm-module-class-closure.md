@@ -219,3 +219,29 @@ can close the browser connection before publishing its reload. The worker
 routes Vite restart requests through the same serialized replacement operation,
 and acceptance checks the open browser receives the changed environment and
 continues receiving Vue updates afterward.
+
+The unified `src/app.qin` example initially reached `QJS2013` on built-in
+`GetMapping` before Vite started. ESM linking had already converted `qin`
+imports to qualified `__qin_global__` aliases. Static declaration lowering
+now recognizes those qualified bindings and direct named imports. It emits
+the Qin web-root annotation and Spring mapping annotations. The application
+assembler reads them to register HTTP and RPC routes for the declared
+controller objects. The fullstack regression checks a renamed import and
+GET/POST/DELETE and RPC against the same listener as the Vite page. The
+unsupported-decorator smoke still rejects arbitrary JavaScript implementations,
+including a local decorator with the name `GetMapping`.
+
+The Java and TypeScript fullstack build regressions also detected a CLI protocol
+conflict: direct runtime callers pass `--static-dir` as the frontend input
+directory, while the CLI had been passing its intended output through the same
+flag. The CLI now passes input and output separately, with `--web-out` for the
+output. Vite's source-directory guard therefore keeps rejecting a build output
+that could overwrite its sources, while both direct callers and custom CLI
+output directories remain supported.
+
+Browser acceptance caught a separate bootstrap mismatch. The old generated
+HTML loaded `/app.js` as a classic script. HTTP checks succeeded, but the
+browser rejected the Vite ESM import and the build omitted the JS bundle.
+The generated page now declares a module script. A Vite pre-HTML hook also
+upgrades existing classic Qin bootstrap tags in both dev and build. The Vite
+smoke uses a legacy tag and checks the rewritten HTML and hashed JS output.

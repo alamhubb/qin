@@ -2060,8 +2060,13 @@ public class QinCli {
         runtimeArgs.add(backendSource.toString());
         runtimeArgs.add("--class-out");
         runtimeArgs.add(classOutDir.toString());
-        runtimeArgs.add("--static-dir");
+        runtimeArgs.add("--web-out");
         runtimeArgs.add(staticOutDir.toString());
+        Path frontendStaticDir = resolveQinFrontendStaticDir(config, root, frontendRoot);
+        if (frontendStaticDir != null) {
+            runtimeArgs.add("--static-dir");
+            runtimeArgs.add(frontendStaticDir.toString());
+        }
         if (frontendEntry != null) {
             runtimeArgs.add("--frontend-file");
             runtimeArgs.add(frontendEntry.toString());

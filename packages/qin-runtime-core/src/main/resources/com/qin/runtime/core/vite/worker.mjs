@@ -119,6 +119,18 @@ function compilerPlugin(entry, options) {
     return [{
         name: 'qin:java-compiler',
         enforce: 'pre',
+        transformIndexHtml: {
+            order: 'pre',
+            handler(html) {
+                // Older Qin index pages load the generated bootstrap as a classic script.
+                return html.replace(/<script\b([^>]*?)>/gi, (tag, attributes) => {
+                    const bootstrap = /(?:^|\s)src\s*=\s*(?:["']\/app\.js["']|\/app\.js(?=\s|$))/i;
+                    const hasType = /(?:^|\s)type\s*=/i;
+                    return bootstrap.test(attributes) && !hasType.test(attributes)
+                        ? `<script type="module"${attributes}>` : tag;
+                });
+            }
+        },
         resolveId(id, importer) {
             if (id === '/app.js') return bootstrapId;
             if (id === 'qin') return browserRuntimeId;
@@ -263,7 +275,7 @@ async function initialize(message) {
             middlewareMode: true,
             fs: { ...user.server?.fs, allow: [message.projectRoot, toolRoot, ...Object.values(manifest.packageOverrides || {}).map(value => path.resolve(message.projectRoot, value))] }
         },
-        build: { ...user.build, outDir: message.outputRoot, emptyOutDir: true }
+        build: message.dev ? user.build : { ...user.build, outDir: message.outputRoot, emptyOutDir: true }
     };
     if (!message.dev) {
         const withinOutput = source => {

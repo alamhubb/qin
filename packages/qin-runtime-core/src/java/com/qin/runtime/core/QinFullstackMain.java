@@ -112,7 +112,9 @@ public final class QinFullstackMain {
         Path backendSource = resolveBackendSource(layout, options.backendSourceFile);
         Path frontendSource = resolveFrontendSource(layout, options.frontendSourceFile);
         Path classOutputDir = resolvePath(root, options.classOutputDir);
-        Path staticRoot = resolveStaticRoot(layout, root, options.staticDir);
+        Path outputRoot = options.webOutputDir == null ? root.resolve("build/fullstack/web") : resolvePath(root, options.webOutputDir);
+        Path staticRoot = frontendSource == null && options.buildOnly && options.webOutputDir != null
+                ? outputRoot : resolveStaticRoot(layout, root, options.staticDir);
         Path jsOutputFile = staticRoot.resolve("app.js").normalize();
         profile.checkpoint("resolve sources", "backend=" + backendSource.getFileName()
                 + ", frontend=" + (frontendSource == null ? "<none>" : frontendSource.getFileName()));
@@ -130,11 +132,8 @@ public final class QinFullstackMain {
 
         if (frontendSource != null) {
             if (!options.dev || options.buildOnly) {
-                Path defaultOutput = root.resolve("build/fullstack/web");
-                boolean configuredOutput = options.buildOnly && options.staticDir != null;
-                Path outputRoot = configuredOutput ? staticRoot : defaultOutput;
-                Path inputRoot = configuredOutput ? resolveStaticRoot(layout, root, null) : staticRoot;
-                if (inputRoot.equals(defaultOutput) || !Files.isRegularFile(inputRoot.resolve(INDEX_HTML))
+                Path inputRoot = staticRoot;
+                if (inputRoot.equals(root.resolve("build/fullstack/web")) || !Files.isRegularFile(inputRoot.resolve(INDEX_HTML))
                         && !frontendSource.startsWith(inputRoot)) {
                     inputRoot = frontendSource.getParent();
                 }
@@ -1217,7 +1216,8 @@ public final class QinFullstackMain {
                   <h1>Qin Fullstack MVP</h1>
                   <p>Backend result from <code>/api/result</code>:</p>
                   <pre id="server-data">loading...</pre>
-                  <script src="/app.js"></script>
+                  <div id="app"></div>
+                  <script type="module" src="/app.js"></script>
                   <script>
                     fetch("/api/result")
                       .then(r => r.json())
@@ -1269,6 +1269,7 @@ public final class QinFullstackMain {
                 case "--class" -> options.className = nextValue(args, ++i, "--class");
                 case "--class-out" -> options.classOutputDir = Path.of(nextValue(args, ++i, "--class-out"));
                 case "--static-dir" -> options.staticDir = Path.of(nextValue(args, ++i, "--static-dir"));
+                case "--web-out" -> options.webOutputDir = Path.of(nextValue(args, ++i, "--web-out"));
                 case "--backend-file" -> options.backendSourceFile = Path.of(nextValue(args, ++i, "--backend-file"));
                 case "--frontend-file" -> options.frontendSourceFile = Path.of(nextValue(args, ++i, "--frontend-file"));
                 default -> throw new IllegalArgumentException("Unknown arg: " + arg);
@@ -1301,6 +1302,7 @@ public final class QinFullstackMain {
         System.out.println("  --class <binary.name>    Generated backend class (default: com.qin.runtime.generated.ServerApp)");
         System.out.println("  --class-out <dir>        Backend class output (default: build/fullstack/server-classes)");
         System.out.println("  --static-dir <dir>       Static root (default: app/ or build/fullstack/web)");
+        System.out.println("  --web-out <dir>          Vite build output (default: build/fullstack/web)");
         System.out.println("  --backend-file <file>    Backend .qin/.js/.mjs/.ts/.java source override");
         System.out.println("  --frontend-file <file>   Frontend .js/.ts/.qin/.vue/.ovs/.cssts source override");
         System.out.println("  --print-ir               Print IR summaries while building");
@@ -1315,6 +1317,7 @@ public final class QinFullstackMain {
         private String className = "com.qin.runtime.generated.ServerApp";
         private Path classOutputDir = Path.of("build", "fullstack", "server-classes");
         private Path staticDir;
+        private Path webOutputDir;
         private Path backendSourceFile;
         private Path frontendSourceFile;
         private boolean printIr;

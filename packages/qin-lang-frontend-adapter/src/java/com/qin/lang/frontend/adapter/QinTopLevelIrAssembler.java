@@ -37,7 +37,9 @@ import com.slime.ast.AstNode;
 import com.slime.ast.nodes.declarations.ClassDeclaration;
 import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.declarations.VariableDeclaration;
+import com.slime.ast.nodes.expressions.CallExpression;
 import com.slime.ast.nodes.expressions.Identifier;
+import com.slime.ast.nodes.expressions.Literal;
 import com.slime.ast.nodes.misc.Program;
 import com.slime.ast.nodes.misc.VariableDeclarator;
 import com.slime.ast.nodes.modules.ExportAllDeclaration;
@@ -106,6 +108,7 @@ final class QinTopLevelIrAssembler {
             assembly.jsImports().addAll(preJsImports);
             registerJsImportBindings(preJsImports, declarationLookup);
             registerJavaSdkAliasJsImports(preJsImports, javaImportLookup);
+            registerQinWebAnnotationImports(preJsImports, javaImportLookup);
             registerJsDeclarationClassLookup(
                     preJsImports,
                     jsDeclarationClassLookup,
@@ -146,6 +149,7 @@ final class QinTopLevelIrAssembler {
                 }
                 registerJsImportBindings(loweredImports.jsImports(), declarationLookup);
                 registerJavaSdkAliasJsImports(loweredImports.jsImports(), javaImportLookup);
+                registerQinWebAnnotationImports(loweredImports.jsImports(), javaImportLookup);
                 registerJsDeclarationClassLookup(
                         loweredImports.jsImports(),
                         jsDeclarationClassLookup,
@@ -157,6 +161,7 @@ final class QinTopLevelIrAssembler {
             }
             if (statement instanceof VariableDeclaration variableDeclaration) {
                 registerJavaSdkAliasBindings(variableDeclaration, javaImportLookup);
+                registerLinkedQinWebAnnotationBindings(variableDeclaration, javaImportLookup);
                 List<QinIrConstDeclaration> loweredDeclarations = legacyLowerer.lowerVariableDeclaration(
                         variableDeclaration,
                         javaImportLookup,
@@ -1485,6 +1490,39 @@ final class QinTopLevelIrAssembler {
                 javaImportLookup.putIfAbsent(localName, canonicalName);
             }
         }
+    }
+
+    private static void registerQinWebAnnotationImports(List<QinIrJsImport> imports, Map<String, String> javaImportLookup) {
+        for (QinIrJsImport imported : imports) {
+            if ("qin".equals(imported.moduleName()) && imported.importedName() != null && imported.localName() != null) {
+                registerQinWebAnnotationBinding(imported.importedName(), imported.localName(), javaImportLookup);
+            }
+        }
+    }
+
+    private void registerLinkedQinWebAnnotationBindings(VariableDeclaration declaration, Map<String, String> javaImportLookup) {
+        // The ESM linker represents named host imports as qualified global lookups.
+        for (VariableDeclarator binding : declaration.declarations()) {
+            if (binding.id() instanceof Identifier local && binding.init() instanceof CallExpression call
+                    && call.callee() instanceof Identifier callee && "__qin_global__".equals(callee.name())
+                    && call.arguments().size() == 1 && call.arguments().getFirst() instanceof Literal literal
+                    && literal.value() instanceof String rawName) {
+                String name = legacyLowerer.normalizeStringLiteral(rawName);
+                if (name.startsWith("qin.")) {
+                    registerQinWebAnnotationBinding(name.substring("qin.".length()), local.name(), javaImportLookup);
+                }
+            }
+        }
+    }
+
+    private static void registerQinWebAnnotationBinding(String imported, String local, Map<String, String> javaImportLookup) {
+        String annotation = switch (imported) {
+            case "WebRoot" -> "com.qin.web.QinWebRoot";
+            case "Controller", "RestController" -> "org.springframework.web.bind.annotation.RestController";
+            case "RequestMapping", "GetMapping", "PostMapping", "DeleteMapping" -> "org.springframework.web.bind.annotation." + imported;
+            default -> null;
+        };
+        if (annotation != null) javaImportLookup.putIfAbsent(local, annotation);
     }
 
     private static void registerJsImportNames(

@@ -23,14 +23,27 @@ public final class QinUnifiedAppEntryFullstackSmokeTestMain {
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("qin-unified-app-entry-");
         writeProject(root);
-            Process process = startServer(root);
+        Process process = startServer(root);
         try {
-            waitForServer();
-            requireResponse("GET", "/", 200, "<script");
-            requireResponse("GET", "/app.js", 200, "/@qin-mod/src/app.js");
-            requireResponse("GET", "/@qin-mod/src/app.js", 200, "root.textContent = \"hello\"");
-            requireNoResponseBodyPart("GET", "/@qin-mod/src/app.js", "export object App");
+            waitForServer(process);
+            requireResponse("GET", "/", 200, "/@vite/client");
+            requireResponse("GET", "/", 200, "type=\"module\" src=\"/app.js\"");
+            String bootstrap = send("GET", "/app.js").body();
+            var entry = java.util.regex.Pattern.compile("import\\s*[\"']([^\"']+)[\"']").matcher(bootstrap);
+            if (!entry.find()) throw new AssertionError("Missing Vite application entry in " + bootstrap);
+            requireResponse("GET", entry.group(1), 200, "root.textContent = \"hello\"");
+            requireNoResponseBodyPart("GET", entry.group(1), "export object App");
+            String frontend = send("GET", entry.group(1)).body();
+            var clientModule = java.util.regex.Pattern.compile("from [\"']([^\"']*HelloController\\.qin[^\"']*)[\"']").matcher(frontend);
+            if (!clientModule.find()) throw new AssertionError("Missing Vite controller client in " + frontend);
+            requireResponse("GET", clientModule.group(1), 200, "hello(input = {})");
+            requireResponse("GET", clientModule.group(1), 200, "HelloController.create");
             requireResponse("GET", "/api/hello", 200, "hello");
+            requireResponse("POST", "/api/hello", 200, "created");
+            requireResponse("DELETE", "/api/hello", 200, "removed");
+            requireResponse("POST", "/api/rpc/HelloController.hello", 200, "hello");
+            requireResponse("POST", "/api/rpc/HelloController.create", 200, "created");
+            requireResponse("GET", "/api/unknown", 404, "not found");
             requireResponse("GET", "/api/health", 200, "\"ok\":true");
             System.out.println("QinUnifiedAppEntryFullstackSmokeTestMain passed.");
         } finally {
@@ -58,18 +71,24 @@ public final class QinUnifiedAppEntryFullstackSmokeTestMain {
                 root.textContent = "hello"
                 """, StandardCharsets.UTF_8);
         Files.writeString(root.resolve("src/main/controllers/HelloController.qin"), """
-                import { Controller, RequestMapping, GetMapping } from "qin"
+                import { Controller as WebController, RequestMapping, GetMapping as ReadMapping, PostMapping, DeleteMapping } from "qin"
                 import { QinWeb } from "java:com.qin.web"
 
-                @Controller
+                @WebController
                 @RequestMapping("/hello")
                 export object HelloController {
                   controllerName = "HelloController"
 
-                  @GetMapping("")
+                  @ReadMapping("")
                   hello(request) {
                     return QinWeb.text("hello")
                   }
+
+                  @PostMapping("")
+                  create() { return QinWeb.text("created") }
+
+                  @DeleteMapping("")
+                  remove() { return QinWeb.text("removed") }
                 }
                 """, StandardCharsets.UTF_8);
     }
@@ -143,9 +162,10 @@ public final class QinUnifiedAppEntryFullstackSmokeTestMain {
         }
     }
 
-    private static void waitForServer() throws Exception {
+    private static void waitForServer(Process process) throws Exception {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(25));
         while (Instant.now().isBefore(deadline)) {
+            if (!process.isAlive()) throw new IllegalStateException("Server exited with status " + process.exitValue());
             try {
                 HttpResponse<String> response = send("GET", "/api/health");
                 if (response.statusCode() == 200) {

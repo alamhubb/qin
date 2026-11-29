@@ -42,6 +42,10 @@ final class QinLegacySlimeIrLowerer extends QinSlimeIrLoweringSupport {
     private final QinDeclarationIrLowerer declarationIrLowerer = new QinDeclarationIrLowerer(adapter);
     private final QinRuntimeIrLowerer runtimeIrLowerer = new QinRuntimeIrLowerer(adapter);
 
+    String normalizeStringLiteral(String source) {
+        return adapter.normalizeStringLiteral(source);
+    }
+
     void setCurrentSourceLength(int sourceLength) {
         loweringContext.setSourceLength(sourceLength);
         this.currentSourceLength = sourceLength;
