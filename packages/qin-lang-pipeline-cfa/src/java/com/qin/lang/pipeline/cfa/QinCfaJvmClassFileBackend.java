@@ -133,6 +133,7 @@ public final class QinCfaJvmClassFileBackend {
     private static final String REF_DESCRIPTOR_OWNER_KEY = "__qin_ref_owner";
     private static final String REF_DESCRIPTOR_FIELD_KEY = "__qin_ref_field";
     private Set<String> runtimeImportedGlobalNames = Set.of();
+    private Map<String, String> javaImportedTypes = Map.of();
     private Map<String, DeclarationBinding> allDeclarationBindings = Map.of();
     private Map<String, QinIrClassDeclaration> staticDeclarationIndex = Map.of();
     private String currentGeneratedClassName = "";
@@ -154,6 +155,10 @@ public final class QinCfaJvmClassFileBackend {
         BindingPlan bindingPlan = buildBindingPlan(program.declarations());
         logLargestDeclarationInitializers(program, startNanos);
         runtimeImportedGlobalNames = collectRuntimeImportedGlobalNames(program);
+        javaImportedTypes = new LinkedHashMap<>();
+        for (QinCfaProgram.JavaImport javaImport : program.javaImports()) {
+            javaImportedTypes.put(javaImport.localName(), javaImport.ownerBinaryName());
+        }
         allDeclarationBindings = allDeclarationBindings(bindingPlan);
         staticDeclarationIndex = normalizeStaticDeclarationIndex(declarationIndex);
         currentGeneratedClassName = className;
@@ -180,6 +185,7 @@ public final class QinCfaJvmClassFileBackend {
             throw new IllegalStateException("Failed to compile program with chunk fallbacks");
         } finally {
             runtimeImportedGlobalNames = Set.of();
+            javaImportedTypes = Map.of();
             allDeclarationBindings = Map.of();
             staticDeclarationIndex = Map.of();
             currentGeneratedClassName = "";
@@ -1199,6 +1205,11 @@ public final class QinCfaJvmClassFileBackend {
                 if (isQesmModuleExportReference(identifierReference.name())) {
                     code.ldc(identifierReference.name());
                     code.invokestatic(JS_SDK_GLOBAL_DESC, "__qin_module_ref_get__", MODULE_REF_GET_SIGNATURE);
+                    return;
+                }
+                String javaType = javaImportedTypes.get(identifierReference.name());
+                if (javaType != null) {
+                    code.ldc(ClassDesc.of(javaType));
                     return;
                 }
                 if (emitKnownGlobalIdentifier(code, identifierReference.name())) {

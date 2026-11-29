@@ -115,8 +115,9 @@ specific hooks and runtime APIs a plugin uses.
 traffic, generated Qin annotations, dependency injection, fluent/annotation
 path sharing, in-flight requests, replacement failure recovery and shutdown.
 `QinFullstackSpringHotUpdateSmokeTestMain` edits actual frontend and backend Qin
-files through the ordinary file-watching entry and checks HMR frames, API output,
-failed compilation recovery and the stable server process and port.
+files and a Java annotation controller through the ordinary file-watching entry.
+It checks imported Java class registration, HMR frames, API output, failed
+compilation recovery and the stable server process and port.
 
 The runnable `examples/apps/qin-spring-hello` project demonstrates a `.qin`
 `HelloController` with Spring's Java `@RestController`, `@RequestMapping` and

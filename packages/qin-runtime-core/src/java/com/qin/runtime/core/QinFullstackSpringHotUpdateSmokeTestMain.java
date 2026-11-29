@@ -28,7 +28,8 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
         String backend = """
                 import { QinWeb } from "java:com.qin.web";
                 import { HelloController } from "./HelloController.qin";
-                export const app = QinWeb.create().component(HelloController)
+                import { JavaHelloController } from "java:test";
+                export const app = QinWeb.create().component(HelloController).component(JavaHelloController)
                     .get("/api/chain").success(() => ({ message: "chain-one" })).toHttpApp();
                 """;
         String controller = """
@@ -41,6 +42,16 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
                 """;
         Files.writeString(root.resolve("main/main.qin"), backend);
         Files.writeString(root.resolve("main/HelloController.qin"), controller);
+        Path javaController = root.resolve("main/JavaHelloController.java");
+        String javaSource = """
+                package test;
+                @org.springframework.web.bind.annotation.RestController
+                public class JavaHelloController {
+                    @org.springframework.web.bind.annotation.GetMapping("/api/java")
+                    public String hello() { return "java-one"; }
+                }
+                """;
+        Files.writeString(javaController, javaSource);
         Files.writeString(root.resolve("app/main.qin"), "document.body.dataset.version = 'frontend-one';");
         Files.writeString(root.resolve("app/index.html"), "<html><body><script type=\"module\" src=\"/app.js\"></script></body></html>");
         Path log = root.resolve("server.log");
@@ -59,6 +70,7 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
             String base = waitForAddress(process, log);
             waitForBody(client, base + "/api/chain", "chain-one", process);
             waitForBody(client, base + "/api/annotation", "annotation-one", process);
+            waitForBody(client, base + "/api/java", "java-one", process);
             String bootstrap = get(client, base + "/app.js");
             var moduleMatch = java.util.regex.Pattern.compile("import\\s*[\"']([^\"']+)[\"']").matcher(bootstrap);
             if (!moduleMatch.find()) throw new AssertionError("Frontend entry missing from bootstrap");
@@ -90,6 +102,10 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
             waitForBody(client, base + "/api/annotation", "annotation-two", process);
             expectMessage(messages, "update");
 
+            Files.writeString(javaController, javaSource.replace("java-one", "java-two"));
+            waitForBody(client, base + "/api/java", "java-two", process);
+            expectMessage(messages, "update");
+
             Files.writeString(root.resolve("main/main.qin"), "const = ;");
             waitForLog(process, log, "[dev] rebuild failed:");
             waitForBody(client, base + "/api/chain", "chain-two", process);
@@ -98,7 +114,7 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
             waitForBody(client, base + "/api/chain", "chain-three", process);
             expectMessage(messages, "update");
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
-            System.out.println("QinFullstackSpringHotUpdateSmokeTestMain passed: Qin frontend, fluent and annotation saves, HMR frames, failed compile recovery, stable server PID and port");
+            System.out.println("QinFullstackSpringHotUpdateSmokeTestMain passed: Qin frontend, fluent and Qin/Java annotation saves, HMR frames, failed compile recovery, stable server PID and port");
         } finally {
             if (socket != null) socket.abort();
             client.shutdownNow();

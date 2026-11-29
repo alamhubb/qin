@@ -150,3 +150,13 @@ the generated classloader to its execution thread. Its current-thread mode uses
 try/finally to restore the caller loader. QinRuntimeContextClassLoaderSmokeTestMain
 checks both modes with successive module generations and caller restoration.
 QinFullstackVueCsstsFrontendSmokeTestMain retains the actual Vue/CSSTS regression.
+
+The watcher acceptance also registers a Java annotation controller from a Qin
+import and edits its Java source. This exposed a CFA emission gap for an imported
+Java type used as a value argument, such as `.component(JavaHelloController)`.
+The imported type reached emission as an IdentifierReference and raised QJS2008.
+The backend now resolves those identifiers against the current program's Java
+imports and emits a JVM class constant, after local/declaration shadowing checks.
+The constant resolves in the generated module's classloader, preserving the Java
+controller's identity across backend generations. The extended file-watcher test
+checks its initial response and the changed Java response on the stable listener.
