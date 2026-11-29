@@ -76,9 +76,12 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
             if (!moduleMatch.find()) throw new AssertionError("Frontend entry missing from bootstrap");
             String module = base + moduleMatch.group(1);
             waitForBody(client, module, "frontend-one", process);
+            var tokenMatch = java.util.regex.Pattern.compile("const wsToken = [\"']([^\"']+)[\"']")
+                    .matcher(get(client, base + "/@vite/client"));
+            if (!tokenMatch.find()) throw new AssertionError("Vite WebSocket token missing");
             LinkedBlockingQueue<String> messages = new LinkedBlockingQueue<>();
-            socket = client.newWebSocketBuilder().buildAsync(
-                    URI.create(base.replace("http:", "ws:") + "/@qin/hmr"), new WebSocket.Listener() {
+            socket = client.newWebSocketBuilder().subprotocols("vite-hmr").buildAsync(
+                    URI.create(base.replace("http:", "ws:") + "/@qin/hmr?token=" + tokenMatch.group(1)), new WebSocket.Listener() {
                         private final StringBuilder buffer = new StringBuilder();
                         @Override
                         public java.util.concurrent.CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
@@ -94,17 +97,17 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
             expectMessage(messages, "connected");
             Files.writeString(root.resolve("app/main.qin"), "document.body.dataset.version = 'frontend-two';");
             waitForBody(client, module, "frontend-two", process);
-            expectMessage(messages, "update");
+            expectMessage(messages, "full-reload");
             Files.writeString(root.resolve("main/main.qin"), backend.replace("chain-one", "chain-two"));
             waitForBody(client, base + "/api/chain", "chain-two", process);
-            expectMessage(messages, "update");
+            expectMessage(messages, "full-reload");
             Files.writeString(root.resolve("main/HelloController.qin"), controller.replace("annotation-one", "annotation-two"));
             waitForBody(client, base + "/api/annotation", "annotation-two", process);
-            expectMessage(messages, "update");
+            expectMessage(messages, "full-reload");
 
             Files.writeString(javaController, javaSource.replace("java-one", "java-two"));
             waitForBody(client, base + "/api/java", "java-two", process);
-            expectMessage(messages, "update");
+            expectMessage(messages, "full-reload");
 
             Files.writeString(root.resolve("main/main.qin"), "const = ;");
             waitForLog(process, log, "[dev] rebuild failed:");
@@ -112,7 +115,7 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
             waitForBody(client, base + "/api/annotation", "annotation-two", process);
             Files.writeString(root.resolve("main/main.qin"), backend.replace("chain-one", "chain-three"));
             waitForBody(client, base + "/api/chain", "chain-three", process);
-            expectMessage(messages, "update");
+            expectMessage(messages, "full-reload");
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
             System.out.println("QinFullstackSpringHotUpdateSmokeTestMain passed: Qin frontend, fluent and Qin/Java annotation saves, HMR frames, failed compile recovery, stable server PID and port");
         } finally {
@@ -169,9 +172,12 @@ public final class QinFullstackSpringHotUpdateSmokeTestMain {
     }
 
     private static void expectMessage(LinkedBlockingQueue<String> messages, String type) throws Exception {
-        String message = messages.poll(15, TimeUnit.SECONDS);
-        if (message == null || !message.contains("\"type\":\"" + type + "\"")) {
-            throw new AssertionError("Expected WebSocket " + type + ", got " + message);
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        String message = null;
+        while (System.nanoTime() < deadline) {
+            message = messages.poll(1, TimeUnit.SECONDS);
+            if (message != null && message.contains("\"type\":\"" + type + "\"")) return;
         }
+        throw new AssertionError("Expected WebSocket " + type + ", last frame " + message);
     }
 }

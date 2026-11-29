@@ -160,3 +160,62 @@ imports and emits a JVM class constant, after local/declaration shadowing checks
 The constant resolves in the generated module's classloader, preserving the Java
 controller's identity across backend generations. The extended file-watcher test
 checks its initial response and the changed Java response on the stable listener.
+## Vite frontend compiler integration, 2026-11-29
+
+The current fullstack frontend entry uses real Vite middleware hosted by a
+Node.js tool worker. The single HTTP and WebSocket listener belongs to Tomcat.
+Worker middleware requests and native WebSocket frames travel through stdio and
+paired in-memory duplex streams. Backend application execution stays on the
+JVM. Frontend application modules are transformed from source/AST to ESM by the
+Qin Java compiler and executed in the browser. Node executes Vite, plugins and
+project configuration during development/build. Preserve this target boundary.
+
+The runnable contract, configuration and verification entry are maintained in
+`packages/qin-web/README.md`. Source resources include the worker and exact npm
+lockfile. Runtime extraction uses a content-addressed toolchain directory.
+
+Two rejected integration details have focused regression coverage. Installing
+npm tools beside mutable compiler source allowed a later `npm ci` to unlink a
+loaded Rolldown native binding and fail with Windows EPERM. Tool source and
+lockfile changes must select a different content-addressed directory, with
+cross-process installation locking. Production Rolldown logs can write directly
+to stdout despite JavaScript console redirection. Worker protocol records carry
+an explicit frame prefix, and ordinary output is forwarded as logs. The real
+Vite smoke runs production bundling so native progress output cannot silently
+corrupt the protocol.
+
+The published `ovsjs@0.2.2` lacks `defineReactiveExpression`, which the current
+Qin OVS compiler emits. A transformed HTTP response alone initially hid this
+failure. The toolchain now carries the browser OVS runtime paired with that
+compiler, and browser acceptance checks actual OVS rendering, reactive Vue
+template updates and emitted CSSTS styles. Frontend runtime libraries execute
+in the browser. Compiler integration must preserve that distinction.
+
+The built-in Java compiler owns OVS/CSSTS transforms, including Vue script blocks
+with `lang="cssts"`. Legacy same-purpose Vite plugins are removed from the
+configured plugin array to avoid duplicate transforms and competing virtual
+modules. Other configured plugins, including the official Vue plugin, remain
+under Vite. Compiler-produced virtual imports are rewritten to per-source ids,
+including synthetic Vue script ids. The real Vite smoke imports these modules
+into a production bundle and checks RPC controller imports produce browser
+clients rather than exposing server source.
+
+Vite's WebSocket token changes when its server restarts. Validation belongs to
+the active Vite handshake. The Java transport passes the browser token through
+to that handshake. Caching a token only when the worker starts would reject
+connections following an environment/configuration restart. Configuration
+replacement prepares a candidate server first and retains the previous server
+on failure. The smoke checks a changed plugin middleware response and invalid
+configuration recovery, beyond verifying a server can still return HTML.
+
+Browser hot-update acceptance exposed two further boundaries. Vue compares
+script ASTs in its hot-update hook, so CSSTS script preprocessing must also
+wrap the hook's source reader. Its final affected-module set must include the
+compiler's virtual CSS and atom modules. Invalidating only the server cache
+left browser atom bindings stale. Browser acceptance changes blue to green in
+a Vue CSSTS script and checks the computed style. Environment changes also need
+the candidate-server replacement boundary because a native middleware restart
+can close the browser connection before publishing its reload. The worker
+routes Vite restart requests through the same serialized replacement operation,
+and acceptance checks the open browser receives the changed environment and
+continues receiving Vue updates afterward.

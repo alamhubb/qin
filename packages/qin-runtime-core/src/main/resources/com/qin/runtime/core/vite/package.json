@@ -1,0 +1,14 @@
+{
+  "name": "@qin/vite-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "@vue/compiler-sfc": "3.5.46",
+    "cssts-ts": "0.2.87",
+    "magic-string": "0.30.21",
+    "vite": "8.4.0",
+    "vue": "3.5.46",
+    "ws": "8.23.1"
+  }
+}

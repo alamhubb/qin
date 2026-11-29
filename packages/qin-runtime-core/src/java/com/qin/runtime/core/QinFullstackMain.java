@@ -42,7 +42,7 @@ public final class QinFullstackMain {
     private static final String INDEX_HTML = "index.html";
     private static final String INDEX = "index";
     private static final List<String> DEV_WATCH_EXTENSIONS = List.of(
-            ".html", ".css", ".cssts", ".js", ".mjs", ".ts", ".qin", ".vue", ".ovs", ".java");
+            ".html", ".css", ".cssts", ".js", ".mjs", ".ts", ".jsx", ".tsx", ".qin", ".vue", ".ovs", ".java");
     private static final Pattern JAVA_PACKAGE_PATTERN = Pattern.compile("(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\s*;");
     private static final Pattern JAVA_PUBLIC_TYPE_PATTERN = Pattern.compile("(?m)^\\s*public\\s+(?:final\\s+|abstract\\s+|sealed\\s+|non-sealed\\s+)*"
             + "(?:class|interface|record|enum)\\s+([A-Za-z_$][\\w$]*)\\b");
@@ -85,6 +85,7 @@ public final class QinFullstackMain {
         Runtime.getRuntime().addShutdownHook(shutdown);
         try {
             if (options.dev) {
+                artifacts.startVite();
                 startDevRebuildLoop(artifacts, options);
             }
             QinDevServer.serve(artifacts, options.dev, options.port);
@@ -128,11 +129,20 @@ public final class QinFullstackMain {
         QinFrontendEsmService frontendEsmService = null;
 
         if (frontendSource != null) {
-            frontendEsmService = QinFrontendEsmService.create(root, frontendSource);
-            profile.checkpoint("create frontend service");
             if (!options.dev || options.buildOnly) {
-                frontendEsmService.emitProduction(staticRoot);
-                profile.checkpoint("emit frontend production");
+                Path defaultOutput = root.resolve("build/fullstack/web");
+                boolean configuredOutput = options.buildOnly && options.staticDir != null;
+                Path outputRoot = configuredOutput ? staticRoot : defaultOutput;
+                Path inputRoot = configuredOutput ? resolveStaticRoot(layout, root, null) : staticRoot;
+                if (inputRoot.equals(defaultOutput) || !Files.isRegularFile(inputRoot.resolve(INDEX_HTML))
+                        && !frontendSource.startsWith(inputRoot)) {
+                    inputRoot = frontendSource.getParent();
+                }
+                ensureIndexFile(inputRoot);
+                try (QinViteFrontend vite = QinViteFrontend.start(root, frontendSource, inputRoot, outputRoot, false)) {
+                    staticRoot = outputRoot;
+                }
+                profile.checkpoint("vite production build");
             }
         } else {
             Files.createDirectories(staticRoot);
@@ -155,7 +165,7 @@ public final class QinFullstackMain {
         System.out.println("Generated server class: " + backendBuild.classFile().toAbsolutePath());
         if (frontendSource != null) {
             if (!options.dev || options.buildOnly) {
-                System.out.println("Generated frontend js: " + jsOutputFile.toAbsolutePath());
+                System.out.println("Generated frontend assets: " + staticRoot.toAbsolutePath());
             } else {
                 System.out.println("Frontend js mode: in-memory dev transform (no disk emit)");
             }
@@ -166,7 +176,9 @@ public final class QinFullstackMain {
         profile.done("mode=" + (options.dev ? "dev" : "build")
                 + ", buildOnly=" + options.buildOnly);
 
-        return new BuildArtifacts(root, staticRoot, runMethod, backendBuild.httpAppMethod(), frontendEsmService);
+        BuildArtifacts artifacts = new BuildArtifacts(root, staticRoot, runMethod, backendBuild.httpAppMethod(), frontendEsmService);
+        artifacts.frontendEntry = frontendSource;
+        return artifacts;
     }
 
     private static BackendMethods loadBackendMethods(Path classOutputDir, String className) throws Exception {
@@ -1039,6 +1051,8 @@ public final class QinFullstackMain {
         return fileName.endsWith(".js")
                 || fileName.endsWith(".mjs")
                 || fileName.endsWith(".ts")
+                || fileName.endsWith(".tsx")
+                || fileName.endsWith(".jsx")
                 || fileName.endsWith(".qin")
                 || fileName.endsWith(".vue")
                 || fileName.endsWith(".ovs")
@@ -1332,6 +1346,8 @@ public final class QinFullstackMain {
         private final ReentrantReadWriteLock backendLock = new ReentrantReadWriteLock(true);
         private QinHttpApp activeApp;
         private QinSpringMvcHost springHost;
+        private Path frontendEntry;
+        private QinViteFrontend viteFrontend;
         private boolean closed;
 
         private BuildArtifacts(Path root, Path staticRoot, Method runMethod, Method httpAppMethod, QinFrontendEsmService frontendEsmService) {
@@ -1381,6 +1397,13 @@ public final class QinFullstackMain {
                 }
             } finally {
                 backendLock.writeLock().unlock();
+            }
+        }
+
+        private void startVite() throws Exception {
+            if (frontendEntry != null) {
+                viteFrontend = QinViteFrontend.start(root, frontendEntry, staticRoot,
+                        root.resolve("build/fullstack/web"), true);
             }
         }
 
@@ -1434,6 +1457,9 @@ public final class QinFullstackMain {
                 if (activeApp != null) {
                     activeApp.close();
                 }
+                if (viteFrontend != null) {
+                    viteFrontend.close();
+                }
             } finally {
                 backendLock.writeLock().unlock();
             }
@@ -1442,6 +1468,11 @@ public final class QinFullstackMain {
         @Override
         public QinFrontendEsmService frontendEsmService() {
             return frontendEsmServiceRef.get();
+        }
+
+        @Override
+        public QinViteFrontend viteFrontend() {
+            return viteFrontend;
         }
 
         @Override
@@ -1464,6 +1495,9 @@ public final class QinFullstackMain {
                     throw new IllegalStateException("Application runtime is closed");
                 }
                 QinHttpApp next = resolveApp(rebuilt.currentHttpAppMethod());
+                if (viteFrontend != null && changedFiles != null && changedFiles.contains(root.resolve("qin.config.js"))) {
+                    viteFrontend.reconfigure(rebuilt.frontendEntry, rebuilt.staticRoot);
+                }
                 QinHttpApp previous = activeApp;
                 if (next != previous) {
                     if (previous != null) {
@@ -1488,18 +1522,28 @@ public final class QinFullstackMain {
                     }
                 }
                 activeApp = next;
+                this.frontendEntry = rebuilt.frontendEntry;
                 this.staticRoot = rebuilt.staticRoot;
                 this.runMethodRef.set(rebuilt.currentRunMethod());
                 this.httpAppMethodRef.set(rebuilt.currentHttpAppMethod());
                 this.frontendEsmServiceRef.set(frontend);
                 this.hmrMessagesRef.set(hotMessages);
                 this.version.incrementAndGet();
+                if (viteFrontend != null) viteFrontend.backendUpdated();
             } finally {
                 backendLock.writeLock().unlock();
             }
         }
 
         boolean applyFrontendHotRefresh(List<Path> changedFiles) throws Exception {
+            if (viteFrontend != null) {
+                return changedFiles != null && !changedFiles.isEmpty()
+                        && changedFiles.stream().allMatch(file -> !file.equals(root.resolve("src/app.qin"))
+                        && !file.equals(root.resolve("qin.config.js"))
+                        && ((!staticRoot.equals(root) && file.startsWith(staticRoot))
+                        || (frontendEntry != null && file.equals(frontendEntry)) || file.startsWith(root.resolve("app"))
+                        || file.startsWith(root.resolve("public")) || file.startsWith(root.resolve("src/app"))));
+            }
             QinFrontendEsmService frontend = frontendEsmServiceRef.get();
             if (frontend == null || changedFiles == null || changedFiles.isEmpty()) {
                 return false;

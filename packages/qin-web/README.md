@@ -105,11 +105,43 @@ restarts the previous generation. The Tomcat listener and WebSocket stay open.
 Spring beans and in-memory controller state are recreated during replacement.
 This development update mechanism is implemented by Qin.
 
-Saving frontend sources uses Qin's module transforms, cache invalidation and
-HMR client. Component/module updates use the supported frontend update path,
-with a browser reload when required. Vue, OVS and CSSTS continue through their
-existing Qin compiler integrations. Vite plugin behavior needs coverage for the
-specific hooks and runtime APIs a plugin uses.
+The standard `qin dev` frontend uses the actual Vite toolchain in middleware
+mode. Tomcat forwards HTTP requests and WebSocket messages over the worker's
+stdio protocol. Node HTTP/WebSocket parsers use in-memory duplex streams and
+have no listening socket. Vite owns dependency optimization, browser modules,
+HTML, resources, CSS, framework plugins and HMR. Its plugins execute in Node.
+Qin's Java source compiler transforms `.qin`, `.ovs` and `.cssts` into browser
+ESM and source maps. Frontend application code executes in the browser. The
+compiler handles source and ASTs without evaluating application modules.
+
+`qin.config.js` remains the project manifest. Vite options can be supplied in
+its `vite` object, and its `plugins` array accepts Vite plugins. The Qin source
+compiler plugin is installed by the toolchain. Vue's official plugin is added
+when absent. `qin build` runs Vite's production build into the CLI's configured
+fullstack output directory (`dist/fullstack/web` by default). Direct runtime
+builds default to `build/fullstack/web`.
+
+The built-in compiler owns OVS/CSSTS transformations and Vue
+`<script lang="cssts">` blocks. Existing `vite-plugin-ovs` and
+`vite-plugin-cssts` entries are replaced by this compiler integration. The paired
+OVS browser runtime is bundled with the toolchain. Explicit project package
+overrides still select their configured browser runtime.
+
+Development and build require Node.js 24.14 or a newer compatible version and
+npm. `QIN_NODE` selects the Node executable. Locked tool dependencies are
+installed automatically in `~/.qin/toolchains/vite/<content-hash>` and shared
+across projects. Changes to tool sources or their lockfile select a fresh
+directory. Production serving of the built assets uses the JVM.
+
+Vite plugins that require a listening Node HTTP server need explicit transport
+integration. The worker exposes native middleware and WebSocket behavior over
+in-memory connections. Plugin compatibility still requires concrete tests.
+
+`QinViteFrontendSmokeTestMain` verifies type erasure, environment substitution,
+OVS/CSSTS compilation, CSS modules, JSON, raw resources, glob/dynamic imports,
+same-port APIs and hashed production output through the real Vite worker.
+It also checks Vue CSSTS scripts, browser RPC client generation, plugin
+middleware and configuration replacement with failure recovery.
 
 `QinSpringUnifiedServerSmokeTestMain` checks real Tomcat HTTP and WebSocket
 traffic, generated Qin annotations, dependency injection, fluent/annotation

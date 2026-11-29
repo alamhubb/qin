@@ -374,7 +374,7 @@ public final class QinFrontendEsmService {
         } else if (isAssetModuleFile(moduleFile)) {
             transpiled = TranspiledModule.plain(renderAssetUrlModule(moduleFile));
         } else {
-            if (isUnifiedAppEntry(moduleFile, source)) {
+            if (isUnifiedAppEntry(projectRoot, moduleFile, source)) {
                 source = frontendSourceFromUnifiedAppEntry(source);
             }
             source = rewriteSpecifiers(module, source, IMPORT_FROM_PATTERN);
@@ -462,7 +462,7 @@ public final class QinFrontendEsmService {
         return "export const " + exportName + " = null;\n";
     }
 
-    private static boolean isServerControllerModule(Path moduleFile, String source) {
+    static boolean isServerControllerModule(Path moduleFile, String source) {
         if (moduleFile == null || source == null) {
             return false;
         }
@@ -499,7 +499,7 @@ public final class QinFrontendEsmService {
                 && CONTROLLER_EXPORT_NAME_PATTERN.matcher(source).find();
     }
 
-    private static String renderQinWebRpcControllerClient(String source) {
+    static String renderQinWebRpcControllerClient(String source) {
         String exportName = controllerExportName(source);
         if (exportName == null || exportName.isBlank()) {
             throw new IllegalArgumentException("QinWeb RPC controller source must export an object or class");
@@ -966,13 +966,17 @@ public final class QinFrontendEsmService {
     }
 
     private MappedCode rewriteMappedSpecifiers(QinModuleSource module, MappedCode source) {
+        return rewriteMappedSpecifiers(source, specifier -> rewriteSpecifier(module, specifier));
+    }
+
+    static MappedCode rewriteMappedSpecifiers(MappedCode source, java.util.function.Function<String, String> rewrite) {
         for (Pattern pattern : List.of(IMPORT_FROM_PATTERN, EXPORT_FROM_PATTERN, IMPORT_SIDE_EFFECT_PATTERN)) {
             Matcher matcher = pattern.matcher(source.code());
             var output = new QinEsmSourceMap.Builder();
             int copied = 0;
             while (matcher.find()) {
                 String specifier = matcher.group(2);
-                String rewritten = rewriteSpecifier(module, specifier);
+                String rewritten = rewrite.apply(specifier);
                 if (!specifier.equals(rewritten)) {
                     output.append(source, copied, matcher.start(2)).append(rewritten);
                     copied = matcher.end(2);
@@ -1036,7 +1040,7 @@ public final class QinFrontendEsmService {
         return specifier;
     }
 
-    private boolean isUnifiedAppEntry(Path moduleFile, String source) {
+    static boolean isUnifiedAppEntry(Path projectRoot, Path moduleFile, String source) {
         Path normalized = moduleFile.toAbsolutePath().normalize();
         return normalized.equals(projectRoot.resolve("src/app.qin").toAbsolutePath().normalize())
                 && source != null
@@ -1044,7 +1048,7 @@ public final class QinFrontendEsmService {
                 && source.contains("@WebRoot");
     }
 
-    private String frontendSourceFromUnifiedAppEntry(String source) {
+    static String frontendSourceFromUnifiedAppEntry(String source) {
         Matcher matcher = QIN_APP_OBJECT_START_PATTERN.matcher(source);
         if (!matcher.find()) {
             return source;
@@ -1058,7 +1062,7 @@ public final class QinFrontendEsmService {
         return source.substring(0, objectStart) + source.substring(objectEnd + 1);
     }
 
-    private int findMatchingBrace(String source, int openBrace) {
+    private static int findMatchingBrace(String source, int openBrace) {
         int depth = 0;
         boolean single = false;
         boolean dbl = false;
@@ -1134,7 +1138,7 @@ public final class QinFrontendEsmService {
         return -1;
     }
 
-    private String qinFrontendRuntimeModule() {
+    static String qinFrontendRuntimeModule() {
         return """
                 export function WebRoot() {
                   return () => undefined;

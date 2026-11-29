@@ -364,6 +364,18 @@ accepted as the permanent design.
 
 ### Dev Server Shape
 
+The approved frontend architecture changed on 2026-11-29. Ordinary fullstack
+development uses a persistent real Vite 8 tool worker through middleware mode.
+Tomcat owns the HTTP/WebSocket listener. Native Node HTTP and WebSocket parsers
+consume paired in-memory streams transported through stdio. Node executes Vite,
+configuration and plugins. Qin's Java compilers transform frontend application
+sources into browser ESM without evaluating them. Vite owns the frontend module
+graph, dependency optimization, Vue SFC hooks, resources and HMR. Qin owns backend
+compilation and JVM generation replacement. The earlier custom frontend service
+rules below describe its remaining direct callers and historical measurements.
+The current integration contract and regressions are recorded in
+`qin-static-jvm-module-class-closure.md` and `packages/qin-web/README.md`.
+
 The Qin dev server should be one orchestrator for frontend and backend work:
 
 - keep a persistent runtime/compiler service for the current project;

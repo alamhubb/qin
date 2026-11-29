@@ -9,6 +9,7 @@ import jakarta.websocket.EndpointConfig;
 import jakarta.websocket.Session;
 import jakarta.websocket.server.ServerContainer;
 import jakarta.websocket.server.ServerEndpointConfig;
+import jakarta.websocket.server.ServerEndpointConfig.Configurator;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -105,6 +106,10 @@ final class QinSpringMvcHost implements AutoCloseable {
     RouterFunction<ServerResponse> frontendRoutes(QinHttpApp app) {
         return RouterFunctions.route(request -> true, request -> {
             String allowed = app.allowedMethods(request.path());
+            QinViteFrontend vite = runtime.viteFrontend();
+            if (allowed.isEmpty() && vite != null && !request.path().startsWith("/api/")) {
+                return vite.handle(request);
+            }
             QinHttpResponse response = allowed.isEmpty()
                     ? QinDevServer.frontendResponse(runtime, devMode, request)
                     : QinHttpResponse.methodNotAllowed(allowed);
@@ -135,6 +140,37 @@ final class QinSpringMvcHost implements AutoCloseable {
         ServerContainer container = (ServerContainer) servletContext.getAttribute(ServerContainer.class.getName());
         if (container == null) {
             throw new IllegalStateException("Tomcat WebSocket support is required for Qin HMR");
+        }
+        QinViteFrontend vite = runtime.viteFrontend();
+        if (vite != null) {
+            container.addEndpoint(ServerEndpointConfig.Builder.create(Endpoint.class, vite.hmrPath())
+                    .subprotocols(java.util.List.of("vite-hmr", "vite-ping"))
+                    .configurator(new Configurator() {
+                        @Override
+                        public <T> T getEndpointInstance(Class<T> type) {
+                            return type.cast(new Endpoint() {
+                                @Override
+                                public void onOpen(Session session, EndpointConfig config) {
+                                    try { vite.openWebSocket(session); }
+                                    catch (Exception failure) {
+                                        try { session.close(); }
+                                        catch (IOException ignored) { /* The browser may already be disconnected. */ }
+                                    }
+                                }
+
+                                @Override
+                                public void onClose(Session session, jakarta.websocket.CloseReason reason) {
+                                    vite.closeWebSocket(session);
+                                }
+
+                                @Override
+                                public void onError(Session session, Throwable error) {
+                                    vite.closeWebSocket(session);
+                                }
+                            });
+                        }
+                    }).build());
+            return;
         }
         container.addEndpoint(ServerEndpointConfig.Builder.create(Endpoint.class, "/@qin/hmr")
                 .configurator(new ServerEndpointConfig.Configurator() {

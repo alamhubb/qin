@@ -521,6 +521,10 @@ final class QinDevServer {
 
         QinFrontendEsmService frontendEsmService();
 
+        default QinViteFrontend viteFrontend() {
+            return null;
+        }
+
         long version();
 
         default List<String> consumeHmrMessages() {
