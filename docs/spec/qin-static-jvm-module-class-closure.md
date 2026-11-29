@@ -86,3 +86,22 @@ loader visibility and does not establish direct public-field support.
 
 Development startup and a successful focused test must be accompanied by formal
 project build acceptance when compiler reflection or dependency loading changes.
+
+## Spring compilation-unit types, 2026-11-29
+
+The existing `QinSpringMultiSourceServiceHttpSmokeTestMain` started Spring but
+returned HTTP 500. Its controller declared `@Autowired service: HelloService`
+in a different file from the service. `QinSpringCompileUnit` lowered each source
+in isolation and merged the resulting declarations afterward. The field had
+already become `java.lang.Object`, so Spring injected a JsonMapper and the
+controller failed invoking `message()`.
+
+The compile unit now parses all supplied files and collects their class names
+before lowering each source with that shared declaration scope. Imports, ASTs
+and source locations stay attached to their individual sources. Single-source
+lowering retains its existing scope. The actual field descriptor must reference
+the generated service class. The HTTP regression checks that descriptor in both
+source orders and verifies the real Spring request returns the service message.
+The runnable `examples/apps/qin-spring-hello` separately exercises real Java
+Spring annotations, class-level paths, per-request method execution and JSON
+responses through the ordinary `qin run` entry point.

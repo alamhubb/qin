@@ -5,8 +5,10 @@ import com.qin.lang.ir.QinIrProgram;
 import com.qin.parser.QinParsedSource;
 
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Qin-owned lowering façade from parsed frontend output to Qin IR.
@@ -30,6 +32,26 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
             QinParsedSource parsed,
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues) {
+        return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues, Set.of());
+    }
+
+    public List<QinIrProgram> lowerCompilationUnit(List<QinParsedSource> sources) {
+        Set<String> compilationClassNames = new LinkedHashSet<>();
+        for (QinParsedSource source : sources) {
+            if (source.hasProgram()) {
+                compilationClassNames.addAll(legacyLowerer.collectTopLevelClassNames(source.requireProgram().body()));
+            }
+        }
+        return sources.stream()
+                .map(source -> lowerParsedSource(source, Map.of(), Map.of(), compilationClassNames))
+                .toList();
+    }
+
+    private QinIrProgram lowerParsedSource(
+            QinParsedSource parsed,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Set<String> compilationClassNames) {
         Objects.requireNonNull(parsed, "parsed cannot be null");
         long startNanos = System.nanoTime();
         if (!parsed.hasProgram()) {
@@ -45,7 +67,8 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
                 declarationClassExportSlots,
                 staticExportSlotValues,
                 currentSourceLength,
-                currentSourceText);
+                currentSourceText,
+                compilationClassNames);
         return program;
     }
 

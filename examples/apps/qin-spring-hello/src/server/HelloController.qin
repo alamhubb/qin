@@ -1,0 +1,23 @@
+import { RestController, RequestMapping, GetMapping } from "java:org.springframework.web.bind.annotation";
+
+@RestController
+@RequestMapping("/api")
+class HelloController {
+    calls: number = 0;
+
+    @GetMapping("/hello")
+    hello() {
+        return "hello from Qin";
+    }
+
+    @GetMapping("/users")
+    users() {
+        this.calls++;
+        return [{ id: 1, name: "Ada" }, { id: 2, name: "Lin" }];
+    }
+
+    @GetMapping("/calls")
+    callsCount() {
+        return { calls: this.calls };
+    }
+}

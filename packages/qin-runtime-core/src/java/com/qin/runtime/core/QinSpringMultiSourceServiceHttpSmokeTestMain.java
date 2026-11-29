@@ -65,6 +65,9 @@ public final class QinSpringMultiSourceServiceHttpSmokeTestMain {
         if (compiled.springBeanClasses().size() != 2) {
             throw new IllegalStateException("Expected two Spring bean classes, got " + compiled.springBeanClasses().size());
         }
+        requireServiceFieldType(compiled.definedClasses());
+        QinSpringCompileUnit reversed = QinSpringCompileUnit.compileAll(controllerSource, serviceSource);
+        requireServiceFieldType(reversed.defineAll(QinSpringMultiSourceServiceHttpSmokeTestMain.class.getClassLoader()));
 
         SpringApplication application = new SpringApplication(QinSpringHttpSmokeTestApp.class);
         application.setDefaultProperties(Map.of("server.port", "0"));
@@ -95,5 +98,12 @@ public final class QinSpringMultiSourceServiceHttpSmokeTestMain {
         }
 
         System.out.println("QinSpringMultiSourceServiceHttpSmokeTestMain passed.");
+    }
+
+    private static void requireServiceFieldType(Map<String, Class<?>> classes) throws Exception {
+        Class<?> actual = classes.get("HelloController").getDeclaredField("service").getType();
+        if (actual != classes.get("HelloService")) {
+            throw new IllegalStateException("Service field lost its compilation-unit type: " + actual);
+        }
     }
 }

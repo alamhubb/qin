@@ -77,6 +77,20 @@ GetMapping`. Its fixture defines JavaScript decorator functions. This failure
 occurs before the CFA argument emitter or HTTP route handlers execute. The
 synchronous route and existing direct-route smoke checks pass independently.
 
+## Spring annotation integration
+
+The runnable `examples/apps/qin-spring-hello` project demonstrates a `.qin`
+`HelloController` with Spring's Java `@RestController`, `@RequestMapping` and
+`@GetMapping` annotations. Its Java host starts Spring Boot through the existing
+`QinSpringHostSupport`. The generated JVM class retains runtime annotations and
+Spring MVC invokes its methods per request. This example uses `qin run` and
+requires a restart after source edits. Its README records the tested URLs.
+
+The QinWeb decorator example failure above concerns its JavaScript decorator
+functions. The Spring annotation example imports real Java annotation classes.
+Compilation-unit type resolution also preserves service field types across
+source files, as checked by `QinSpringMultiSourceServiceHttpSmokeTestMain`.
+
 ## RPC
 
 ```ts

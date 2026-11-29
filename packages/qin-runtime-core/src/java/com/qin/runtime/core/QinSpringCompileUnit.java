@@ -1,9 +1,11 @@
 package com.qin.runtime.core;
 
 import com.qin.lang.backend.jvm.QinJvmDeclarationClassEmitter;
-import com.qin.lang.frontend.adapter.QinFrontendLowerer;
+import com.qin.lang.frontend.adapter.QinIrLowerer;
 import com.qin.lang.ir.QinIrClassDeclaration;
 import com.qin.lang.ir.QinIrProgram;
+import com.qin.parser.QinParsedSource;
+import com.qin.parser.QinParserFacade;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -37,7 +39,9 @@ public final class QinSpringCompileUnit {
 
         List<QinIrClassDeclaration> classDeclarations = new ArrayList<>();
         Map<String, Path> declarationOwners = new LinkedHashMap<>();
-        QinFrontendLowerer frontendLowerer = new QinFrontendLowerer();
+        QinParserFacade parser = new QinParserFacade();
+        List<Path> normalizedSources = new ArrayList<>();
+        List<QinParsedSource> parsedSources = new ArrayList<>();
         for (Path sourceFile : sourceFiles) {
             Objects.requireNonNull(sourceFile, "sourceFile cannot be null");
             Path normalizedSource = sourceFile.toAbsolutePath().normalize();
@@ -46,8 +50,14 @@ public final class QinSpringCompileUnit {
             }
 
             String source = Files.readString(normalizedSource, StandardCharsets.UTF_8);
-            QinIrProgram program = frontendLowerer.lowerSource(source);
+            normalizedSources.add(normalizedSource);
+            parsedSources.add(parser.parseSource(source));
+        }
+        List<QinIrProgram> programs = new QinIrLowerer().lowerCompilationUnit(parsedSources);
+        for (int index = 0; index < programs.size(); index++) {
+            QinIrProgram program = programs.get(index);
             for (QinIrClassDeclaration declaration : program.classDeclarations()) {
+                Path normalizedSource = normalizedSources.get(index);
                 Path previousOwner = declarationOwners.putIfAbsent(declaration.binaryName(), normalizedSource);
                 if (previousOwner != null) {
                     throw new IllegalStateException(

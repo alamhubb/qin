@@ -72,7 +72,8 @@ final class QinTopLevelIrAssembler {
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues,
             int sourceLength,
-            String sourceText) {
+            String sourceText,
+            Set<String> compilationClassNames) {
         int functionModelBudget = legacyLowerer.computeFunctionModelBudget(sourceLength);
         legacyLowerer.resetFunctionModelArtifacts();
         legacyLowerer.setFunctionModelBudget(functionModelBudget);
@@ -87,6 +88,7 @@ final class QinTopLevelIrAssembler {
         Map<String, String> javaImportLookup = new HashMap<>();
         Map<String, QinIrExpression> declarationLookup = new HashMap<>();
         Set<String> localDeclarationNames = new LinkedHashSet<>(legacyLowerer.collectTopLevelClassNames(body));
+        localDeclarationNames.addAll(compilationClassNames);
         Map<String, String> jsDeclarationClassLookup = new LinkedHashMap<>();
         Map<String, QinIrClassDeclaration> localJvmDeclarations = new LinkedHashMap<>();
         boolean enableGlobalBinding = sourceLength <= 200_000;
