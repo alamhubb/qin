@@ -35,12 +35,28 @@ public final class QinWebApp {
         return route("GET", path, handler);
     }
 
+    public QinWebRoute get(String path) {
+        return route("GET", path);
+    }
+
     public QinWebApp post(String path, QinWebHandler handler) {
         return route("POST", path, handler);
     }
 
+    public QinWebRoute post(String path) {
+        return route("POST", path);
+    }
+
     public QinWebApp delete(String path, QinWebHandler handler) {
         return route("DELETE", path, handler);
+    }
+
+    public QinWebRoute delete(String path) {
+        return route("DELETE", path);
+    }
+
+    public QinWebRoute route(String method, String path) {
+        return new QinWebRoute(this, normalizeMethod(method), path, 200);
     }
 
     public QinWebApp route(String method, String path, QinWebHandler handler) {
@@ -112,7 +128,7 @@ public final class QinWebApp {
                 + "\",\"detail\":\"" + QinJson.escape(error.getMessage()) + "\"}");
     }
 
-    private QinHttpResponse toResponse(Object value, int defaultStatus) {
+    QinHttpResponse toResponse(Object value, int defaultStatus) {
         if (value instanceof QinHttpResponse response) {
             return response;
         }
@@ -122,13 +138,7 @@ public final class QinWebApp {
         if (value instanceof CharSequence text) {
             return QinHttpResponse.json(defaultStatus, QinJson.string(String.valueOf(text)));
         }
-        if (value instanceof Number || value instanceof Boolean) {
-            return QinHttpResponse.json(defaultStatus, String.valueOf(value));
-        }
-        if (value == null) {
-            return QinHttpResponse.json(defaultStatus, "null");
-        }
-        return QinHttpResponse.json(defaultStatus, QinJson.string(String.valueOf(value)));
+        return QinHttpResponse.json(defaultStatus, QinWebJson.stringify(value));
     }
 
     private static String normalizeName(String name) {

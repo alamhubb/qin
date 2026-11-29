@@ -1,6 +1,7 @@
 package com.qin.lang.runtime;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ public final class JavaEsmJson {
 
     public static String stringify(Object value, Object replacer, Object space) {
         StringBuilder out = new StringBuilder();
-        writeJson(applyReplacer(replacer, "", value), out, replacer);
+        writeJson(applyReplacer(replacer, "", value), out, replacer, new IdentityHashMap<>());
         return out.toString();
     }
 
@@ -50,11 +51,8 @@ public final class JavaEsmJson {
         return value;
     }
 
-    private static void writeJson(Object value, StringBuilder out) {
-        writeJson(value, out, null);
-    }
-
-    private static void writeJson(Object value, StringBuilder out, Object replacer) {
+    private static void writeJson(Object value, StringBuilder out, Object replacer,
+                                  IdentityHashMap<Object, Boolean> ancestors) {
         if (value == null) {
             out.append("null");
             return;
@@ -71,43 +69,51 @@ public final class JavaEsmJson {
             out.append(value);
             return;
         }
-        if (value instanceof JavaEsmMapObject mapObject) {
-            writeMap(JavaEsmObject.enumerableEntries(mapObject), out, replacer);
-            return;
+        if (ancestors.put(value, Boolean.TRUE) != null) {
+            throw new IllegalArgumentException("Cannot stringify circular JSON structure");
         }
-        if (value instanceof JavaEsmSetObject setObject) {
-            writeIterable(setObject.values(), out, replacer);
-            return;
-        }
-        if (value instanceof Map<?, ?> map) {
-            LinkedHashMap<String, Object> normalized = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                normalized.put(String.valueOf(entry.getKey()), entry.getValue());
+        try {
+            if (value instanceof JavaEsmMapObject mapObject) {
+                writeMap(JavaEsmObject.enumerableEntries(mapObject), out, replacer, ancestors);
+                return;
             }
-            writeMap(normalized, out, replacer);
-            return;
-        }
-        if (value instanceof Iterable<?> iterable) {
-            writeIterable(iterable, out, replacer);
-            return;
-        }
-        if (value.getClass().isArray()) {
-            out.append('[');
-            int length = java.lang.reflect.Array.getLength(value);
-            for (int i = 0; i < length; i++) {
-                if (i > 0) {
-                    out.append(',');
+            if (value instanceof JavaEsmSetObject setObject) {
+                writeIterable(setObject.values(), out, replacer, ancestors);
+                return;
+            }
+            if (value instanceof Map<?, ?> map) {
+                LinkedHashMap<String, Object> normalized = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    normalized.put(String.valueOf(entry.getKey()), entry.getValue());
                 }
-                Object item = java.lang.reflect.Array.get(value, i);
-                writeJson(applyReplacer(replacer, String.valueOf(i), item), out, replacer);
+                writeMap(normalized, out, replacer, ancestors);
+                return;
             }
-            out.append(']');
-            return;
+            if (value instanceof Iterable<?> iterable) {
+                writeIterable(iterable, out, replacer, ancestors);
+                return;
+            }
+            if (value.getClass().isArray()) {
+                out.append('[');
+                int length = java.lang.reflect.Array.getLength(value);
+                for (int i = 0; i < length; i++) {
+                    if (i > 0) {
+                        out.append(',');
+                    }
+                    Object item = java.lang.reflect.Array.get(value, i);
+                    writeJson(applyReplacer(replacer, String.valueOf(i), item), out, replacer, ancestors);
+                }
+                out.append(']');
+                return;
+            }
+            writeMap(JavaEsmObject.enumerableEntries(value), out, replacer, ancestors);
+        } finally {
+            ancestors.remove(value);
         }
-        writeMap(JavaEsmObject.enumerableEntries(value), out, replacer);
     }
 
-    private static void writeIterable(Iterable<?> iterable, StringBuilder out, Object replacer) {
+    private static void writeIterable(Iterable<?> iterable, StringBuilder out, Object replacer,
+                                      IdentityHashMap<Object, Boolean> ancestors) {
         out.append('[');
         boolean first = true;
         int index = 0;
@@ -116,12 +122,13 @@ public final class JavaEsmJson {
                 out.append(',');
             }
             first = false;
-            writeJson(applyReplacer(replacer, String.valueOf(index++), item), out, replacer);
+            writeJson(applyReplacer(replacer, String.valueOf(index++), item), out, replacer, ancestors);
         }
         out.append(']');
     }
 
-    private static void writeMap(Map<String, Object> map, StringBuilder out, Object replacer) {
+    private static void writeMap(Map<String, Object> map, StringBuilder out, Object replacer,
+                                 IdentityHashMap<Object, Boolean> ancestors) {
         out.append('{');
         boolean first = true;
         for (Map.Entry<String, Object> entry : map.entrySet()) {
@@ -132,7 +139,7 @@ public final class JavaEsmJson {
             first = false;
             writeString(entry.getKey(), out);
             out.append(':');
-            writeJson(value, out, replacer);
+            writeJson(value, out, replacer, ancestors);
         }
         out.append('}');
     }
@@ -172,19 +179,16 @@ public final class JavaEsmJson {
     }
 
     private static void writeNumber(Number number, StringBuilder out) {
-        if (number instanceof Double doubleValue
-                && Double.isFinite(doubleValue)
-                && doubleValue == Math.rint(doubleValue)) {
-            long whole = doubleValue.longValue();
-            out.append(whole);
-            return;
-        }
-        if (number instanceof Float floatValue
-                && Float.isFinite(floatValue)
-                && floatValue == Math.rint(floatValue)) {
-            long whole = floatValue.longValue();
-            out.append(whole);
-            return;
+        if (number instanceof Double || number instanceof Float) {
+            double value = number.doubleValue();
+            if (!Double.isFinite(value)) {
+                out.append("null");
+                return;
+            }
+            if (value == Math.rint(value) && value >= Long.MIN_VALUE && value < 0x1.0p63) {
+                out.append(number.longValue());
+                return;
+            }
         }
         out.append(number);
     }

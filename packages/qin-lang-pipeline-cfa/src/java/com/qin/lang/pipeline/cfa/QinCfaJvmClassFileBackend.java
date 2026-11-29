@@ -2617,6 +2617,11 @@ public final class QinCfaJvmClassFileBackend {
                     parameterType);
             return;
         }
+        if (expression instanceof QinCfaProgram.ArrayLiteral arrayLiteral
+                && parameterType.isAssignableFrom(java.util.ArrayList.class)) {
+            emitArrayLiteralAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, arrayLiteral);
+            return;
+        }
         if (parameterType.isArray()
                 && expression instanceof QinCfaProgram.BuiltinCallExpression builtinCallExpression
                 && isArrayProducingBuiltinCall(builtinCallExpression)) {
@@ -2754,7 +2759,10 @@ public final class QinCfaJvmClassFileBackend {
                 code.loadConstant((int) numberValue);
                 return;
             }
-            if (!parameterType.isPrimitive() && parameterType.isAssignableFrom(Integer.class)) {
+            if (!parameterType.isPrimitive() && parameterType.isAssignableFrom(Integer.class)
+                    && (parameterType == Integer.class
+                    || (numberValue == Math.rint(numberValue)
+                    && numberValue >= Integer.MIN_VALUE && numberValue <= Integer.MAX_VALUE))) {
                 code.loadConstant((int) numberValue);
                 code.invokestatic(INTEGER_DESC, "valueOf", INTEGER_VALUE_OF_SIGNATURE);
                 return;
@@ -4220,8 +4228,14 @@ public final class QinCfaJvmClassFileBackend {
             }
             return -1;
         }
-        if (argument instanceof QinCfaProgram.ArrayLiteral arrayLiteral && parameterType.isArray()) {
-            return arrayCompatibilityScore(arrayLiteral, parameterType.getComponentType());
+        if (argument instanceof QinCfaProgram.ArrayLiteral arrayLiteral) {
+            if (parameterType.isArray()) {
+                return arrayCompatibilityScore(arrayLiteral, parameterType.getComponentType());
+            }
+            if (parameterType.isAssignableFrom(java.util.ArrayList.class)) {
+                return parameterType == Object.class ? 2 : 1;
+            }
+            return -1;
         }
         if (argument instanceof QinCfaProgram.SpreadArgumentExpression) {
             return -1;
