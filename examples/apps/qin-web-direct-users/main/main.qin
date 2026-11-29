@@ -1,0 +1,20 @@
+import { QinWeb } from "java:com.qin.web";
+
+class UserService {
+    calls: number = 0;
+
+    findAll() {
+        this.calls++;
+        return [
+            { id: 1, name: "Ada" },
+            { id: 2, name: "Lin" }
+        ];
+    }
+}
+
+const userService = new UserService();
+
+export const app = QinWeb.create()
+    .get("/users").success(userService.findAll())
+    .get("/calls").success(() => ({ calls: userService.calls }))
+    .toHttpApp();

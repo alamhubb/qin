@@ -25,6 +25,14 @@ public final class QinWebSynchronousRouteSmokeTestMain {
                 import { BigDecimal } from "java:java.math";
 
                 let calls = 0;
+                class UserService {
+                    calls: number = 0;
+                    findAll() {
+                        this.calls++;
+                        return [{ id: 1, name: "Ada" }, { id: 2, name: "Lin" }];
+                    }
+                }
+                const userService = new UserService();
                 class Payload {
                     id: number;
                     name: string;
@@ -34,6 +42,8 @@ public final class QinWebSynchronousRouteSmokeTestMain {
                     }
                 }
                 export const app = QinWeb.create()
+                    .get("/users").success(userService.findAll())
+                    .get("/service-calls").success(() => ({ calls: userService.calls }))
                     .get("/number").success(123)
                     .get("/decimal").success(1.25)
                     .get("/large").success(1e30)
@@ -68,6 +78,12 @@ public final class QinWebSynchronousRouteSmokeTestMain {
         QinHttpApp app = (QinHttpApp) JavaEsmGlobal.__qin_module_ref_get__("app");
         require(((Number) JavaEsmGlobal.__qin_module_ref_get__("calls")).intValue() == 0,
                 "Handler executed while registering routes");
+        verify(app, "GET", "/service-calls", "", "", 200, "{\"calls\":1}");
+        verify(app, "GET", "/users", "", "", 200,
+                "[{\"id\":1,\"name\":\"Ada\"},{\"id\":2,\"name\":\"Lin\"}]");
+        verify(app, "GET", "/users", "", "", 200,
+                "[{\"id\":1,\"name\":\"Ada\"},{\"id\":2,\"name\":\"Lin\"}]");
+        verify(app, "GET", "/service-calls", "", "", 200, "{\"calls\":1}");
         verify(app, "GET", "/number", "", "", 200, "123");
         verify(app, "GET", "/decimal", "", "", 200, "1.25");
         verify(app, "GET", "/large", "", "", 200, "1e30");
