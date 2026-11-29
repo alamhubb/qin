@@ -53,6 +53,7 @@ public final class QinSpringUnifiedServerSmokeTestMain {
         CountDownLatch release = new CountDownLatch(1);
         candidate = application("chain-one", active)
                 .post("/api/annotated", request -> QinHttpResponse.text("chain-post"))
+                .get("/api/error", request -> { throw new IllegalStateException("route failure"); })
                 .get("/slow", request -> {
                     entered.countDown();
                     if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Test release missing");
@@ -75,6 +76,7 @@ public final class QinSpringUnifiedServerSmokeTestMain {
                 throw new AssertionError("Fluent and annotation methods did not share their path");
             }
             assertResponse(client, base + "/api/unknown", 404, "not found");
+            assertResponse(client, base + "/api/error", 500, "{\"error\":\"route failure\"}");
             if (client.send(HttpRequest.newBuilder(URI.create(base + "/api/chain/1002"))
                     .POST(HttpRequest.BodyPublishers.ofString("x")).build(), HttpResponse.BodyHandlers.ofString())
                     .statusCode() != 405) throw new AssertionError("Expected chain method mismatch");

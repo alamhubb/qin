@@ -155,8 +155,16 @@ public final class QinHttpApp implements AutoCloseable {
         for (Route route : routes) {
             builder.route(RequestPredicates.method(HttpMethod.valueOf(route.method()))
                             .and(RequestPredicates.path(route.path())),
-                    request -> QinSpringMvcHost.toServerResponse(route.handler().handle(
-                            QinSpringMvcHost.toQinRequest(request))));
+                    request -> {
+                        try {
+                            return QinSpringMvcHost.toServerResponse(route.handler().handle(
+                                    QinSpringMvcHost.toQinRequest(request)));
+                        } catch (Exception error) {
+                            return QinSpringMvcHost.toServerResponse(QinHttpResponse.json(500,
+                                    "{\"error\":\"" + QinJson.escape(Objects.toString(error.getMessage(),
+                                            error.getClass().getName())) + "\"}"));
+                        }
+                    });
         }
         return builder.build();
     }
