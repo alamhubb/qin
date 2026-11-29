@@ -67,3 +67,22 @@ declaration `.class` compilation, and runtime execution.
 | 2026-07-31 03:50 +08:00 | Default class cross-module smoke | Accepted | `QinDirectClassDefaultImportModuleSmokeTestMain OK` after adding the focused smoke. The first run exposed a smoke-harness issue: barrel/re-export modules with no local classes must not be passed to `compileAllClasses`. The compiler path itself had already lowered and emitted module classes correctly. | Major 20.0% -> 35.0%; overall 66.0% -> 67.0% |
 | 2026-07-31 03:52 +08:00 | Sequential regression and generated TS audit | Accepted | Sequential validation passed for `QinDirectClassImportModuleSmokeTestMain`, `QinDeclarationClassExportSlotAliasSmokeTestMain`, and `QinJavaProjectSlimeParserTsEsmFilesSmokeTestMain`; the generated TS static admission audit still reports 782 admitted static wrappers. A previous parallel Qin JVM run produced a temp argfile lock warning, so future Qin CLI validation in this stage is sequential. | Major 35.0% -> 65.0%; overall 67.0% -> 68.0% |
 | 2026-07-31 03:55 +08:00 | Current-unit git hygiene | Accepted locally, push pending | Staged only `QinDirectClassDefaultImportModuleSmokeTestMain.java` and this fresh ledger, excluding the pre-existing dirty worktree. Local commit created as `Add module class default import closure smoke`. | Major 65.0% -> 100.0%; overall 68.0% -> 70.0% |
+
+## Project Java dependency loader regression, 2026-11-29
+
+Balance monitoring passed development startup but formal `qin build main/main.qin`
+failed resolving `org.postgresql.ds.PGSimpleDataSource`. The declaration emitter
+used its host classloader for reflection while project Maven dependencies lived
+in the thread context classloader. Constructor, superclass, method, bean property,
+annotation, assignability and interface inspection now share that project loader.
+
+`QinProjectJavaDependencySmokeTestMain` creates a dependency visible only to a
+project URLClassLoader, verifies host invisibility, compiles a Qin class through
+`QinBuildCoordinator`, then executes its constructor, instance method, static
+method and bean property access. Expected result is 23. The fixture uses
+`getValue()` for the bean property. An initial public-field fixture failed because
+this property resolver admits JavaBean getters. That failure is independent of
+loader visibility and does not establish direct public-field support.
+
+Development startup and a successful focused test must be accompanied by formal
+project build acceptance when compiler reflection or dependency loading changes.

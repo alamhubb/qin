@@ -1675,7 +1675,7 @@ public final class QinJvmDeclarationClassEmitter {
             return true;
         }
         try {
-            Class.forName(effectiveSuperclassBinaryName(superType)).getConstructor();
+            loadJavaClass(effectiveSuperclassBinaryName(superType)).getConstructor();
             return true;
         } catch (ReflectiveOperationException ignored) {
             return false;
@@ -1711,7 +1711,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
         Class<?> superClass;
         try {
-            superClass = Class.forName(effectiveSuperclassBinaryName(declaration.superType()));
+            superClass = loadJavaClass(effectiveSuperclassBinaryName(declaration.superType()));
         } catch (ReflectiveOperationException ignored) {
             return;
         }
@@ -1856,7 +1856,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
         Class<?> superClass;
         try {
-            superClass = Class.forName(effectiveSuperclassBinaryName(superType));
+            superClass = loadJavaClass(effectiveSuperclassBinaryName(superType));
         } catch (ReflectiveOperationException ignored) {
             return List.of();
         }
@@ -10704,12 +10704,15 @@ public final class QinJvmDeclarationClassEmitter {
         return candidate;
     }
 
+    private static Class<?> loadJavaClass(String binaryName) throws ClassNotFoundException {
+        ClassLoader context = Thread.currentThread().getContextClassLoader();
+        ClassLoader loader = context == null ? QinJvmDeclarationClassEmitter.class.getClassLoader() : context;
+        return Class.forName(binaryName, false, loader);
+    }
+
     private boolean canResolveJavaClass(String binaryName) {
         try {
-            Class.forName(
-                    binaryName,
-                    false,
-                    Thread.currentThread().getContextClassLoader());
+            loadJavaClass(binaryName);
             return true;
         } catch (ClassNotFoundException error) {
             return false;
@@ -14435,7 +14438,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
 
         try {
-            Class<?> ownerClass = Class.forName(ownerType.binaryName());
+            Class<?> ownerClass = loadJavaClass(ownerType.binaryName());
             String capitalized = Character.toUpperCase(propertyName.charAt(0)) + propertyName.substring(1);
             try {
                 var getter = ownerClass.getMethod("get" + capitalized);
@@ -14499,7 +14502,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
 
         try {
-            Class<?> ownerClass = Class.forName(ownerType.binaryName());
+            Class<?> ownerClass = loadJavaClass(ownerType.binaryName());
             String capitalized = Character.toUpperCase(propertyName.charAt(0)) + propertyName.substring(1);
             java.lang.reflect.Method getter = null;
             try {
@@ -14550,7 +14553,7 @@ public final class QinJvmDeclarationClassEmitter {
             return null;
         }
         try {
-            Class<?> ownerClass = Class.forName(ownerType.binaryName());
+            Class<?> ownerClass = loadJavaClass(ownerType.binaryName());
             if (java.util.Collection.class.isAssignableFrom(ownerClass)
                     || java.util.Map.class.isAssignableFrom(ownerClass)) {
                 var sizeMethod = ownerClass.getMethod("size");
@@ -14906,7 +14909,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
 
         try {
-            Class<?> ownerClass = Class.forName(canonicalJavaSdkAliasBinaryName(ownerType.binaryName()));
+            Class<?> ownerClass = loadJavaClass(canonicalJavaSdkAliasBinaryName(ownerType.binaryName()));
             if (traceInstanceMethodResolution) {
                 System.err.println("[QinJvmDeclarationClassEmitter] reflected instance lookup owner="
                         + ownerClass.getName()
@@ -16267,7 +16270,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
         try {
             ownerBinaryName = reflectedStaticMethodOwnerBinaryName(ownerBinaryName, methodName);
-            Class<?> ownerClass = Class.forName(ownerBinaryName);
+            Class<?> ownerClass = loadJavaClass(ownerBinaryName);
             if (argumentTypes != null) {
                 Method matched = findReflectedStaticMethod(ownerClass, methodName, argumentTypes);
                 if (matched == null) {
@@ -16771,7 +16774,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
         ownerBinaryName = canonicalJavaSdkAliasBinaryName(ownerBinaryName);
         try {
-            Class<?> ownerClass = Class.forName(ownerBinaryName);
+            Class<?> ownerClass = loadJavaClass(ownerBinaryName);
             List<Constructor<?>> constructorCandidates = reflectedConstructorCandidates(ownerClass, superCallContext);
             Constructor<?> matched = null;
             int matchedScore = Integer.MIN_VALUE;
@@ -17522,8 +17525,8 @@ public final class QinJvmDeclarationClassEmitter {
             return false;
         }
         try {
-            Class<?> argumentClass = Class.forName(QinJavaSdkAliasSupport.canonicalBinaryName(argumentBinaryName));
-            Class<?> parameterClass = Class.forName(QinJavaSdkAliasSupport.canonicalBinaryName(parameterBinaryName));
+            Class<?> argumentClass = loadJavaClass(QinJavaSdkAliasSupport.canonicalBinaryName(argumentBinaryName));
+            Class<?> parameterClass = loadJavaClass(QinJavaSdkAliasSupport.canonicalBinaryName(parameterBinaryName));
             return parameterClass.isAssignableFrom(argumentClass);
         } catch (ClassNotFoundException | LinkageError ignored) {
             return false;
@@ -18019,7 +18022,7 @@ public final class QinJvmDeclarationClassEmitter {
                 + "."
                 + ownerBinaryName.substring(classSeparator + 1);
         try {
-            Class.forName(candidate);
+            loadJavaClass(candidate);
             return candidate;
         } catch (ClassNotFoundException ignored) {
             return null;
@@ -18394,9 +18397,9 @@ public final class QinJvmDeclarationClassEmitter {
         String resolvedBinaryName = canonicalJavaSdkAliasBinaryName(binaryName);
         try {
             if (resolvedBinaryName != null && resolvedBinaryName.endsWith("[]")) {
-                return Class.forName(arrayDescriptor(resolvedBinaryName, '.'));
+                return loadJavaClass(arrayDescriptor(resolvedBinaryName, '.'));
             }
-            return Class.forName(resolvedBinaryName);
+            return loadJavaClass(resolvedBinaryName);
         } catch (ClassNotFoundException error) {
             throw new IllegalArgumentException("Cannot resolve JVM class: " + binaryName, error);
         }
@@ -18876,7 +18879,7 @@ public final class QinJvmDeclarationClassEmitter {
 
     private Class<?> resolveAnnotationElementType(String annotationOwnerBinaryName, String elementName) {
         try {
-            Class<?> annotationClass = Class.forName(annotationOwnerBinaryName);
+            Class<?> annotationClass = loadJavaClass(annotationOwnerBinaryName);
             if (!annotationClass.isAnnotation()) {
                 return null;
             }
@@ -19120,7 +19123,7 @@ public final class QinJvmDeclarationClassEmitter {
             return false;
         }
         try {
-            return Class.forName(canonicalJavaSdkAliasBinaryName(ownerBinaryName)).isInterface();
+            return loadJavaClass(canonicalJavaSdkAliasBinaryName(ownerBinaryName)).isInterface();
         } catch (ClassNotFoundException | LinkageError ignored) {
             return false;
         }
