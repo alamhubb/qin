@@ -8,11 +8,75 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 
-public final class QinHttpApp {
+public final class QinHttpApp implements AutoCloseable {
     private final List<Route> routes = new ArrayList<>();
+    private final List<LifecycleHook> startHooks = new ArrayList<>();
+    private final List<LifecycleHook> closeHooks = new ArrayList<>();
+    private boolean started;
 
     public static QinHttpApp create() {
         return new QinHttpApp();
+    }
+
+    public synchronized QinHttpApp onStart(LifecycleHook hook) {
+        if (started) {
+            throw new IllegalStateException("Register lifecycle hooks before starting the application");
+        }
+        startHooks.add(Objects.requireNonNull(hook, "hook"));
+        return this;
+    }
+
+    public synchronized QinHttpApp onClose(LifecycleHook hook) {
+        if (started) {
+            throw new IllegalStateException("Register lifecycle hooks before starting the application");
+        }
+        closeHooks.add(Objects.requireNonNull(hook, "hook"));
+        return this;
+    }
+
+    public synchronized void start() throws Exception {
+        if (started) {
+            return;
+        }
+        started = true;
+        try {
+            for (LifecycleHook hook : startHooks) {
+                hook.run();
+            }
+        } catch (Exception | Error failure) {
+            try {
+                close();
+            } catch (Exception | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    @Override
+    public synchronized void close() throws Exception {
+        if (!started) {
+            return;
+        }
+        started = false;
+        Throwable failure = null;
+        for (int index = closeHooks.size() - 1; index >= 0; index--) {
+            try {
+                closeHooks.get(index).run();
+            } catch (Exception | Error cleanupFailure) {
+                if (failure == null) {
+                    failure = cleanupFailure;
+                } else {
+                    failure.addSuppressed(cleanupFailure);
+                }
+            }
+        }
+        if (failure instanceof Exception exception) {
+            throw exception;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
     }
 
     public QinHttpApp get(String path, QinHttpHandler handler) {
@@ -73,6 +137,11 @@ public final class QinHttpApp {
         StringJoiner joiner = new StringJoiner(", ");
         allowed.stream().distinct().forEach(joiner::add);
         return joiner.toString();
+    }
+
+    @FunctionalInterface
+    public interface LifecycleHook {
+        void run() throws Exception;
     }
 
     @FunctionalInterface

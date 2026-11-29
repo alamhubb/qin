@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.tools.DiagnosticCollector;
@@ -73,10 +74,29 @@ public final class QinFullstackMain {
             return;
         }
 
-        if (options.dev) {
-            startDevRebuildLoop(artifacts, options);
+        artifacts.start();
+        Thread shutdown = new Thread(() -> {
+            try {
+                artifacts.close();
+            } catch (Exception error) {
+                error.printStackTrace(System.err);
+            }
+        }, "qin-app-shutdown");
+        Runtime.getRuntime().addShutdownHook(shutdown);
+        try {
+            if (options.dev) {
+                startDevRebuildLoop(artifacts, options);
+            }
+            QinDevServer.serve(artifacts, options.dev, options.port);
+        } catch (Exception | Error failure) {
+            Runtime.getRuntime().removeShutdownHook(shutdown);
+            try {
+                artifacts.close();
+            } catch (Exception cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
         }
-        QinDevServer.serve(artifacts, options.dev, options.port);
     }
 
     private static BuildArtifacts build(Options options) throws Exception {
@@ -1282,7 +1302,7 @@ public final class QinFullstackMain {
     private record BackendBuild(Path classFile, Method runMethod, Method httpAppMethod) {
     }
 
-    static final class BuildArtifacts implements QinDevServer.RuntimeView {
+    static final class BuildArtifacts implements QinDevServer.RuntimeView, AutoCloseable {
         private final Path root;
         private volatile Path staticRoot;
         private final AtomicReference<Method> runMethodRef;
@@ -1290,6 +1310,9 @@ public final class QinFullstackMain {
         private final AtomicReference<QinFrontendEsmService> frontendEsmServiceRef;
         private final AtomicReference<List<String>> hmrMessagesRef;
         private final AtomicLong version;
+        private final ReentrantReadWriteLock backendLock = new ReentrantReadWriteLock(true);
+        private QinHttpApp activeApp;
+        private boolean closed;
 
         private BuildArtifacts(Path root, Path staticRoot, Method runMethod, Method httpAppMethod, QinFrontendEsmService frontendEsmService) {
             this.root = root;
@@ -1320,6 +1343,53 @@ public final class QinFullstackMain {
             return httpAppMethodRef.get();
         }
 
+        private static QinHttpApp resolveApp(Method method) throws Exception {
+            return method == null ? null : (QinHttpApp) method.invoke(null);
+        }
+
+        void start() throws Exception {
+            backendLock.writeLock().lock();
+            try {
+                if (closed) {
+                    throw new IllegalStateException("Application runtime is closed");
+                }
+                if (activeApp == null) {
+                    activeApp = resolveApp(currentHttpAppMethod());
+                }
+                if (activeApp != null) {
+                    activeApp.start();
+                }
+            } finally {
+                backendLock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public QinHttpResponse handleHttpRequest(QinHttpRequest request) throws Exception {
+            backendLock.readLock().lock();
+            try {
+                if (closed) {
+                    return QinHttpResponse.json(503, "{\"error\":\"Application is stopping\"}");
+                }
+                return activeApp == null ? null : activeApp.handle(request);
+            } finally {
+                backendLock.readLock().unlock();
+            }
+        }
+
+        @Override
+        public void close() throws Exception {
+            backendLock.writeLock().lock();
+            try {
+                closed = true;
+                if (activeApp != null) {
+                    activeApp.close();
+                }
+            } finally {
+                backendLock.writeLock().unlock();
+            }
+        }
+
         @Override
         public QinFrontendEsmService frontendEsmService() {
             return frontendEsmServiceRef.get();
@@ -1335,18 +1405,46 @@ public final class QinFullstackMain {
             return hmrMessagesRef.getAndSet(List.of());
         }
 
-        private void updateFrom(BuildArtifacts rebuilt, List<Path> changedFiles) {
-            this.staticRoot = rebuilt.staticRoot;
-            this.runMethodRef.set(rebuilt.currentRunMethod());
-            this.httpAppMethodRef.set(rebuilt.currentHttpAppMethod());
-            this.frontendEsmServiceRef.set(rebuilt.frontendEsmService());
+        private void updateFrom(BuildArtifacts rebuilt, List<Path> changedFiles) throws Exception {
             QinFrontendEsmService frontend = rebuilt.frontendEsmService();
-            if (frontend != null && changedFiles != null && !changedFiles.isEmpty()) {
-                this.hmrMessagesRef.set(frontend.collectViteHotUpdateMessages(changedFiles));
-            } else {
-                this.hmrMessagesRef.set(List.of());
+            List<String> hotMessages = frontend != null && changedFiles != null && !changedFiles.isEmpty()
+                    ? frontend.collectViteHotUpdateMessages(changedFiles) : List.of();
+            backendLock.writeLock().lock();
+            try {
+                if (closed) {
+                    throw new IllegalStateException("Application runtime is closed");
+                }
+                QinHttpApp next = resolveApp(rebuilt.currentHttpAppMethod());
+                QinHttpApp previous = activeApp;
+                if (next != previous) {
+                    if (previous != null) {
+                        previous.close();
+                    }
+                    try {
+                        if (next != null) {
+                            next.start();
+                        }
+                    } catch (Exception | Error failure) {
+                        try {
+                            if (previous != null) {
+                                previous.start();
+                            }
+                        } catch (Exception | Error recoveryFailure) {
+                            failure.addSuppressed(recoveryFailure);
+                        }
+                        throw failure;
+                    }
+                }
+                activeApp = next;
+                this.staticRoot = rebuilt.staticRoot;
+                this.runMethodRef.set(rebuilt.currentRunMethod());
+                this.httpAppMethodRef.set(rebuilt.currentHttpAppMethod());
+                this.frontendEsmServiceRef.set(frontend);
+                this.hmrMessagesRef.set(hotMessages);
+                this.version.incrementAndGet();
+            } finally {
+                backendLock.writeLock().unlock();
             }
-            this.version.incrementAndGet();
         }
 
         boolean applyFrontendHotRefresh(List<Path> changedFiles) throws Exception {

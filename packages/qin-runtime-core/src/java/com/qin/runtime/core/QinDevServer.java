@@ -197,7 +197,7 @@ final class QinDevServer {
                 headers,
                 body,
                 Map.of());
-        QinHttpResponse response = invokeHttpApp(appMethod, request);
+        QinHttpResponse response = invokeHttpApp(runtime, request);
         if (response == null) {
             return false;
         }
@@ -205,16 +205,9 @@ final class QinDevServer {
         return true;
     }
 
-    private static QinHttpResponse invokeHttpApp(Method appMethod, QinHttpRequest request) throws IOException {
+    private static QinHttpResponse invokeHttpApp(RuntimeView runtime, QinHttpRequest request) throws IOException {
         try {
-            Object app = appMethod.invoke(null);
-            if (app == null) {
-                return null;
-            }
-            if (!(app instanceof QinHttpApp qinHttpApp)) {
-                throw new IllegalStateException("Backend app() must return QinHttpApp");
-            }
-            return qinHttpApp.handle(request);
+            return runtime.handleHttpRequest(request);
         } catch (Exception error) {
             Throwable root = unwrapInvocationError(error);
             root.printStackTrace(System.err);
@@ -814,7 +807,7 @@ final class QinDevServer {
                     raw.headers(),
                     raw.body(),
                     Map.of());
-            QinHttpResponse response = invokeHttpApp(appMethod, request);
+            QinHttpResponse response = invokeHttpApp(runtime, request);
             if (response == null) {
                 return false;
             }
@@ -1145,6 +1138,18 @@ final class QinDevServer {
 
         default Method currentHttpAppMethod() {
             return null;
+        }
+
+        default QinHttpResponse handleHttpRequest(QinHttpRequest request) throws Exception {
+            Method method = currentHttpAppMethod();
+            Object app = method == null ? null : method.invoke(null);
+            if (app == null) {
+                return null;
+            }
+            if (!(app instanceof QinHttpApp qinHttpApp)) {
+                throw new IllegalStateException("Backend app() must return QinHttpApp");
+            }
+            return qinHttpApp.handle(request);
         }
 
         QinFrontendEsmService frontendEsmService();
