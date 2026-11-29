@@ -112,7 +112,7 @@ public final class QinInMemoryJvmRunner {
         Map<String, Class<?>> declarationClasses = classLoader.defineAll(declarationClassBytes);
         bindDeclarationClasses(declarationClasses);
         Class<?> generatedClass = classLoader.define(className, classBytes);
-        registerFunctionModelArtifacts(compileResult);
+        registerFunctionModelArtifacts(compileResult.loweredProgram().functionModelArtifacts(), classLoader);
         logPhase("run start", startNanos, className);
         Object result = invokeRunWithRuntimeStack(generatedClass, className);
         logPhase("run done", startNanos, className);
@@ -248,7 +248,7 @@ public final class QinInMemoryJvmRunner {
             long startNanos,
             boolean traceModules) throws Exception {
         bindDeclarationClasses(classLoader.defineAll(moduleClassFile.declarationClassBytes));
-        registerFunctionModelArtifacts(moduleClassFile.functionModels);
+        registerFunctionModelArtifacts(moduleClassFile.functionModels, classLoader);
         Class<?> moduleClass = classLoader.define(moduleClassFile.className, moduleClassFile.classBytes);
         if (traceModules) {
             logPhase("module-class run start", startNanos, moduleClassDetail(moduleClassFile));
@@ -506,29 +506,21 @@ public final class QinInMemoryJvmRunner {
         throw new IllegalStateException("Qin runtime execution failed", failure[0]);
     }
 
-    private void registerFunctionModelArtifacts(QinCfaCompileResult compileResult) {
-        registerFunctionModelArtifacts(compileResult.loweredProgram().functionModelArtifacts());
-    }
-
-    private void registerFunctionModelArtifacts(QinCfaModuleClassFile moduleClassFile) {
-        registerFunctionModelArtifacts(moduleClassFile.loweredProgram().functionModelArtifacts());
-    }
-
-    private void registerFunctionModelArtifacts(List<QinIrFunctionModelArtifact> artifacts) {
+    private void registerFunctionModelArtifacts(List<QinIrFunctionModelArtifact> artifacts, ClassLoader moduleLoader) {
         if (artifacts.isEmpty()) {
             return;
         }
         for (QinIrFunctionModelArtifact artifact : artifacts) {
-            QinFunctionModelRegistry.register(artifact.id(), () -> toRuntimeMap(artifact.ast()));
+            QinFunctionModelRegistry.register(moduleLoader, artifact.id(), () -> toRuntimeMap(artifact.ast()));
         }
     }
 
-    private void registerFunctionModelArtifacts(Map<String, Map<String, Object>> models) {
+    private void registerFunctionModelArtifacts(Map<String, Map<String, Object>> models, ClassLoader moduleLoader) {
         if (models == null || models.isEmpty()) {
             return;
         }
         for (Map.Entry<String, Map<String, Object>> entry : models.entrySet()) {
-            QinFunctionModelRegistry.register(entry.getKey(), () -> deepCopyRuntimeMap(entry.getValue()));
+            QinFunctionModelRegistry.register(moduleLoader, entry.getKey(), () -> deepCopyRuntimeMap(entry.getValue()));
         }
     }
 

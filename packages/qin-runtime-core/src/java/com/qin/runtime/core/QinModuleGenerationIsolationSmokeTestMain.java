@@ -1,16 +1,18 @@
 package com.qin.runtime.core;
 
 import com.qin.lang.runtime.JavaEsmGlobal;
+import com.qin.lang.runtime.QinFunctionModelRegistry;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 public final class QinModuleGenerationIsolationSmokeTestMain {
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("qin-module-generation-");
         Path entry = root.resolve("main.qin");
-        String source = """
+        String source = "const padding = '" + "x".repeat(51_000) + "';\n" + """
                 let state = INITIAL;
                 function read() { return state; }
                 function write(value) { state = value; return state; }
@@ -21,6 +23,17 @@ public final class QinModuleGenerationIsolationSmokeTestMain {
         QinInMemoryJvmRunner runner = new QinInMemoryJvmRunner();
         Files.writeString(entry, source.replace("INITIAL", "1"), StandardCharsets.UTF_8);
         Object first = runner.compileAndRunModuleClasses(entry, root, "com.qin.runtime.generated.Generation");
+        Object firstRead = JavaEsmGlobal.__qin_member_get__(first, "read");
+        var definitionField = firstRead.getClass().getDeclaredField("definition");
+        definitionField.setAccessible(true);
+        Map<?, ?> definition = (Map<?, ?>) definitionField.get(firstRead);
+        Object modelId = definition.get("astRef");
+        if (modelId == null) {
+            throw new AssertionError("Fixture did not externalize its function models");
+        }
+        QinFunctionModelRegistry.register(String.valueOf(modelId), () -> {
+            throw new AssertionError("A global function model replaced a generation-owned model");
+        });
         Object firstNested = invoke(first, "nested");
         Files.writeString(entry, source.replace("INITIAL", "2"), StandardCharsets.UTF_8);
         Object second = runner.compileAndRunModuleClasses(entry, root, "com.qin.runtime.generated.Generation");
