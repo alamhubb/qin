@@ -1,0 +1,9 @@
+import { RestController, GetMapping } from "java:org.springframework.web.bind.annotation";
+
+@RestController
+export class HelloController {
+    @GetMapping("/api/annotation")
+    hello() {
+        return "annotation-one";
+    }
+}

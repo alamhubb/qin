@@ -1,12 +1,9 @@
 # QinWeb
 
-QinWeb is Qin's lightweight HTTP and RPC layer.
-
-It is designed as a small Qin-native framework rather than a wrapper around a
-large Java web stack. The public API should feel close to Hono: direct routes,
-middleware-friendly composition, and generated RPC clients. The implementation
-should stay friendly to GraalVM Native Image: static route metadata, no required
-runtime classpath scanning, minimal reflection, and explicit JSON boundaries.
+QinWeb provides Qin's fluent HTTP and RPC API on Spring Web MVC. The standard
+fullstack runtime starts one Spring Boot embedded Tomcat server. Frontend HTML,
+transformed modules, assets, API routes and the HMR WebSocket use that listener.
+Qin owns compilation, file watching and backend-generation replacement.
 
 ## Package
 
@@ -79,6 +76,48 @@ synchronous route and existing direct-route smoke checks pass independently.
 
 ## Spring annotation integration
 
+Run `qin dev` in `examples/apps/qin-web-unified` to use fluent routes and real
+Spring annotations together on port 19329. Register controllers and other
+Spring components explicitly in the application declaration.
+
+```ts
+import { QinWeb } from "java:com.qin.web"
+import { HelloController } from "./HelloController.qin"
+
+export const app = QinWeb.create()
+    .component(HelloController)
+    .get("/api/chain").success(() => ({ message: "hello" }))
+    .toHttpApp()
+```
+
+Fluent routes become Spring MVC `RouterFunction` routes. Annotated controllers
+use MVC's annotation mappings in the same generation's `DispatcherServlet` and
+Spring application context. Register each required service or configuration
+class with `component` too, or use Spring configuration to import it. Frontend
+resource handling runs after application route mappings, preserving API 404/405
+responses and allowing the two declaration styles to share a path across verbs.
+
+Saving backend `.qin` or Java sources compiles a new generation. A write lock
+waits for current synchronous requests, closes the previous generation's hooks
+and Spring context, and starts the replacement. A failed build leaves the active
+generation available. A failed replacement startup cleans up the candidate and
+restarts the previous generation. The Tomcat listener and WebSocket stay open.
+Spring beans and in-memory controller state are recreated during replacement.
+This development update mechanism is implemented by Qin.
+
+Saving frontend sources uses Qin's module transforms, cache invalidation and
+HMR client. Component/module updates use the supported frontend update path,
+with a browser reload when required. Vue, OVS and CSSTS continue through their
+existing Qin compiler integrations. Vite plugin behavior needs coverage for the
+specific hooks and runtime APIs a plugin uses.
+
+`QinSpringUnifiedServerSmokeTestMain` checks real Tomcat HTTP and WebSocket
+traffic, generated Qin annotations, dependency injection, fluent/annotation
+path sharing, in-flight requests, replacement failure recovery and shutdown.
+`QinFullstackSpringHotUpdateSmokeTestMain` edits actual frontend and backend Qin
+files through the ordinary file-watching entry and checks HMR frames, API output,
+failed compilation recovery and the stable server process and port.
+
 The runnable `examples/apps/qin-spring-hello` project demonstrates a `.qin`
 `HelloController` with Spring's Java `@RestController`, `@RequestMapping` and
 `@GetMapping` annotations. Its Java host starts Spring Boot through the existing
@@ -110,14 +149,11 @@ await UserController.getAll()
 await UserController.create({ name })
 ```
 
-## Native Image Direction
+## Runtime and packaging
 
-QinWeb should keep the runtime small and predictable:
-
-- Generate controller route tables at Qin compile time.
-- Generate browser RPC clients inside Qin instead of checking in proxy files.
-- Avoid runtime classpath scanning as a required route-discovery mechanism.
-- Avoid required dynamic proxies and reflection-heavy JSON serialization.
-- Keep `QinHttpApp` as the transport/runtime boundary and let QinWeb provide the
-  ergonomic API above it.
+The standard development and fullstack serving path uses Spring Boot, MVC and
+embedded Tomcat. `QinHttpApp.handle` remains available for direct in-process
+callers. Production resource serving uses the same Spring host with development
+module endpoints and the HMR connection disabled. GraalVM Native Image packaging
+requires separate Spring AOT and generated-controller metadata validation.
 

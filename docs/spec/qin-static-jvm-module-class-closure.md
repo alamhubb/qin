@@ -105,3 +105,48 @@ source orders and verifies the real Spring request returns the service message.
 The runnable `examples/apps/qin-spring-hello` separately exercises real Java
 Spring annotations, class-level paths, per-request method execution and JSON
 responses through the ordinary `qin run` entry point.
+
+## Single-server fullstack Spring MVC, 2026-11-29
+
+The fullstack development and serving entry uses one Spring Boot embedded
+Tomcat listener. Qin frontend transforms, static resources, HMR WebSocket,
+fluent API routes and real Spring annotation controllers use that server.
+The durable API and developer workflow are documented in packages/qin-web/README.md.
+
+`QinHttpApp` supplies native MVC RouterFunctions and explicit Spring component
+classes. Each backend generation owns a child Spring context and DispatcherServlet.
+The stable servlet dispatches under BuildArtifacts' read lock. Replacement takes
+its write lock, waits for in-flight synchronous handlers, closes the old hooks
+and context, initializes the new generation, and recovers the old generation if
+startup fails. Tomcat owns HTTP parsing and WebSocket framing throughout updates.
+Qin's existing module compiler, frontend graph invalidation and browser update
+client remain responsible for source changes.
+
+The frontend catch-all mapping runs after both API mapping styles. A method-only
+fallback inside the fluent RouterFunction would intercept an annotated handler
+on the same path with a different verb. Keep method mismatch handling in the
+late mapping and retain the real shared-path regression. A transient compiler
+worker is outside the HTTP server count. Acceptance checks the actual listener,
+browser origin, server process and update behavior.
+
+`QinSpringUnifiedServerSmokeTestMain` verifies one real listener, Qin-generated
+Spring services/controllers, native fluent routes, shared paths across verbs,
+WebSocket frames, replacement waits, startup failure recovery and resource closure.
+`QinFullstackSpringHotUpdateSmokeTestMain` edits frontend and backend Qin sources
+through the normal watcher, verifies output and WebSocket updates, introduces an
+invalid source, and verifies the old API survives until corrected source compiles.
+The runnable example is examples/apps/qin-web-unified.
+
+Browser acceptance also exercises the balance-monitoring Vue/OVS page on the
+same Tomcat origin, saves an OVS heading, and observes the already-open page
+update over its HMR connection. Its PostgreSQL fixture checks collection,
+precision, deduplication, three backend updates, lifecycle and failed-build recovery.
+
+The wider frontend regression exposed a runtime context-loader defect while
+executing the Vue SFC parser wrapper. Object-method function models created from
+runtime maps used the host thread context loader and failed to resolve the
+generated module's serialized field references. QinInMemoryJvmRunner now binds
+the generated classloader to its execution thread. Its current-thread mode uses
+try/finally to restore the caller loader. QinRuntimeContextClassLoaderSmokeTestMain
+checks both modes with successive module generations and caller restoration.
+QinFullstackVueCsstsFrontendSmokeTestMain retains the actual Vue/CSSTS regression.

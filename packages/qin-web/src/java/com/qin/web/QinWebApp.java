@@ -16,6 +16,11 @@ public final class QinWebApp {
     private final QinHttpApp httpApp = QinHttpApp.create();
     private String rpcPath = "/api/rpc/{method}";
 
+    public QinWebApp component(Class<?> component) {
+        httpApp.component(component);
+        return this;
+    }
+
     public QinWebApp query(String name, QinWebHandler handler) {
         queries.put(normalizeName(name), Objects.requireNonNull(handler, "handler"));
         return this;

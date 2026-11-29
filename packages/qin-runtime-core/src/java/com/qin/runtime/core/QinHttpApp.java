@@ -1,5 +1,12 @@
 package com.qin.runtime.core;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.servlet.function.RequestPredicates;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.RouterFunctions;
+import org.springframework.web.servlet.function.ServerResponse;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +17,9 @@ import java.util.StringJoiner;
 
 public final class QinHttpApp implements AutoCloseable {
     private final List<Route> routes = new ArrayList<>();
+    private final List<Class<?>> springComponents = new ArrayList<>();
+    private QinSpringMvcHost springHost;
+    private QinSpringMvcApplication springApplication;
     private final List<LifecycleHook> startHooks = new ArrayList<>();
     private final List<LifecycleHook> closeHooks = new ArrayList<>();
     private boolean started;
@@ -40,6 +50,9 @@ public final class QinHttpApp implements AutoCloseable {
         }
         started = true;
         try {
+            if (springHost != null && springApplication == null) {
+                springApplication = springHost.createApplication(this);
+            }
             for (LifecycleHook hook : startHooks) {
                 hook.run();
             }
@@ -71,6 +84,19 @@ public final class QinHttpApp implements AutoCloseable {
                 }
             }
         }
+        if (springApplication != null) {
+            try {
+                springApplication.close();
+            } catch (Exception | Error cleanupFailure) {
+                if (failure == null) {
+                    failure = cleanupFailure;
+                } else {
+                    failure.addSuppressed(cleanupFailure);
+                }
+            } finally {
+                springApplication = null;
+            }
+        }
         if (failure instanceof Exception exception) {
             throw exception;
         }
@@ -98,6 +124,51 @@ public final class QinHttpApp implements AutoCloseable {
     public QinHttpApp route(String method, String path, QinHttpHandler handler) {
         routes.add(new Route(normalizeMethod(method), normalizePath(path), Objects.requireNonNull(handler, "handler")));
         return this;
+    }
+
+    /** Registers Spring controllers, services, or configuration classes in this backend generation. */
+    public QinHttpApp component(Class<?> component) {
+        springComponents.add(Objects.requireNonNull(component, "component"));
+        return this;
+    }
+
+    List<Class<?>> springComponents() {
+        return List.copyOf(springComponents);
+    }
+
+    synchronized void attachSpringHost(QinSpringMvcHost host) throws Exception {
+        springHost = Objects.requireNonNull(host, "host");
+        if (started && springApplication == null) {
+            springApplication = host.createApplication(this);
+        }
+    }
+
+    void serviceSpring(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        springApplication.service(request, response);
+    }
+
+    RouterFunction<ServerResponse> springRoutes() {
+        if (routes.isEmpty()) {
+            return request -> java.util.Optional.empty();
+        }
+        var builder = RouterFunctions.route();
+        for (Route route : routes) {
+            builder.route(RequestPredicates.method(HttpMethod.valueOf(route.method()))
+                            .and(RequestPredicates.path(route.path())),
+                    request -> QinSpringMvcHost.toServerResponse(route.handler().handle(
+                            QinSpringMvcHost.toQinRequest(request))));
+        }
+        return builder.build();
+    }
+
+    String allowedMethods(String path) {
+        List<String> allowed = new ArrayList<>();
+        for (Route route : routes) {
+            if (route.matchPath(path) != null) {
+                allowed.add(route.method());
+            }
+        }
+        return joinAllowed(allowed);
     }
 
     public QinHttpResponse handle(QinHttpRequest request) throws Exception {

@@ -1,0 +1,7 @@
+import { QinWeb } from "java:com.qin.web";
+import { HelloController } from "./HelloController.qin";
+
+export const app = QinWeb.create()
+    .component(HelloController)
+    .get("/api/chain").success(() => ({ message: "chain-one" }))
+    .toHttpApp();

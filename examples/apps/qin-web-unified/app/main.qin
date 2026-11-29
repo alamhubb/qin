@@ -1,0 +1,7 @@
+document.querySelector("#frontend").textContent = "frontend-one";
+fetch("/api/chain").then(response => response.json()).then(value => {
+    document.querySelector("#chain").textContent = value.message;
+});
+fetch("/api/annotation").then(response => response.text()).then(value => {
+    document.querySelector("#annotation").textContent = value;
+});

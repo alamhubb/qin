@@ -1331,6 +1331,7 @@ public final class QinFullstackMain {
         private final AtomicLong version;
         private final ReentrantReadWriteLock backendLock = new ReentrantReadWriteLock(true);
         private QinHttpApp activeApp;
+        private QinSpringMvcHost springHost;
         private boolean closed;
 
         private BuildArtifacts(Path root, Path staticRoot, Method runMethod, Method httpAppMethod, QinFrontendEsmService frontendEsmService) {
@@ -1397,6 +1398,35 @@ public final class QinFullstackMain {
         }
 
         @Override
+        public void attachSpringHost(QinSpringMvcHost host) throws Exception {
+            backendLock.writeLock().lock();
+            try {
+                springHost = host;
+                if (activeApp != null) {
+                    activeApp.attachSpringHost(host);
+                }
+            } finally {
+                backendLock.writeLock().unlock();
+            }
+        }
+
+        @Override
+        public void serviceHttpRequest(jakarta.servlet.http.HttpServletRequest request,
+                                       jakarta.servlet.http.HttpServletResponse response,
+                                       QinSpringMvcHost host) throws Exception {
+            backendLock.readLock().lock();
+            try {
+                if (closed) {
+                    response.sendError(503, "Application is stopping");
+                    return;
+                }
+                host.service(activeApp, request, response);
+            } finally {
+                backendLock.readLock().unlock();
+            }
+        }
+
+        @Override
         public void close() throws Exception {
             backendLock.writeLock().lock();
             try {
@@ -1441,6 +1471,9 @@ public final class QinFullstackMain {
                     }
                     try {
                         if (next != null) {
+                            if (springHost != null) {
+                                next.attachSpringHost(springHost);
+                            }
                             next.start();
                         }
                     } catch (Exception | Error failure) {

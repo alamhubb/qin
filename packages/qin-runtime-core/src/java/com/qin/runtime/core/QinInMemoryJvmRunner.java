@@ -452,7 +452,14 @@ public final class QinInMemoryJvmRunner {
         long timeoutMs = Long.getLong("qin.runtime.jsRunTimeoutMs", DEFAULT_JS_RUN_TIMEOUT_MS);
         long interpretedCallLimit = Long.getLong("qin.runtime.interpretedCallCountLimit", 0L);
         if (stackBytes <= 0) {
-            return generatedClass.getMethod("run").invoke(null);
+            Thread thread = Thread.currentThread();
+            ClassLoader previousLoader = thread.getContextClassLoader();
+            try {
+                thread.setContextClassLoader(generatedClass.getClassLoader());
+                return generatedClass.getMethod("run").invoke(null);
+            } finally {
+                thread.setContextClassLoader(previousLoader);
+            }
         }
         Object[] result = new Object[1];
         Throwable[] failure = new Throwable[1];
@@ -475,6 +482,7 @@ public final class QinInMemoryJvmRunner {
                 "qin-js-runtime-" + className,
                 stackBytes);
         runThread.setDaemon(true);
+        runThread.setContextClassLoader(generatedClass.getClassLoader());
         runThread.start();
         if (timeoutMs > 0) {
             runThread.join(timeoutMs);
