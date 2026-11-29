@@ -28,6 +28,7 @@ import com.qin.lang.runtime.JavaEsmArray;
 import com.qin.lang.runtime.JavaEsmGlobal;
 import com.qin.lang.runtime.JavaEsmNumber;
 import com.qin.lang.runtime.QinFunctionModelRegistry;
+import com.qin.lang.module.resolver.QinModuleGraphBuilder;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -160,7 +161,7 @@ public final class QinInMemoryJvmRunner {
             throw new IllegalStateException("Module-class execution requires QinSlimeCfaCompiler");
         }
 
-        String source = Files.readString(sourceFile, StandardCharsets.UTF_8);
+        String source = moduleGraphFingerprint(sourceFile, normalizedProjectRoot);
         String cacheKey = moduleClassCacheKey(
                 sourceFile,
                 normalizedProjectRoot,
@@ -623,6 +624,18 @@ public final class QinInMemoryJvmRunner {
                 + ", source="
                 + moduleClassFile.sourceFile
                 + "]";
+    }
+
+    private String moduleGraphFingerprint(Path entry, Path projectRoot) throws IOException {
+        StringBuilder fingerprint = new StringBuilder("qin-module-graph-v1\n");
+        for (var module : new QinModuleGraphBuilder(projectRoot).build(entry).modules()) {
+            Path file = module.file().toAbsolutePath().normalize();
+            String identity = file.equals(entry.toAbsolutePath().normalize()) ? "<entry>"
+                    : file.startsWith(projectRoot) ? projectRoot.relativize(file).toString() : file.toString();
+            fingerprint.append(identity.replace('\\', '/')).append('\n')
+                    .append(sha256(module.source())).append('\n');
+        }
+        return sha256(fingerprint.toString());
     }
 
     private String moduleClassCacheKey(
