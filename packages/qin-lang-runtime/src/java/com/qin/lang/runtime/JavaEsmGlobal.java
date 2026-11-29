@@ -240,7 +240,7 @@ public final class JavaEsmGlobal {
     public static Object __qin_make_function_with_lexical_this__(Object definition, Object thisArg) {
         ClassLoader moduleLoader = CALLER_CLASS_WALKER.getCallerClass().getClassLoader();
         if (definition instanceof Map<?, ?> definitionMap
-                && isArrowFunctionDefinition(castMap(definitionMap))) {
+                && isArrowFunctionDefinition(castMap(definitionMap), moduleLoader)) {
             LinkedHashMap<String, Object> rebound = new LinkedHashMap<>(castMap(definitionMap));
             rebound.put("thisValue", thisArg);
             rebound.put("__qin_arrow_lexical_this", true);
@@ -271,7 +271,7 @@ public final class JavaEsmGlobal {
         }
     }
 
-    private static boolean isArrowFunctionDefinition(Map<String, Object> definition) {
+    private static boolean isArrowFunctionDefinition(Map<String, Object> definition, ClassLoader moduleLoader) {
         if (Boolean.TRUE.equals(definition.get("__qin_arrow_lexical_this"))) {
             return true;
         }
@@ -282,7 +282,7 @@ public final class JavaEsmGlobal {
         Object astRef = definition.get("astRef");
         if (astRef != null) {
             return "ArrowFunctionExpression".equals(
-                    String.valueOf(QinFunctionModelRegistry.resolve(astRef).get("type")));
+                    String.valueOf(QinFunctionModelRegistry.resolve(moduleLoader, astRef).get("type")));
         }
         return false;
     }
@@ -12370,7 +12370,7 @@ public final class JavaEsmGlobal {
             }
             Object astRef = definition.get("astRef");
             if (astRef != null) {
-                return QinFunctionModelRegistry.resolve(astRef);
+                return QinFunctionModelRegistry.resolve(moduleLoader, astRef);
             }
             throw new IllegalArgumentException("Function definition is missing ast/astRef");
         }

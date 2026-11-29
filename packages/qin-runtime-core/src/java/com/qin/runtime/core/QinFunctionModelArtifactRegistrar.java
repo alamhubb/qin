@@ -12,8 +12,17 @@ import com.qin.lang.ir.QinIrObjectProperty;
 import com.qin.lang.ir.QinIrProgram;
 import com.qin.lang.ir.QinIrStringLiteral;
 import com.qin.lang.runtime.QinFunctionModelRegistry;
+import com.qin.lang.runtime.JavaEsmJson;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +40,42 @@ public final class QinFunctionModelArtifactRegistrar {
         }
         for (QinIrFunctionModelArtifact artifact : program.functionModelArtifacts()) {
             QinFunctionModelRegistry.register(artifact.id(), () -> toRuntimeMap(artifact.ast()));
+        }
+    }
+
+    public static String writeResource(Path classOutputDir, List<QinIrProgram> programs) throws IOException {
+        Map<String, Object> models = new LinkedHashMap<>();
+        for (QinIrProgram program : programs) {
+            for (QinIrFunctionModelArtifact artifact : program.functionModelArtifacts()) {
+                models.put(artifact.id(), toRuntimeMap(artifact.ast()));
+            }
+        }
+        byte[] bytes = JavaEsmJson.stringify(models).getBytes(StandardCharsets.UTF_8);
+        try {
+            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            String resource = "__qin_function_models/" + hash + ".json";
+            Path output = classOutputDir.resolve(resource);
+            Files.createDirectories(output.getParent());
+            Files.write(output, bytes);
+            return resource;
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public static void registerResource(Class<?> launcher, String resource) throws IOException {
+        try (InputStream input = launcher.getClassLoader().getResourceAsStream(resource)) {
+            if (input == null) {
+                throw new IOException("Missing Qin function model resource: " + resource);
+            }
+            Map<String, Object> models = (Map<String, Object>) JavaEsmJson.parse(
+                    new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            for (Map.Entry<String, Object> entry : models.entrySet()) {
+                String json = JavaEsmJson.stringify(entry.getValue());
+                QinFunctionModelRegistry.register(launcher.getClassLoader(), entry.getKey(),
+                        () -> (Map<String, Object>) JavaEsmJson.parse(json));
+            }
         }
     }
 

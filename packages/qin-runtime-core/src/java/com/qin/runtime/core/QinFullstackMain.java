@@ -53,7 +53,7 @@ public final class QinFullstackMain {
     private static final List<String> DEV_WATCH_IGNORED_DIRS = List.of(
             ".git", ".qin", "@qin-mod", "build", "dist", "logs", "target", "node_modules", "out");
     private static final String JAVAC_CACHE_VERSION = "qin-javac-cache-v1";
-    private static final String QIN_BACKEND_MODULE_CACHE_VERSION = "qin-backend-module-cache-v1";
+    private static final String QIN_BACKEND_MODULE_CACHE_VERSION = "qin-backend-module-cache-v2";
 
     private QinFullstackMain() {
     }
@@ -292,7 +292,11 @@ public final class QinFullstackMain {
         }
         for (int i = 0; i < outputCount; i++) {
             String relative = stamp.getProperty("output." + i);
-            if (relative == null || !Files.isRegularFile(classOutputDir.resolve(relative).normalize())) {
+            if (relative == null) {
+                return null;
+            }
+            Path output = classOutputDir.resolve(relative).normalize();
+            if (!Files.isRegularFile(output) || !fileHash(output).equals(stamp.getProperty("hash." + i))) {
                 return null;
             }
         }
@@ -305,7 +309,13 @@ public final class QinFullstackMain {
     }
 
     private static void writeQinBackendModuleCache(Path classOutputDir, String cacheKey) throws IOException {
-        List<Path> outputs = collectClassFiles(classOutputDir);
+        List<Path> outputs = new ArrayList<>(collectClassFiles(classOutputDir));
+        Path models = classOutputDir.resolve("__qin_function_models");
+        if (Files.isDirectory(models)) {
+            try (var files = Files.list(models)) {
+                files.filter(Files::isRegularFile).sorted().forEach(outputs::add);
+            }
+        }
         if (outputs.isEmpty()) {
             return;
         }
@@ -315,11 +325,20 @@ public final class QinFullstackMain {
         stamp.setProperty("outputCount", Integer.toString(outputs.size()));
         for (int i = 0; i < outputs.size(); i++) {
             stamp.setProperty("output." + i, classOutputDir.relativize(outputs.get(i)).toString().replace('\\', '/'));
+            stamp.setProperty("hash." + i, fileHash(outputs.get(i)));
         }
         Path stampFile = qinBackendModuleCacheStampFile(classOutputDir, cacheKey);
         Files.createDirectories(stampFile.getParent());
         try (var writer = Files.newBufferedWriter(stampFile, StandardCharsets.UTF_8)) {
             stamp.store(writer, "Qin backend module cache stamp");
+        }
+    }
+
+    private static String fileHash(Path file) throws IOException {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
         }
     }
 

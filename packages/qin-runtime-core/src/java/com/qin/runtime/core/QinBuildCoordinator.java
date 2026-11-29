@@ -249,6 +249,14 @@ public final class QinBuildCoordinator {
         int lastDot = launcherClassName.lastIndexOf('.');
         String packageName = lastDot < 0 ? "" : launcherClassName.substring(0, lastDot);
         String simpleName = lastDot < 0 ? launcherClassName : launcherClassName.substring(lastDot + 1);
+        List<QinIrProgram> programs = new ArrayList<>();
+        if (compileResult.initializerClass() != null) {
+            programs.add(compileResult.initializerClass().loweredProgram());
+        }
+        for (QinCfaModuleClassFile moduleClass : compileResult.moduleClasses()) {
+            programs.add(moduleClass.loweredProgram());
+        }
+        String modelResource = QinFunctionModelArtifactRegistrar.writeResource(classOutputDir, programs);
         StringBuilder source = new StringBuilder();
         if (!packageName.isBlank()) {
             source.append("package ").append(packageName).append(";").append(System.lineSeparator()).append(System.lineSeparator());
@@ -256,6 +264,9 @@ public final class QinBuildCoordinator {
         source.append("public final class ").append(simpleName).append(" {").append(System.lineSeparator())
                 .append("    private ").append(simpleName).append("() {}").append(System.lineSeparator())
                 .append("    public static Object run() throws Exception {").append(System.lineSeparator())
+                .append("        com.qin.runtime.core.QinFunctionModelArtifactRegistrar.registerResource(")
+                .append(simpleName).append(".class, \"").append(modelResource).append("\");")
+                .append(System.lineSeparator())
                 .append("        Object result = null;").append(System.lineSeparator());
         QinCfaModuleClassFile initializerClass = compileResult.initializerClass();
         if (initializerClass != null) {
