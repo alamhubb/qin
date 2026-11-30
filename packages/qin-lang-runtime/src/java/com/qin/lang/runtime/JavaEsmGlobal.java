@@ -12306,6 +12306,7 @@ public final class JavaEsmGlobal {
     }
 
     private static final class InterpretedFunction implements QinCallable, QinRuntimeObject {
+        private static final Object OPTIONAL_SHORT_CIRCUIT = new Object();
         private static final String LOCAL_BINDINGS_KEY = "__qin_runtime_local_bindings__";
         private static final String PARENT_CLOSURE_KEY = "__qin_runtime_parent_closure__";
         private static final int MAX_LEXICAL_ENV_CHAIN_DEPTH =
@@ -13480,9 +13481,9 @@ public final class JavaEsmGlobal {
                 case "ContinueStatement" -> new ContinueSignal();
                 case "TryStatement" -> evalTry(astNode, env);
                 case "VariableDeclaration" -> evalVariableDeclaration(astNode, env);
-                case "CallExpression", "OptionalCallExpression" -> evalCall(astNode, env);
+                case "CallExpression", "OptionalCallExpression" -> optionalResult(evalCall(astNode, env));
                 case "NewExpression" -> evalNew(astNode, env);
-                case "MemberExpression", "OptionalMemberExpression" -> evalMember(astNode, env);
+                case "MemberExpression", "OptionalMemberExpression" -> optionalResult(evalMember(astNode, env));
                 case "ObjectExpression" -> evalObject(astNode, env);
                 case "ArrayExpression" -> evalArray(astNode, env);
                 case "BinaryExpression", "LogicalExpression", "AssignmentExpression" -> evalBinaryLike(astNode, env, type);
@@ -14370,7 +14371,23 @@ public final class JavaEsmGlobal {
             throw new IllegalArgumentException("Unsupported for-of binding type: " + type);
         }
 
-        private Object evalCall(Map<String, Object> astNode, Map<String, Object> env) {
+        private static Object optionalResult(Object value) {
+            return value == OPTIONAL_SHORT_CIRCUIT ? null : value;
+        }
+
+        private Object evalChainOperand(Object node, Map<String, Object> env) {
+            if (node instanceof Map<?, ?> rawNode) {
+                Map<String, Object> operand = castMap(rawNode);
+                String type = String.valueOf(operand.get("type"));
+                if (isMemberExpressionType(type)) return evalMember(operand, env);
+                if ("CallExpression".equals(type) || "OptionalCallExpression".equals(type)) {
+                    return evalCall(operand, env);
+                }
+            }
+            return evalNode(node, env);
+        }
+
+        private Object[] evalCallArguments(Map<String, Object> astNode, Map<String, Object> env) {
             List<?> arguments = asList(astNode.get("arguments"));
             List<Object> evaluatedArguments = new ArrayList<>();
             for (Object argumentNode : arguments) {
@@ -14383,38 +14400,41 @@ public final class JavaEsmGlobal {
                 }
                 evaluatedArguments.add(evalNode(argumentNode, env));
             }
-            Object[] evaluated = evaluatedArguments.toArray();
+            return evaluatedArguments.toArray();
+        }
+
+        private Object evalCall(Map<String, Object> astNode, Map<String, Object> env) {
             Object calleeNode = astNode.get("callee");
             if (calleeNode instanceof Map<?, ?> rawCallee) {
                 Map<String, Object> calleeAst = castMap(rawCallee);
                 if (isSuperNode(calleeAst)) {
-                    return callSuperConstructor(env, evaluated);
+                    return callSuperConstructor(env, evalCallArguments(astNode, env));
                 }
                 if (isMemberExpressionType(calleeAst.get("type"))) {
                     if (isSuperNode(calleeAst.get("object"))) {
                         Object property = Boolean.TRUE.equals(calleeAst.get("computed"))
                                 ? evalNode(calleeAst.get("property"), env)
                                 : extractPropertyName(calleeAst.get("property"));
-                        return callSuperMethod(property, env, evaluated);
+                        return callSuperMethod(property, env, evalCallArguments(astNode, env));
                     }
-                    Object target = evalNode(calleeAst.get("object"), env);
+                    Object target = evalChainOperand(calleeAst.get("object"), env);
+                    if (target == OPTIONAL_SHORT_CIRCUIT) return target;
+                    boolean optional = isOptionalCall(astNode, calleeAst);
+                    if (target == null && optional) return OPTIONAL_SHORT_CIRCUIT;
                     Object property = Boolean.TRUE.equals(calleeAst.get("computed"))
                             ? evalNode(calleeAst.get("property"), env)
                             : extractPropertyName(calleeAst.get("property"));
                     if (target == null) {
-                        if (Boolean.TRUE.equals(calleeAst.get("optional"))
-                                || "OptionalCallExpression".equals(astNode.get("type"))) {
-                            return null;
-                        }
                         throw new IllegalArgumentException(
                                 "Cannot call method on null"
                                         + "; function=" + functionDebugName()
                                         + "; method=" + property
                                         + "; object=" + summarizeAstNode(calleeAst.get("object")));
                     }
-                    if (isOptionalCall(astNode, calleeAst) && !hasCallableMember(target, property)) {
-                        return null;
+                    if (optional && !hasCallableMember(target, property)) {
+                        return OPTIONAL_SHORT_CIRCUIT;
                     }
+                    Object[] evaluated = evalCallArguments(astNode, env);
                     try {
                         if (property instanceof String propertyName && propertyName.startsWith("__qin_subhuti_raw_")) {
                             Object method = __qin_member_get__(target, propertyName);
@@ -14454,7 +14474,10 @@ public final class JavaEsmGlobal {
                     }
                 }
             }
-            Object callee = evalNode(calleeNode, env);
+            Object callee = evalChainOperand(calleeNode, env);
+            if (callee == OPTIONAL_SHORT_CIRCUIT) return callee;
+            if (callee == null && (Boolean.TRUE.equals(astNode.get("optional"))
+                    || "OptionalCallExpression".equals(astNode.get("type")))) return OPTIONAL_SHORT_CIRCUIT;
             if (callee == null) {
                 throw new IllegalArgumentException(
                         "Unsupported callable: null"
@@ -14463,6 +14486,7 @@ public final class JavaEsmGlobal {
                                 + "; params=" + summarizeParams()
                                 + "; envKeys=" + env.keySet());
             }
+            Object[] evaluated = evalCallArguments(astNode, env);
             if (callee instanceof InterpretedFunction interpretedFunction
                     && isGeneratedRawRuleIdentifier(calleeNode)) {
                 return interpretedFunction.bindThis(env.getOrDefault("this", GLOBAL_OBJECT)).call(evaluated);
@@ -14605,9 +14629,11 @@ public final class JavaEsmGlobal {
                 Object propertyValue = computed ? evalNode(propertyNode, env) : extractPropertyName(propertyNode);
                 return resolveSuperMethod(propertyValue, env);
             }
-            Object objectValue = evalNode(astNode.get("object"), env);
-            if (objectValue == null && Boolean.TRUE.equals(astNode.get("optional"))) {
-                return null;
+            Object objectValue = evalChainOperand(astNode.get("object"), env);
+            if (objectValue == OPTIONAL_SHORT_CIRCUIT) return objectValue;
+            if (objectValue == null && (Boolean.TRUE.equals(astNode.get("optional"))
+                    || "OptionalMemberExpression".equals(astNode.get("type")))) {
+                return OPTIONAL_SHORT_CIRCUIT;
             }
             Object propertyNode = astNode.get("property");
             boolean computed = Boolean.TRUE.equals(astNode.get("computed"));
