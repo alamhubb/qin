@@ -14,6 +14,7 @@ Related documents:
 - `QIN_NPM_COMPATIBILITY_POLICY.md`
 - `QIN_HOST_CAPABILITY_MODEL.md`
 - `QIN_BUILTINS_STRATEGY.md`
+- [Qin JVM non-goals and Java migration guide](../../docs/spec/jvm-js-non-goals-and-java-migration.md)
 
 ## 1. Source And Module Surface
 
@@ -91,7 +92,7 @@ Related documents:
 - `Number`: `parseInt`, `parseFloat`, `isNaN`, `isFinite`, `isInteger`, `isSafeInteger`.
 - `String`: selected member operations including `substr`, `lastIndexOf`, `valueOf`, and template/tagged-template paths.
 - `Array`: selected mutation/iteration operations including `concat`, `flat`, `shift`, `unshift`, `forEach`-style callback paths, length assignment, spread, and `for...of`.
-- `Object`: `keys`, `values`, `entries`, `hasOwn`, `assign`, `create`, `defineProperty`, descriptors, symbols, and selected prototype calls.
+- `Object`: selected Qin object paths for `keys`, `values`, `entries`, `hasOwn` and `assign`.
 - `Map` and `Set`: Qin runtime object implementations with identity-aware key handling. `QinMapEntriesAndNullSmokeTestMain` verifies Map entry construction, duplicate-key updates, keys/values/entries, for-of, forEach, null keys/values, copy construction and deletion through emitted `.class` execution.
 - Set-to-Set `union`, `intersection`, `difference`, `symmetricDifference`, `isSubsetOf`, `isSupersetOf`, `isDisjointFrom` are verified through emitted `.class` execution by `QinSetOperationsSmokeTestMain`. Operations preserve receiver insertion order and return new sets. Inputs use Qin Set objects.
 - `Date.now`.
@@ -105,6 +106,7 @@ Related documents:
 ### Partial
 
 - Prototypes, descriptors, accessors, and inherited members are Qin-owned implementations with growing smoke coverage, not V8 identity.
+- JVM compilation currently accepts the `Object.defineProperty` rejection fixture. The policy and implementation difference is tracked in the Java migration guide.
 - Qin uses synchronous source calls. Explicit Java concurrency APIs provide JVM task execution.
 - Qin source uses `null`. `undefined` values, bindings and types, and `void` expressions are rejected before JVM and browser Qin lowering. `QinNullOnlySyntaxSmokeTestMain` verifies diagnostics and selected JVM empty-value behavior.
 

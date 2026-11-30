@@ -396,6 +396,9 @@ This is still a subset, not a claim of full JS engine parity.
 
 ## 3. Explicit Non-Goals
 
+See the [Qin JVM non-goals and Java migration guide](../../docs/spec/jvm-js-non-goals-and-java-migration.md)
+for the rationale, Java equivalents and current diagnostic evidence for each feature family.
+
 The following are not normative support goals in the current Qin architecture direction:
 
 - full ECMAScript edge-case parity
