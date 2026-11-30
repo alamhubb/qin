@@ -48,11 +48,17 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 const object = { undefined: 42 };
                 class Names { undefined() { return null; } }
                 function missing(x) { return x === null; }
+                function defaulted(a = 2, b = a + 1) { return a * 10 + b; }
+                function noResult() { }
+                function bareReturn() { return; }
+                const arrow = (value = 7) => value;
                 const list = [1];
                 const empty = null;
                 const map = new Map();
                 const json = JSON.parse('{"n":null}');
-                export const result = missing() && object.undefined === 42
+                export const result = missing() && defaulted() === 23 && defaulted(null, null) === 23
+                    && defaulted(0, null) === 1 && noResult() === null && bareReturn() === null
+                    && arrow(null) === 7 && arrow(0) === 0 && object.undefined === 42
                     && object.absent === null && list[9] === null
                     && list.find(x => x === 8) === null && map.get('missing') === null
                     && empty?.x === null && (empty?.x ?? 42) === 42
@@ -73,20 +79,34 @@ public final class QinNullOnlySyntaxSmokeTestMain {
         }
         if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected null semantics: " + result);
         Path browser = root.resolve("supported.mjs");
-        String browserSource = source.replace("missing() && ", "") + """
+        String browserSource = source + """
+                export { noResult, bareReturn, missing };
                 const counter = { total: 1, add(value) { this.total += value; return this.total; } };
                 let evaluated = 0;
                 function key() { evaluated += 1; return "missing"; }
                 list[0] += 2;
                 const one = { member: { count: 2 } };
+                class Ancestor { }
+                class Child extends Ancestor { constructor() { super(); return; } }
+                const derived = new Child();
+                const outer = 2;
+                function enclosingDefault(value = outer) {
+                    const outer = 3;
+                    return value + outer;
+                }
                 export const browserChecks = list[0] === 3 && counter.add(2) === 3 && counter.total === 3
                     && empty?.[key()].value === null && evaluated === 0 && one?.member.count === 2
-                    && object[key()] === null && evaluated === 1;
+                    && object[key()] === null && evaluated === 1 && derived instanceof Ancestor && enclosingDefault(null) === 5;
                 """;
         var generated = QinViteCompiler.compileQinModule(root, entry, browserSource, SlimeGenerator.OutputLanguage.JAVASCRIPT);
         Files.writeString(browser, generated.code().code()
                 + "\nif (!result || !browserChecks) throw new Error('Qin browser null check failed');\n");
-        int browserExit = new ProcessBuilder(System.getenv().getOrDefault("QIN_NODE", "node"), browser.toString())
+        Path importFromJs = root.resolve("raw-browser-consumer.mjs");
+        Files.writeString(importFromJs, """
+                import { noResult, bareReturn, missing } from './supported.mjs';
+                if (noResult() !== null || bareReturn() !== null || missing() !== true) throw new Error('Public Qin return lost');
+                """);
+        int browserExit = new ProcessBuilder(System.getenv().getOrDefault("QIN_NODE", "node"), importFromJs.toString())
                 .inheritIO().start().waitFor();
         if (browserExit != 0) throw new IllegalStateException("Browser output exited " + browserExit);
         System.out.println("QinNullOnlySyntaxSmokeTestMain passed.");

@@ -35,7 +35,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | 静态模块 | 10% | 命名、默认、别名、跨模块类型、再导出及 JSON 导入覆盖同行和分行声明 | 同行/分行及 JSON 18 项、跨模块接口 13 组和跨模块别名 14 项通过，类型命名空间、同名类和接口隔离及类型专用 export-all 待补 |
 | 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 核心样例、Set 七方法、Map null entries、JSON 组合调用通过，边界账本待补 |
 | Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | Java 泛型的字段、构造器、方法与接口访问器签名通过反射和执行验收，整体验收待补 |
-| 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM null 样例通过，前端语义及数值规则待补 |
+| 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM 与浏览器生成代码通过缺参、简单默认参数、属性与集合未命中、普通无值返回。复杂参数、数值及对象规则继续验收 |
 | 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 36 项 .class 执行、9 项转义和 6 项非法字面量编译拒绝已验收，普通命名捕获和替换已验收，直接构造新增 2 项编译拒绝和 1 项运行时检查，其余正则边界待补 |
 | 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 16 例全部通过，覆盖仅改变属性标志的 Object.defineProperty。直接 Promise 和浏览器宿主另有 12 项 JVM 拒绝及浏览器生成验证，其余动态对象行为待验收 |
 | 文档及最终回归 | 5% | 规范、支持矩阵和旧说明一致，全部登记验收串行通过，修改提交推送 | 进行中 |
@@ -120,7 +120,7 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 `QinDeclaredBooleanStringSmokeTestMain` 通过 12 项 `.class` 断言验收 boolean 的 `toString()`，覆盖 primitive false/true、可空 Boolean、连续可选链、空值异常和接收者单次求值。primitive boolean 直接调用 JVM Boolean.toString，引用接收者使用普通 Java 方法调用。
 
-默认参数当前在 JVM 中以 `null` 触发默认值。其与前端输出的统一、集合全部方法及 Java 互操作的空值验收仍需逐项完成。
+`QinNullOnlySyntaxSmokeTestMain` 对 JVM `.class` 和浏览器 `.qin` 输出验证了省略的普通实参为 null，`null` 触发简单默认参数，默认值按参数次序求值，0 保持原值。函数的裸 `return` 和自然结束产生 null，浏览器原生 JS 对导出的 Qin 函数直接调用也通过。JVM 与浏览器的解构形参、构造器参数属性、集合全部方法及 Java 互操作的空值边界仍需逐项验收。
 
 Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects.toString 使用 null-only 可接受的值表达式。Objects.toString 使用剩余参数保留单参重载与显式 null 默认值的差别。`QinJsBackendJavaObjectsSmokeTestMain` 检查 String/Integer/Long/Arrays/Objects 生成源码通过 null-only AST 校验，并实际执行默认值、显式 null、isNull/nonNull 的结果。
 
