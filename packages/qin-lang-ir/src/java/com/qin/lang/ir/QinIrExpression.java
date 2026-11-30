@@ -30,6 +30,7 @@ public sealed interface QinIrExpression permits
         QinIrNullLiteral,
         QinIrNumberLiteral,
         QinIrObjectLiteral,
+        QinIrOptionalCallExpression,
         QinIrPropertyAccessExpression,
         QinIrSequenceExpression,
         QinIrShortCircuitExpression,

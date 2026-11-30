@@ -30,6 +30,7 @@ import com.qin.lang.ir.QinIrMethodDeclaration;
 import com.qin.lang.ir.QinIrNullLiteral;
 import com.qin.lang.ir.QinIrNumberLiteral;
 import com.qin.lang.ir.QinIrObjectLiteral;
+import com.qin.lang.ir.QinIrOptionalCallExpression;
 import com.qin.lang.ir.QinIrObjectProperty;
 import com.qin.lang.ir.QinIrParameter;
 import com.qin.lang.ir.QinIrPropertyAccessExpression;
@@ -769,7 +770,10 @@ public final class QinJvmDeclarationClassEmitter {
         if (expression == null) {
             return;
         }
-        if (expression instanceof QinIrInstanceMethodCallExpression methodCallExpression) {
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            collectSyntheticThisMethodCalls(call.callee(), result);
+            collectSyntheticThisMethodCallsExpressions(call.arguments(), result);
+        } else if (expression instanceof QinIrInstanceMethodCallExpression methodCallExpression) {
             if (syntheticOwnedReceiverMethodCalls != null
                     && methodCallExpression.ownerBinaryName() != null) {
                 SyntheticThisMethodCall call = new SyntheticThisMethodCall(
@@ -1573,6 +1577,11 @@ public final class QinJvmDeclarationClassEmitter {
             QinIrExpression expression,
             Map<QinIrObjectLiteral, String> helpersByDefinition) {
         if (expression == null) {
+            return;
+        }
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            collectFunctionDefinitionHelpers(call.callee(), helpersByDefinition);
+            collectFunctionDefinitionHelpersFromExpressions(call.arguments(), helpersByDefinition);
             return;
         }
         if (expression instanceof QinIrBuiltinCallExpression builtinCall
@@ -4018,6 +4027,15 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrExpression expression) {
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            return emitNullSafeAccess(code, ownerDeclaration, method, declarationIndex,
+                    localFrame, call.callee(), callee -> {
+                        List<QinIrExpression> arguments = new ArrayList<>();
+                        arguments.add(callee);
+                        arguments.addAll(call.arguments());
+                        return new QinIrBuiltinCallExpression("Global", "__qin_call__", arguments);
+                    });
+        }
         if (expression instanceof QinIrCastExpression castExpression) {
             QinIrTypeRef actualType = emitDeclarationExpression(
                     code,
@@ -13429,6 +13447,9 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrExpression expression) {
+        if (expression instanceof QinIrOptionalCallExpression) {
+            return QinIrTypeRef.classType("java.lang.Object");
+        }
         if (expression instanceof QinIrStringLiteral) {
             return QinIrTypeRef.stringType();
         }

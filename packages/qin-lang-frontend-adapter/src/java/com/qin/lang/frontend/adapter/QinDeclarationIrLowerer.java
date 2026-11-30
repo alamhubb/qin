@@ -33,6 +33,7 @@ import com.qin.lang.ir.QinIrMethodDeclaration;
 import com.qin.lang.ir.QinIrNullLiteral;
 import com.qin.lang.ir.QinIrNumberLiteral;
 import com.qin.lang.ir.QinIrObjectLiteral;
+import com.qin.lang.ir.QinIrOptionalCallExpression;
 import com.qin.lang.ir.QinIrObjectProperty;
 import com.qin.lang.ir.QinIrParameter;
 import com.qin.lang.ir.QinIrPropertyAccessExpression;
@@ -6055,6 +6056,7 @@ final class QinDeclarationIrLowerer {
                 || lowered instanceof QinIrCastExpression
                 || lowered instanceof QinIrAssignmentExpression
                 || lowered instanceof QinIrInstanceMethodCallExpression
+                || lowered instanceof QinIrOptionalCallExpression
                 || lowered instanceof QinIrStaticMethodCallExpression
                 || lowered instanceof QinIrSuperMethodCallExpression
                 || lowered instanceof QinIrUpdateExpression
@@ -7308,6 +7310,7 @@ final class QinDeclarationIrLowerer {
                 || value instanceof QinIrPropertyAccessExpression
                 || value instanceof QinIrElementAccessExpression
                 || value instanceof QinIrInstanceMethodCallExpression
+                || value instanceof QinIrOptionalCallExpression
                 || value instanceof QinIrStaticMethodCallExpression
                 || value instanceof QinIrBuiltinCallExpression
                 || value instanceof QinIrShortCircuitExpression
@@ -7710,6 +7713,12 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             DeclarationClassContext classContext,
             Map<String, QinIrExpression> locals) {
+        if (callExpression.optional()) {
+            return new QinIrOptionalCallExpression(
+                    lowerDeclarationExpression(callExpression.callee(), javaImportLookup, classContext, locals),
+                    lowerDeclarationCallArguments(List.copyOf(callExpression.arguments()),
+                            javaImportLookup, classContext, locals));
+        }
         QinIrExpression staticIife = lowerStaticZeroArgumentIifeOrNull(
                 callExpression.callee(),
                 List.copyOf(callExpression.arguments()),
@@ -7918,6 +7927,11 @@ final class QinDeclarationIrLowerer {
         List<?> rawArguments = QinSlimeFrontendAdapter.asListStatic(
                 QinSlimeFrontendAdapter.invokeByName(callExpressionAst, "arguments"),
                 "CallExpression.arguments");
+        if (Boolean.TRUE.equals(QinSlimeFrontendAdapter.invokeByName(callExpressionAst, "optional"))) {
+            return new QinIrOptionalCallExpression(
+                    lowerDeclarationExpression(callee, javaImportLookup, classContext, locals),
+                    lowerDeclarationCallArguments(rawArguments, javaImportLookup, classContext, locals));
+        }
         QinIrExpression staticIife = lowerStaticZeroArgumentIifeOrNull(
                 callee,
                 rawArguments,

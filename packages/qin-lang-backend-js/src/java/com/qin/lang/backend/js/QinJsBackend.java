@@ -48,6 +48,7 @@ import com.qin.lang.ir.QinIrMemberAccessExpression;
 import com.qin.lang.ir.QinIrNullLiteral;
 import com.qin.lang.ir.QinIrNumberLiteral;
 import com.qin.lang.ir.QinIrObjectLiteral;
+import com.qin.lang.ir.QinIrOptionalCallExpression;
 import com.qin.lang.ir.QinIrObjectProperty;
 import com.qin.lang.ir.QinIrParameter;
 import com.qin.lang.ir.QinIrProgram;
@@ -568,6 +569,13 @@ public class QinJsBackend implements QinIrCodeBackend {
             QinIrExpression expression,
             Map<String, String> javaAliases) {
         if (expression == null) {
+            return;
+        }
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            emitJavaRuntimeAliasesForExpression(js, call.callee(), javaAliases);
+            for (QinIrExpression argument : call.arguments()) {
+                emitJavaRuntimeAliasesForExpression(js, argument, javaAliases);
+            }
             return;
         }
         if (expression instanceof QinIrAssignmentExpression assignmentExpression) {
@@ -6068,6 +6076,17 @@ public class QinJsBackend implements QinIrCodeBackend {
         if (expression == null) {
             return false;
         }
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            if (usesBuiltin(call.callee(), methodName)) {
+                return true;
+            }
+            for (QinIrExpression argument : call.arguments()) {
+                if (usesBuiltin(argument, methodName)) {
+                    return true;
+                }
+            }
+            return false;
+        }
         if (expression instanceof QinIrAssignmentExpression assignmentExpression) {
             return usesBuiltin(assignmentExpression.target(), methodName)
                     || usesBuiltin(assignmentExpression.value(), methodName);
@@ -8087,7 +8106,10 @@ public class QinJsBackend implements QinIrCodeBackend {
         if (expression == null) {
             return;
         }
-        if (expression instanceof QinIrJavaInstanceofPatternExpression instanceofPatternExpression) {
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            collectPatternVariables(call.callee(), patternVariables);
+            collectPatternVariablesFromExpressions(call.arguments(), patternVariables);
+        } else if (expression instanceof QinIrJavaInstanceofPatternExpression instanceofPatternExpression) {
             collectPatternVariable(patternVariables, instanceofPatternExpression);
             collectPatternVariables(instanceofPatternExpression.value(), patternVariables);
         } else if (expression instanceof QinIrJavaInstanceofExpression instanceofExpression) {
@@ -8880,6 +8902,14 @@ public class QinJsBackend implements QinIrCodeBackend {
     }
 
     private void emitExpression(StringBuilder js, QinIrExpression expression) {
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            js.append("(");
+            emitExpression(js, call.callee());
+            js.append("?.(");
+            emitArguments(js, call.arguments());
+            js.append(") ?? null)");
+            return;
+        }
         if (expression instanceof QinIrNumberLiteral numberLiteral) {
             js.append(numberLiteral.value());
             return;
