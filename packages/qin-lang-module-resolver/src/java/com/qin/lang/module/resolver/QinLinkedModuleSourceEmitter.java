@@ -124,6 +124,7 @@ public final class QinLinkedModuleSourceEmitter {
             moduleIndex.put(module.file(), index++);
             parsedModules.put(module.file(), parseModule(module));
         }
+        assignCollidingJvmTypeNames(parsedModules, moduleIndex);
         markAliasExportsTypeOnly(parsedModules);
 
         List<String> exportSlots = collectExportSlots(parsedModules, moduleIndex);
@@ -176,7 +177,8 @@ public final class QinLinkedModuleSourceEmitter {
                     importedTypeNames,
                     importedTypeAliases,
                     parsed.typeAliasSource(),
-                    aliasNominalTypes(parsed, importedTypeNames)));
+                    aliasNominalTypes(parsed, importedTypeNames),
+                    parsed.localJvmTypeNames()));
             if (!rewritten.isEmpty()) {
                 if (output.length() > 0) {
                     output.append(System.lineSeparator()).append(System.lineSeparator());
@@ -1854,6 +1856,32 @@ public final class QinLinkedModuleSourceEmitter {
         return "__qesm_bind_" + slotExpr.replaceAll("[^A-Za-z0-9_$]", "_");
     }
 
+    private void assignCollidingJvmTypeNames(
+            Map<Path, ModuleParsed> parsedModules, Map<Path, Integer> moduleIndex) {
+        Map<String, Integer> declarationCounts = new LinkedHashMap<>();
+        for (ModuleParsed module : parsedModules.values()) {
+            for (String name : module.declaredTypes().keySet()) {
+                declarationCounts.merge(name, 1, Integer::sum);
+            }
+        }
+        Set<String> usedNames = new HashSet<>(declarationCounts.keySet());
+        parsedModules.replaceAll((file, module) -> {
+            Map<String, String> localNames = new LinkedHashMap<>();
+            for (String name : module.declaredTypes().keySet()) {
+                if (declarationCounts.get(name) <= 1) {
+                    continue;
+                }
+                String binaryName = "__QinModule" + moduleIndex.get(file) + "$" + name;
+                while (!usedNames.add(binaryName)) {
+                    binaryName += "$";
+                }
+                localNames.put(name, binaryName);
+            }
+            return localNames.isEmpty() ? module : new ModuleParsed(file, module.imports(), module.exports(),
+                    module.declaredTypes(), module.typeAliasNames(), module.typeAliasSource(), localNames);
+        });
+    }
+
     private ImportedTypes collectImportedTypes(ModuleParsed module, Map<Path, ModuleParsed> parsedModules) {
         ImportedTypes types = new ImportedTypes(new LinkedHashMap<>(), new LinkedHashMap<>());
         for (ParsedImport binding : module.imports()) {
@@ -1901,7 +1929,8 @@ public final class QinLinkedModuleSourceEmitter {
             if (exported.kind() == ExportKind.RE_EXPORT_NAMESPACE && exported.resolvedModule() != null) {
                 collectNamespaceTypes(exported.resolvedModule(), localName, parsedModules, types, visiting);
             } else if (owner.declaredTypes().containsKey(exported.localName())) {
-                types.nominalTypes().put(localName, exported.localName());
+                types.nominalTypes().put(localName,
+                        owner.localJvmTypeNames().getOrDefault(exported.localName(), exported.localName()));
             } else if (owner.typeAliasNames().contains(exported.localName())) {
                 types.aliases().put(localName, new TypeAliasImport(owner.sourceFile(), exported.localName()));
             }
@@ -1947,7 +1976,7 @@ public final class QinLinkedModuleSourceEmitter {
                         exported.resolvedModule(), true, false);
             }).toList();
             return new ModuleParsed(path, module.imports(), exports, module.declaredTypes(),
-                    module.typeAliasNames(), module.typeAliasSource());
+                    module.typeAliasNames(), module.typeAliasSource(), module.localJvmTypeNames());
         });
     }
 
@@ -1966,7 +1995,8 @@ public final class QinLinkedModuleSourceEmitter {
                 names.put(binding.localName(), ownerPackage + "." + binding.importedName());
             }
         }
-        module.declaredTypes().keySet().forEach(name -> names.put(name, name));
+        module.declaredTypes().keySet().forEach(name ->
+                names.put(name, module.localJvmTypeNames().getOrDefault(name, name)));
         return names;
     }
 
@@ -2629,7 +2659,7 @@ public final class QinLinkedModuleSourceEmitter {
                         ? new ParsedExport(exported.kind(), exported.exportName(), exported.localName(),
                                 exported.resolvedModule(), true, false) : exported)
                 .toList();
-        return new ModuleParsed(module.file(), imports, exports, declaredTypes, aliasNames, aliasSource.toString());
+        return new ModuleParsed(module.file(), imports, exports, declaredTypes, aliasNames, aliasSource.toString(), Map.of());
     }
 
     private List<ParsedImport> parseImports(QinModuleSource module) {
@@ -3278,12 +3308,14 @@ public final class QinLinkedModuleSourceEmitter {
             List<ParsedExport> exports,
             Map<String, Boolean> declaredTypes,
             Set<String> typeAliasNames,
-            String typeAliasSource) {
+            String typeAliasSource,
+            Map<String, String> localJvmTypeNames) {
         private ModuleParsed {
             imports = imports == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(imports));
             exports = exports == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(exports));
             declaredTypes = Map.copyOf(declaredTypes);
             typeAliasNames = Set.copyOf(typeAliasNames);
+            localJvmTypeNames = Map.copyOf(localJvmTypeNames);
         }
     }
 

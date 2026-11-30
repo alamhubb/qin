@@ -11,18 +11,29 @@ import java.util.List;
 import java.util.Map;
 
 public record QinTypeAliasScope(Map<String, TSTypeAliasDeclaration> definitions,
-        Map<String, Binding> imports, Map<String, String> nominalTypes) {
+        Map<String, Binding> imports, Map<String, String> nominalTypes, Map<String, String> localJvmTypeNames) {
+    public QinTypeAliasScope(Map<String, TSTypeAliasDeclaration> definitions,
+            Map<String, Binding> imports, Map<String, String> nominalTypes) {
+        this(definitions, imports, nominalTypes, Map.of());
+    }
+
     public QinTypeAliasScope {
         definitions = Map.copyOf(definitions);
         imports = Map.copyOf(imports);
         nominalTypes = Map.copyOf(nominalTypes);
+        localJvmTypeNames = Map.copyOf(localJvmTypeNames);
     }
 
     public static QinTypeAliasScope parse(String source,
             Map<String, Binding> imports, Map<String, String> nominalTypes) {
+        return parse(source, imports, nominalTypes, Map.of());
+    }
+
+    public static QinTypeAliasScope parse(String source,
+            Map<String, Binding> imports, Map<String, String> nominalTypes, Map<String, String> localJvmTypeNames) {
         Map<String, TSTypeAliasDeclaration> definitions = source.isBlank() ? Map.of()
                 : collect(new QinParserFacade().parseSource(source).requireProgram().body());
-        return new QinTypeAliasScope(definitions, imports, nominalTypes);
+        return new QinTypeAliasScope(definitions, imports, nominalTypes, localJvmTypeNames);
     }
 
     static Map<String, TSTypeAliasDeclaration> collect(List<AstNode> body) {

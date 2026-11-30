@@ -169,6 +169,11 @@ final class QinDeclarationIrLowerer {
         resolvingTypeAliases.clear();
     }
 
+    private String localJvmTypeName(String sourceName) {
+        QinTypeAliasScope scope = localTypeAliasModule == null ? null : typeAliasScopes.get(localTypeAliasModule);
+        return scope == null ? sourceName : scope.localJvmTypeNames().getOrDefault(sourceName, sourceName);
+    }
+
     private QinIrTypeRef lowerTypeAliasOrNull(
             TSTypeReference reference,
             String name,
@@ -318,7 +323,7 @@ final class QinDeclarationIrLowerer {
             parents.add(lowerNominalType(binaryName, heritage.typeParameters(),
                     javaImportLookup, localDeclarationNames, Map.of()));
         }
-        return new QinIrClassDeclaration(null, declaration.id().name(), null, parents, List.of(),
+        return new QinIrClassDeclaration(null, localJvmTypeName(declaration.id().name()), null, parents, List.of(),
                 properties, methods, List.of(), false, true, List.copyOf(declarationTypeParameters.values()));
     }
 
@@ -457,6 +462,7 @@ final class QinDeclarationIrLowerer {
             Map<String, String> jsDeclarationClassLookup,
             Set<String> localDeclarationNames,
             Map<String, QinIrExpression> declarationLookup) {
+        String classBinaryName = localJvmTypeName(classDeclaration.id().name());
         if (classDeclaration == null || classDeclaration.id() == null
                 || classDeclaration.body() == null || classDeclaration.body().body() == null) {
             return null;
@@ -475,7 +481,7 @@ final class QinDeclarationIrLowerer {
                         javaImportLookup,
                         jsDeclarationClassLookup,
                         localDeclarationNames,
-                        classDeclaration.id().name(),
+                        classBinaryName,
                         declarationLookup);
                 if (loweredField != null && loweredField.staticField()) {
                     fields.add(loweredField);
@@ -501,7 +507,7 @@ final class QinDeclarationIrLowerer {
         List<QinIrMethodDeclaration> methods = new ArrayList<>();
         if (!methodSignatures.isEmpty()) {
             DeclarationClassContext classContext = new DeclarationClassContext(
-                    classDeclaration.id().name(),
+                    classBinaryName,
                     fields,
                     methodSignatures,
                     declarationLookup,
@@ -543,7 +549,7 @@ final class QinDeclarationIrLowerer {
         }
         return new QinIrClassDeclaration(
                 null,
-                classDeclaration.id().name(),
+                classBinaryName,
                 QinIrTypeRef.classType("java.lang.Object"),
                 lowerAnnotations(classDeclaration.decorators(), javaImportLookup),
                 fields,
@@ -558,6 +564,7 @@ final class QinDeclarationIrLowerer {
             Map<String, QinIrExpression> declarationLookup,
             Map<String, QinIrClassDeclaration> localJvmDeclarations,
             Map<String, QinIrExpression> staticExportSlotValues) {
+        String classBinaryName = localJvmTypeName(classDeclaration.id().name());
 
         List<QinIrFieldDeclaration> fields = new ArrayList<>();
         if (classDeclaration.body() != null && classDeclaration.body().body() != null) {
@@ -571,7 +578,7 @@ final class QinDeclarationIrLowerer {
                             javaImportLookup,
                             jsDeclarationClassLookup,
                             localDeclarationNames,
-                            classDeclaration.id().name(),
+                            classBinaryName,
                             declarationLookup);
                     if (loweredField != null) {
                         fields.add(loweredField);
@@ -583,7 +590,7 @@ final class QinDeclarationIrLowerer {
                     javaImportLookup,
                     jsDeclarationClassLookup,
                     localDeclarationNames,
-                    classDeclaration.id().name(),
+                    classBinaryName,
                     declarationLookup,
                     fields);
         }
@@ -633,7 +640,7 @@ final class QinDeclarationIrLowerer {
         List<QinIrMethodDeclaration> methods = new ArrayList<>();
         DeclarationClassContext classContext =
                 new DeclarationClassContext(
-                        classDeclaration.id().name(),
+                        classBinaryName,
                         fields,
                         methodSignatures,
                         declarationLookup,
@@ -705,7 +712,7 @@ final class QinDeclarationIrLowerer {
 
         return new QinIrClassDeclaration(
                 null,
-                classDeclaration.id().name(),
+                classBinaryName,
                 superType,
                 lowerImplementedInterfaces(classDeclaration, javaImportLookup, jsDeclarationClassLookup, localDeclarationNames),
                 lowerAnnotations(classDeclaration.decorators(), javaImportLookup),
@@ -1219,7 +1226,7 @@ final class QinDeclarationIrLowerer {
             return QinIrTypeRef.classType(nativeJavaSdkOwner);
         }
         if (localDeclarationNames.contains(className)) {
-            return QinIrTypeRef.classType(className);
+            return QinIrTypeRef.classType(localJvmTypeName(className));
         }
         String javaName = javaImportLookup.get(className);
         return javaName == null || javaName.isBlank()
@@ -1258,6 +1265,7 @@ final class QinDeclarationIrLowerer {
             Set<String> localDeclarationNames,
             Map<String, QinIrExpression> declarationLookup,
             Map<String, QinIrClassDeclaration> localJvmDeclarations) {
+        String classBinaryName = localJvmTypeName(classDeclaration.id().name());
         if (classDeclaration == null || classDeclaration.id() == null || classDeclaration.body() == null) {
             throw qjsError("QJS2030", "java: superclass class declaration is missing id/body");
         }
@@ -1277,7 +1285,7 @@ final class QinDeclarationIrLowerer {
                         continue;
                     }
                     methods.add(lowerRuntimeBackedJavaSubclassMethod(
-                            classDeclaration.id().name(),
+                            classBinaryName,
                             superType,
                             methodDefinition,
                             javaImportLookup,
@@ -1293,7 +1301,7 @@ final class QinDeclarationIrLowerer {
                             javaImportLookup,
                             jsDeclarationClassLookup,
                             localDeclarationNames,
-                            classDeclaration.id().name(),
+                            classBinaryName,
                             declarationLookup);
                     if (loweredField == null) {
                         throw qjsError("QJS2030", "Unsupported java: subclass field: " + propertyDefinition);
@@ -1306,7 +1314,7 @@ final class QinDeclarationIrLowerer {
         }
         return new QinIrClassDeclaration(
                 null,
-                classDeclaration.id().name(),
+                classBinaryName,
                 superType,
                 lowerAnnotations(classDeclaration.decorators(), javaImportLookup),
                 List.of(),
@@ -5582,7 +5590,7 @@ final class QinDeclarationIrLowerer {
             return jsDeclarationBinaryName;
         }
         if (typeName.equals(classContext.className()) || classContext.isLocalDeclarationName(typeName)) {
-            return typeName;
+            return localJvmTypeName(typeName);
         }
         return null;
     }
@@ -7148,7 +7156,7 @@ final class QinDeclarationIrLowerer {
             binaryName = classContext.jsDeclarationClass(generatedSimpleClassName(className));
         }
         if (binaryName == null || binaryName.isBlank()) {
-            binaryName = canonicalDeclarationBinaryName(className);
+            binaryName = canonicalDeclarationBinaryName(localJvmTypeName(className));
         }
         return new QinIrJavaClassLiteralExpression(className, binaryName);
     }
@@ -7195,7 +7203,7 @@ final class QinDeclarationIrLowerer {
                 localDeclarationBinaryName = classContext.jsDeclarationClass(generatedSimpleClassName(className));
             }
             ownerBinaryName = localDeclarationBinaryName == null || localDeclarationBinaryName.isBlank()
-                    ? canonicalDeclarationBinaryName(className)
+                    ? canonicalDeclarationBinaryName(localJvmTypeName(className))
                     : localDeclarationBinaryName;
             preserveOwnerBinaryName = true;
         }

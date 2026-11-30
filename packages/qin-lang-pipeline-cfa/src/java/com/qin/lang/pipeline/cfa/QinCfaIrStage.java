@@ -66,12 +66,16 @@ public final class QinCfaIrStage {
         String linkedSource = semanticStageResult.linkedSource().source();
         QinLinkedModuleSection section = semanticStageResult.linkedSource().moduleSections().size() == 1
                 ? semanticStageResult.linkedSource().moduleSections().getFirst() : null;
-        Map<String, String> importedTypeNames = section == null ? Map.of() : section.importedTypeNames();
+        Map<String, String> nominalTypes = new LinkedHashMap<>();
+        if (section != null) {
+            nominalTypes.putAll(section.importedTypeNames());
+            nominalTypes.putAll(section.localJvmTypeNames());
+        }
         QinIrProgram irBeforeLowering = frontendLowerer.lowerSource(
                 linkedSource,
                 declarationClassExportSlots == null ? Map.of() : declarationClassExportSlots,
                 staticExportSlotValues == null ? Map.of() : staticExportSlotValues,
-                importedTypeNames,
+                nominalTypes,
                 section == null ? null : section.file(),
                 typeAliasScopes);
         String astText = renderAstTextForSnapshot(linkedSource);
@@ -93,7 +97,8 @@ public final class QinCfaIrStage {
         }
         Map<Path, QinTypeAliasScope> scopes = new LinkedHashMap<>();
         for (QinLinkedModuleSection section : source.moduleSections()) {
-            if (section.importedTypeAliases().isEmpty() && !owners.contains(section.file())) {
+            if (section.importedTypeAliases().isEmpty() && section.localJvmTypeNames().isEmpty()
+                    && !owners.contains(section.file())) {
                 continue;
             }
             Map<String, QinTypeAliasScope.Binding> imports = new LinkedHashMap<>();
@@ -101,7 +106,7 @@ public final class QinCfaIrStage {
                     new QinTypeAliasScope.Binding(binding.owner(), binding.name())));
             scopes.put(section.file(), QinTypeAliasScope.parse(
                     owners.contains(section.file()) ? section.typeAliasSource() : "",
-                    imports, section.typeAliasNominalTypes()));
+                    imports, section.typeAliasNominalTypes(), section.localJvmTypeNames()));
         }
         return Map.copyOf(scopes);
     }

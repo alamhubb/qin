@@ -133,7 +133,65 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
             }
         }
         cases++;
+        assertModuleTypeIsolation(root);
+        cases++;
         System.out.println("QinCrossModuleInterfaceSmokeTestMain passed " + cases + " cases with JVM metadata checks.");
+    }
+
+    private static void assertModuleTypeIsolation(Path root) throws Exception {
+        Files.writeString(root.resolve("left.qin"), """
+                export interface Store { get(): string; }
+                export class User implements Store {
+                  static label: string = 'left';
+                  value: string = User.label;
+                  copy(): User { return new User(); }
+                  get(): string { return this.value; }
+                }
+                export type Contract = Store;
+                """);
+        Files.writeString(root.resolve("right.qin"), """
+                export interface Store { get(): number; }
+                export class User implements Store {
+                  static initial: number = 8;
+                  copy(): User { return new User(); }
+                  get(): number { return User.initial; }
+                }
+                """);
+        Files.writeString(root.resolve("right-barrel.qin"), """
+                export { User } from './right.qin';
+                export type * as Right from './right.qin';
+                """);
+        QinBuildRequest request = request(root, "sameModuleTypeNames", """
+                import { User as First, type Contract } from './left.qin';
+                import { User as Second, type Right } from './right-barrel.qin';
+                class Reader {
+                  leftUser(): First { return new First().copy(); }
+                  rightUser(): Second { return new Second().copy(); }
+                  first(store: Contract): string { return store.get(); }
+                  second(store: Right.Store): number { return store.get(); }
+                }
+                const reader = new Reader();
+                export const result = reader.first(reader.leftUser()) === 'left'
+                  && reader.second(reader.rightUser()) === 8;
+                """);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        require(build.classFile() != null && Files.isRegularFile(build.classFile()), "Same-named type class output");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinCrossModuleInterfaceSmokeTestMain.class.getClassLoader())) {
+            require(Boolean.TRUE.equals(Class.forName(request.className(), true, loader).getMethod("run").invoke(null)),
+                    "Same-named types produced different module results");
+            Class<?> reader = Class.forName("Reader", true, loader);
+            Class<?> left = reader.getMethod("leftUser").getReturnType();
+            Class<?> right = reader.getMethod("rightUser").getReturnType();
+            require(left != right, "Same-named classes share the same JVM identity");
+            require(left.getMethod("copy").getReturnType() == left, "Left recursive type identity");
+            require(right.getMethod("copy").getReturnType() == right, "Right recursive type identity");
+            Class<?> leftStore = left.getInterfaces()[0];
+            Class<?> rightStore = right.getInterfaces()[0];
+            require(leftStore != rightStore, "Same-named interfaces share the same JVM identity");
+            require(reader.getMethod("first", leftStore).getReturnType() == String.class, "Left method signature");
+            require(reader.getMethod("second", rightStore).getReturnType() == double.class, "Right method signature");
+        }
     }
 
     private static void assertService(Path root, String name, String imports, String contract) throws Exception {

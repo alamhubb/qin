@@ -15,14 +15,22 @@ public record QinLinkedModuleSection(
         Map<String, String> importedTypeNames,
         Map<String, TypeAliasImport> importedTypeAliases,
         String typeAliasSource,
-        Map<String, String> typeAliasNominalTypes) {
+        Map<String, String> typeAliasNominalTypes,
+        Map<String, String> localJvmTypeNames) {
     public QinLinkedModuleSection(Path file, int index, String source, String classSource) {
         this(file, index, source, classSource, Map.of());
     }
 
     public QinLinkedModuleSection(Path file, int index, String source, String classSource,
             Map<String, String> importedTypeNames) {
-        this(file, index, source, classSource, importedTypeNames, Map.of(), "", Map.of());
+        this(file, index, source, classSource, importedTypeNames, Map.of(), "", Map.of(), Map.of());
+    }
+
+    public QinLinkedModuleSection(Path file, int index, String source, String classSource,
+            Map<String, String> importedTypeNames, Map<String, TypeAliasImport> importedTypeAliases,
+            String typeAliasSource, Map<String, String> typeAliasNominalTypes) {
+        this(file, index, source, classSource, importedTypeNames, importedTypeAliases,
+                typeAliasSource, typeAliasNominalTypes, Map.of());
     }
 
     public QinLinkedModuleSection {
@@ -36,6 +44,7 @@ public record QinLinkedModuleSection(
         importedTypeAliases = Map.copyOf(importedTypeAliases);
         typeAliasSource = typeAliasSource == null ? "" : typeAliasSource;
         typeAliasNominalTypes = Map.copyOf(typeAliasNominalTypes);
+        localJvmTypeNames = Map.copyOf(localJvmTypeNames);
     }
 
     public record TypeAliasImport(Path owner, String name) {}

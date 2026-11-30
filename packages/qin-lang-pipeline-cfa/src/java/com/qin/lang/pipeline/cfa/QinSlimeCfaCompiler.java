@@ -696,7 +696,8 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                 String localName = matcher.group(2);
                 String resolvedName = resolveDeclarationClassName(localName, classNames, aliasTargets);
                 if (resolvedName != null) {
-                    exportSlots.put(slotName, canonicalDeclarationClassBinaryName(resolvedName));
+                    exportSlots.put(slotName, section.localJvmTypeNames().getOrDefault(
+                            resolvedName, canonicalDeclarationClassBinaryName(resolvedName)));
                     continue;
                 }
                 String resolvedSlot = resolveDeclarationClassSlot(localName, aliasTargets, localExportGetTargets);
