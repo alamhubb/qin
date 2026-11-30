@@ -20,6 +20,7 @@ public final class QinSetOperationsSmokeTestMain {
                 const removed = first.difference(second);
                 const symmetric = first.symmetricDifference(second);
                 const empty = new Set();
+                const joinedValues = [1, 2.5, -0, true, null, 'text'].join('|');
                 const order = new Set(['a', 'b', 'c']);
                 const extra = new Set(['b', 'd']);
                 const object = { value: 1 };
@@ -28,10 +29,11 @@ public final class QinSetOperationsSmokeTestMain {
                 const otherIdentities = new Set([sameShape, null]);
                 const identityUnion = identities.union(otherIdentities);
                 const identityIntersection = identities.intersection(otherIdentities);
-                export const result = joined.size === 4 && [...joined].map(x => x * 10).reduce((a, b) => a + b, 0) === 100
+                export const result = joinedValues === '1|2.5|0|true||text'
+                    && [].join() === '' && [1, 2].join(0) === '102' && joined.size === 4 && [...joined].join(',') === '1,2,3,4'
                     && overlap.size === 1 && overlap.has(3)
                     && removed.size === 2 && removed.has(1) && removed.has(2)
-                    && symmetric.size === 3 && [...symmetric].reduce((a, b) => a + b, 0) === 7
+                    && symmetric.size === 3 && [...symmetric].join(',') === '1,2,4'
                     && overlap.isSubsetOf(first) && first.isSupersetOf(overlap)
                     && !first.isSubsetOf(second) && !first.isSupersetOf(second)
                     && removed.isDisjointFrom(second) && !first.isDisjointFrom(second)

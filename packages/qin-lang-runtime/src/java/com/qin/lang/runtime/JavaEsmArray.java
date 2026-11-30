@@ -284,7 +284,7 @@ public final class JavaEsmArray {
 
     private static Object join(List<Object> list, Object[] args) {
         requireArgRange("Array.join", args, 0, 1);
-        String separator = args.length == 0 ? "," : String.valueOf(args[0]);
+        String separator = args.length == 0 ? "," : JavaEsmGlobal.__qin_string__(args[0]);
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < list.size(); i++) {
             if (i > 0) {
@@ -292,7 +292,7 @@ public final class JavaEsmArray {
             }
             Object value = list.get(i);
             if (value != null) {
-                builder.append(value);
+                builder.append(JavaEsmGlobal.__qin_string__(value));
             }
         }
         return builder.toString();
