@@ -13423,7 +13423,11 @@ public final class JavaEsmGlobal {
                 return evalNode(functionAst.get("body"), env);
             }
             applyHoistedVarDeclarations(functionAst.get("body"), env);
-            return evalNode(functionAst.get("body"), env);
+            Object body = functionAst.get("body");
+            if (body instanceof Map<?, ?> rawBody && "BlockStatement".equals(String.valueOf(rawBody.get("type")))) {
+                return evalBlock(asList(rawBody.get("body")), env);
+            }
+            return evalNode(body, env);
         }
 
         private Object evalNode(Object node, Map<String, Object> env) {
@@ -13458,7 +13462,7 @@ public final class JavaEsmGlobal {
                 case "ExpressionStatement" -> evalNode(astNode.get("expression"), env);
                 case "ReturnStatement" -> new ReturnSignal(evalNode(astNode.get("argument"), env));
                 case "ThrowStatement" -> throwThrownValue(astNode, env);
-                case "BlockStatement" -> evalBlock(asList(astNode.get("body")), env);
+                case "BlockStatement" -> evalBlock(asList(astNode.get("body")), createChildLexicalEnv(env));
                 case "IfStatement" -> evalIf(astNode, env);
                 case "SwitchStatement" -> evalSwitch(astNode, env);
                 case "ForStatement" -> evalFor(astNode, env);
@@ -13744,6 +13748,7 @@ public final class JavaEsmGlobal {
 
         private Object evalSwitch(Map<String, Object> astNode, Map<String, Object> env) {
             Object discriminant = evalNode(astNode.get("discriminant"), env);
+            Map<String, Object> switchEnv = createChildLexicalEnv(env);
             List<?> cases = asList(astNode.get("cases"));
             int startIndex = -1;
             int defaultIndex = -1;
@@ -13756,7 +13761,7 @@ public final class JavaEsmGlobal {
                     }
                     continue;
                 }
-                Object testValue = evalNode(testNode, env);
+                Object testValue = evalNode(testNode, switchEnv);
                 if (Boolean.getBoolean("qin.debug.switchEquality")
                         && (summarizeRuntimeValue(discriminant).contains("NodeKind")
                         || summarizeRuntimeValue(testValue).contains("NodeKind"))) {
@@ -13786,7 +13791,7 @@ public final class JavaEsmGlobal {
             for (int i = startIndex; i < cases.size(); i++) {
                 Map<String, Object> switchCase = castMap(asMap(cases.get(i)));
                 for (Object consequent : asList(switchCase.get("consequent"))) {
-                    last = evalNode(consequent, env);
+                    last = evalNode(consequent, switchEnv);
                     if (last instanceof BreakSignal) {
                         return null;
                     }
@@ -13983,20 +13988,30 @@ public final class JavaEsmGlobal {
 
         private Object evalFor(Map<String, Object> astNode, Map<String, Object> env) {
             Object init = astNode.get("init");
+            boolean lexical = isLexicalForDeclaration(init);
+            Map<String, Object> loopEnv = lexical ? createChildLexicalEnv(env) : env;
             if (init != null) {
-                evalNode(init, env);
+                evalNode(init, loopEnv);
             }
             Object last = null;
-            while (astNode.get("test") == null || truthy(evalNode(astNode.get("test"), env))) {
-                last = evalNode(astNode.get("body"), env);
+            while (astNode.get("test") == null || truthy(evalNode(astNode.get("test"), loopEnv))) {
+                last = evalNode(astNode.get("body"), loopEnv);
                 if (last instanceof ReturnSignal) {
                     return last;
                 }
                 if (last instanceof BreakSignal) {
                     break;
                 }
+                if (lexical) {
+                    Map<String, Object> nextEnv = createChildLexicalEnv(env);
+                    for (String name : localBindings(loopEnv)) {
+                        markLocalBinding(nextEnv, name);
+                        nextEnv.put(name, loopEnv.get(name));
+                    }
+                    loopEnv = nextEnv;
+                }
                 if (astNode.get("update") != null) {
-                    evalNode(astNode.get("update"), env);
+                    evalNode(astNode.get("update"), loopEnv);
                 }
                 if (last instanceof ContinueSignal) {
                     continue;
@@ -14192,6 +14207,7 @@ public final class JavaEsmGlobal {
 
         private Object evalVariableDeclaration(Map<String, Object> astNode, Map<String, Object> env) {
             Object last = null;
+            boolean functionScoped = "var".equals(String.valueOf(astNode.get("kind")));
             for (Object declaratorNode : asList(astNode.get("declarations"))) {
                 if (!(declaratorNode instanceof Map<?, ?> rawDeclarator)) {
                     continue;
@@ -14202,24 +14218,14 @@ public final class JavaEsmGlobal {
                     throw new IllegalArgumentException("Unsupported variable declarator id: " + idNode);
                 }
                 Object init = declarator.containsKey("init") ? evalNode(declarator.get("init"), env) : null;
-                bindDeclarationPattern(rawId, init, env);
+                if (functionScoped) {
+                    if (declarator.get("init") != null) assignPattern(rawId, init, env);
+                } else {
+                    bindPattern(rawId, init, env);
+                }
                 last = init;
             }
             return last;
-        }
-
-        private void bindDeclarationPattern(Object patternNode, Object value, Map<String, Object> env) {
-            Map<String, Object> pattern = castMap(asMap(patternNode));
-            if ("Identifier".equals(String.valueOf(pattern.get("type")))) {
-                String name = String.valueOf(pattern.get("name"));
-                if (shouldWriteThroughTopLevelBinding(name)) {
-                    assignTopLevelBinding(name, value);
-                    markLocalBinding(env, name);
-                    env.put(name, value);
-                    return;
-                }
-            }
-            bindPattern(patternNode, value, env);
         }
 
         private void assignForOfBinding(Object leftNode, Object item, Map<String, Object> env) {
@@ -14234,21 +14240,15 @@ public final class JavaEsmGlobal {
                     throw new IllegalArgumentException("Unsupported for-of declaration count: " + declarations.size());
                 }
                 Map<String, Object> declarator = castMap(asMap(declarations.get(0)));
-                bindPattern(declarator.get("id"), item, env);
+                if ("var".equals(String.valueOf(left.get("kind")))) {
+                    assignPattern(declarator.get("id"), item, env);
+                } else {
+                    bindPattern(declarator.get("id"), item, env);
+                }
                 return;
             }
             if ("Identifier".equals(type)) {
                 String name = String.valueOf(left.get("name"));
-                if (localBindings(env).contains(name) && !env.containsKey(name)) {
-                    env.put(name, item);
-                    return;
-                }
-                if (!localBindings(env).contains(name)
-                        && !shouldWriteThroughTopLevelBinding(name)) {
-                    markLocalBinding(env, name);
-                    env.put(name, item);
-                    return;
-                }
                 assignIdentifier(name, item, env);
                 return;
             }
@@ -15070,12 +15070,12 @@ public final class JavaEsmGlobal {
                 }
                 return value;
             }
+            if (assignOuterLexicalBinding(name, value, env)) {
+                return value;
+            }
             if (shouldWriteThroughTopLevelBinding(name)) {
                 assignTopLevelBinding(name, value);
                 env.put(name, value);
-                return value;
-            }
-            if (!localBindings(env).contains(name) && assignOuterLexicalBinding(name, value, env)) {
                 return value;
             }
             env.put(name, value);
