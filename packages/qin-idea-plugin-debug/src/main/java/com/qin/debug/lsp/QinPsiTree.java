@@ -8,6 +8,8 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.tree.IElementType;
+import com.intellij.psi.util.CachedValueProvider;
+import com.intellij.psi.util.CachedValuesManager;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -83,7 +85,8 @@ public final class QinPsiTree {
     }
 
     static @NotNull QinSourceStructure sourceStructure(@NotNull PsiFile file) {
-        return QinSourceStructure.parse(file.getText());
+        return CachedValuesManager.getCachedValue(file, () -> CachedValueProvider.Result.create(
+                QinSourceStructure.parse(file.getText()), file));
     }
 
     static @Nullable PsiElement parentOfType(@NotNull PsiElement element, @NotNull IElementType type) {

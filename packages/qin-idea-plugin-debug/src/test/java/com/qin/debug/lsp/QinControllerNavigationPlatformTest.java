@@ -8,9 +8,11 @@ import com.intellij.openapi.actionSystem.ActionUiKind;
 import com.intellij.openapi.actionSystem.IdeActions;
 import com.intellij.openapi.actionSystem.ex.ActionUtil;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.platform.lsp.api.LspServerManager;
 import com.intellij.platform.lsp.tests.LspTestUtilKt;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiNameIdentifierOwner;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
@@ -23,6 +25,39 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class QinControllerNavigationPlatformTest extends BasePlatformTestCase {
+    public void testSourceStructureReusesEachFileUntilItsPsiChanges() {
+        var controller = myFixture.addFileToProject("main/EditorController.qin", """
+                export class EditorController {
+                  config() { return true }
+                }
+                """);
+        var other = myFixture.addFileToProject("main/Stable.qin", "export object Stable { value = 1 }");
+        var frontend = myFixture.addFileToProject("app/editor.qin", """
+                import { EditorController as Editor } from "../main/EditorController.qin"
+                Editor.config()
+                """);
+        var method = assertOneElement(PsiTreeUtil.findChildrenOfType(controller, PsiNameIdentifierOwner.class).stream()
+                .filter(element -> "config".equals(element.getName())).toList());
+        assertSize(1, myFixture.findUsages(method));
+        var stableStructure = QinPsiTree.sourceStructure(other);
+        var frontendStructure = QinPsiTree.sourceStructure(frontend);
+        assertSame(frontendStructure, QinPsiTree.sourceStructure(frontend));
+
+        myFixture.configureFromExistingVirtualFile(frontend.getVirtualFile());
+        var document = myFixture.getEditor().getDocument();
+        WriteCommandAction.runWriteCommandAction(getProject(),
+                () -> document.insertString(document.getTextLength(), "Editor.config()\n"));
+        PsiDocumentManager.getInstance(getProject()).commitDocument(document);
+
+        var updatedStructure = QinPsiTree.sourceStructure(frontend);
+        assertNotSame(frontendStructure, updatedStructure);
+        assertSame(updatedStructure, QinPsiTree.sourceStructure(frontend));
+        assertSame(stableStructure, QinPsiTree.sourceStructure(other));
+        var usages = myFixture.findUsages(method);
+        assertSize(2, usages);
+        assertTrue(usages.stream().allMatch(usage -> frontend.equals(usage.getFile())));
+    }
+
     public void testFindUsagesAndGoToDeclarationAcrossControllerImport() throws Exception {
         var controller = myFixture.addFileToProject("main/BalanceController.qin", """
                 import { GetMapping, RequestMapping, RestController } from "java:org.springframework.web.bind.annotation"
