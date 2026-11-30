@@ -15244,6 +15244,12 @@ public final class JavaEsmGlobal {
             if (value instanceof String text && looksQuotedStringLiteral(text)) {
                 return decodeQuotedStringLiteral(text);
             }
+            // ASTs reconstructed from JSON can contain integral Java wrappers.
+            // Qin number literals have the same double representation as compiled code.
+            if (value instanceof Byte || value instanceof Short || value instanceof Integer
+                    || value instanceof Long || value instanceof Float) {
+                return ((Number) value).doubleValue();
+            }
             Object raw = astNode.get("raw");
             Object regex = astNode.get("regex");
             if (regex != null && raw instanceof String rawText) {

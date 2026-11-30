@@ -2775,10 +2775,7 @@ public final class QinCfaJvmClassFileBackend {
                 code.loadConstant((int) numberValue);
                 return;
             }
-            if (!parameterType.isPrimitive() && parameterType.isAssignableFrom(Integer.class)
-                    && (parameterType == Integer.class
-                    || (numberValue == Math.rint(numberValue)
-                    && numberValue >= Integer.MIN_VALUE && numberValue <= Integer.MAX_VALUE))) {
+            if (parameterType == Integer.class) {
                 code.loadConstant((int) numberValue);
                 code.invokestatic(INTEGER_DESC, "valueOf", INTEGER_VALUE_OF_SIGNATURE);
                 return;
