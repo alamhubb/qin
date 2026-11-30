@@ -145,7 +145,7 @@ public final class QinSourceSyntaxValidator {
         return "defineProperty".equals(name) || "defineProperties".equals(name) ? name : null;
     }
 
-    private String propertyName(AstNode key, boolean computed) {
+    static String propertyName(AstNode key, boolean computed) {
         return !computed && key instanceof Identifier identifier ? identifier.name() : unescapedString(key);
     }
 
@@ -207,7 +207,7 @@ public final class QinSourceSyntaxValidator {
         }
     }
 
-    private String unescapedString(AstNode node) {
+    private static String unescapedString(AstNode node) {
         if (!(node instanceof Literal literal) || !(literal.value() instanceof String) || literal.regex() != null) {
             return null;
         }

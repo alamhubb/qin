@@ -4,11 +4,14 @@ import com.qin.lang.module.resolver.QinModuleGraph;
 import com.qin.lang.module.resolver.QinModuleSource;
 import com.qin.parser.QinParserFacade;
 import com.slime.ast.AstNode;
+import com.slime.ast.nodes.expressions.AssignmentExpression;
 import com.slime.ast.nodes.expressions.CallExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.ParenthesizedExpression;
+import com.slime.ast.nodes.expressions.UnaryExpression;
+import com.slime.ast.nodes.expressions.UpdateExpression;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -71,12 +74,12 @@ public final class QinEsmRuntimeFeatureValidator {
                     "the arguments object exposes caller-frame varargs dynamically instead of a declared Qin/JVM parameter list",
                     "arguments"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\b(?:Array|String|Object|Number|Boolean|Promise|Set|Map|RegExp|Date)\\s*\\.\\s*prototype\\s*(?:\\.\\s*[A-Za-z_$][\\w$]*|\\[[^\\]]+\\])\\s*(?:(?<![=!<>])=(?!=)|\\+\\+|--)"),
+                    null,
                     "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION",
                     "mutating built-in prototypes is not supported by the Qin JVM target",
                     "Builtin.prototype mutation",
                     "mutating builtin prototypes changes member lookup globally after compilation, so admitted method owners cannot remain fixed",
-                    "prototype"),
+                    "prototype", "setPrototypeOf"),
             new UnsupportedFeatureRule(
                     Pattern.compile("\\bnew\\s+(?:WeakMap|WeakSet|WeakRef|FinalizationRegistry)\\s*\\("),
                     "QIN_JS_UNSUPPORTED_WEAK_REF",
@@ -387,7 +390,11 @@ public final class QinEsmRuntimeFeatureValidator {
             if (global == null) {
                 addIfMatched(module, diagnostics, rule);
             } else if (program != null && (rule.mayMatch(module.source()) || module.source().contains("\\u"))) {
-                addDynamicGlobalDiagnostic(module, program, diagnostics, global, rule);
+                if ("QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION".equals(rule.code())) {
+                    addPrototypeMutationDiagnostics(module, program, diagnostics, rule);
+                } else {
+                    addDynamicGlobalDiagnostic(module, program, diagnostics, global, rule);
+                }
             }
         }
     }
@@ -411,6 +418,44 @@ public final class QinEsmRuntimeFeatureValidator {
                         position.line(), position.column(), staticAdmissionReport(module, rule).orElse(null)));
             }
         });
+    }
+
+    private void addPrototypeMutationDiagnostics(QinModuleSource module, AstNode program,
+            List<QinEsmDiagnostic> diagnostics, UnsupportedFeatureRule rule) {
+        for (String builtin : List.of("Array", "String", "Object", "Number", "Boolean", "Function", "Promise",
+                "Set", "Map", "RegExp", "Date")) {
+            if (!module.source().contains(builtin) && !module.source().contains("\\u")) continue;
+            QinLexicalBindingScanner.forEachUnbound(program, builtin, node -> {
+                AstNode operand = switch (node) {
+                    case AssignmentExpression assignment -> assignment.left();
+                    case UpdateExpression update -> update.argument();
+                    case UnaryExpression unary when "delete".equals(unary.operator()) -> unary.argument();
+                    default -> null;
+                };
+                if (isPrototypeTarget(operand, builtin)
+                        || "Object".equals(builtin) && isSetPrototypeOfCall(node)) {
+                    var position = node.location().start();
+                    diagnostics.add(new QinEsmDiagnostic(rule.code(), messageFor(module, rule), module.file(),
+                            position.line(), position.column(), staticAdmissionReport(module, rule).orElse(null)));
+                }
+            });
+        }
+    }
+
+    private boolean isPrototypeTarget(AstNode node, String builtin) {
+        if (!(node instanceof MemberExpression member)) return false;
+        if ("prototype".equals(QinSourceSyntaxValidator.propertyName(member.property(), member.computed()))) {
+            return matchingIdentifier(member.object(), builtin) != null;
+        }
+        return member.object() instanceof MemberExpression owner
+                && "prototype".equals(QinSourceSyntaxValidator.propertyName(owner.property(), owner.computed()))
+                && matchingIdentifier(owner.object(), builtin) != null;
+    }
+
+    private boolean isSetPrototypeOfCall(AstNode node) {
+        return node instanceof CallExpression call && call.callee() instanceof MemberExpression member
+                && matchingIdentifier(member.object(), "Object") != null
+                && "setPrototypeOf".equals(QinSourceSyntaxValidator.propertyName(member.property(), member.computed()));
     }
 
     private Identifier matchingIdentifier(AstNode node, String name) {

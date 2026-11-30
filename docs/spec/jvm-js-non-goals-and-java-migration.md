@@ -79,7 +79,7 @@ static int runOperation(String name, int quantity) {
 | `new Proxy(target, handler)`、`Proxy.revocable` | 两种形态在 JVM 编译期拒绝。JS Proxy 能拦截读写字段、删除、键枚举、构造、函数调用和原型查询。完全实现会要求每条对象操作遵循动态协议。 | 用实现接口的装饰类做日志、权限和缓存。接收者确实是接口时可使用 `java.lang.reflect.Proxy` 包装接口方法。动态字典通过显式容器接口拦截读写。 |
 | JS `Reflect.*` 和 `Reflect[...]` | 直接访问内置 `Reflect` 成员时，点号和括号写法都会得到诊断。JS Reflect 调用的是 JS 对象内部操作，也会与 Proxy trap 协作。对应 Java 元数据操作需要明确可见性、类加载器和成员类型。 | 固定业务调用直接使用方法。框架读取注解、字段、方法时使用 `Class`、`Field`、`Method`，精确动态调用用 `MethodHandle`。 |
 | `Object.defineProperty`、`defineProperties`、属性描述符和访问器的全面兼容 | JVM 字段的形状、访问修饰符和最终性由类定义。JS 的可枚举、可配置、可写和运行时 getter/setter 会改变枚举、赋值或删除行为。现有运行时辅助方法可为部分对象存储 `value` 或 getter。`value` 路径没有执行 `writable`、`enumerable`、`configurable` 的约束。仅修改已有属性描述标志的字面量，例如 `Object.defineProperty(obj, "x", { writable: false })`，在 JVM 编译期拒绝。 | 用固定 getter/setter 表达计算或校验，用 `private final` 或 record 表达固定值，用注解表达序列化字段。动态属性规则可由单独的容器类型持有。 |
-| `Object.setPrototypeOf`、`__proto__`、`Object.create(proto)` 的动态继承，以及 `Array.prototype.x = ...` | JVM 类的基类和接口在定义类时确定。修改现有对象的原型或内建原型会改变其他模块已经编译的成员查询。内建原型修改有诊断规则。 | 使用固定 `extends`、接口、组合和委托。给集合增加业务操作时，创建工具类静态方法或定义包装类。 |
+| `Object.setPrototypeOf`、`__proto__`、`Object.create(proto)` 的动态继承，以及 `Array.prototype.x = ...` | JVM 类的基类和接口在定义类时确定。修改现有对象的原型或内建原型会改变其他模块已经编译的成员查询。JVM 编译期诊断覆盖内置原型的直接赋值、复合赋值、增减、删除及 `Object.setPrototypeOf` 的直接调用。受限工具链已有 `Object.create` 等兼容路径。 | 使用固定 `extends`、接口、组合和委托。给集合增加业务操作时，创建工具类静态方法或定义包装类。 |
 | JS 对象上的 `delete obj.x`、原型链上的 `key in obj` | 删除会改变属性存在性和键枚举。静态 JVM 字段在整个类型生命周期都存在，赋 `null` 只改变字段值。JS `in` 亦可命中原型属性。 | 动态数据使用 `map.remove(key)` 和 `map.containsKey(key)`。固定字段用类型表达是否存在，用可空值或明确状态表达内容是否可用。 |
 | `for...in` 的完整原型键枚举 | 循环可能遍历继承的可枚举字符串键，并受遍历期间的属性变化影响。普通对象与字典各有自己的成员集合。 | 字典用 `for (var entry : map.entrySet())`。如需快照，先复制键或条目。固定对象对外公开明确的字段。 |
 | 对任意对象执行 JS `Object.keys/values/entries`、描述符枚举和 `Reflect.ownKeys` 的精确语义 | JS 枚举涉及自有属性、可枚举标志、字符串和 Symbol 键及顺序。Java 字段反射返回类声明信息。Qin 自有对象和容器可定义固定枚举规则。 | 字典遍历用 `keySet()`、`values()`、`entrySet()`，需要保留插入顺序用 `LinkedHashMap`。固定对象的对外字段用 DTO、record 或 JSON 库明确映射。 |
@@ -181,14 +181,14 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 
 ## 9. 编译器当前的拒绝覆盖
 
-2026-12-01，JVM 拒绝专项的 20 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
+2026-12-01，JVM 拒绝专项的 24 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
 
 | 形态 | 已登记诊断或状态 |
 | --- | --- |
 | `async`、`await`、`undefined`、`void` 值表达式 | `QIN_UNSUPPORTED_ASYNC`、`QIN_UNSUPPORTED_AWAIT`、`QIN_UNSUPPORTED_UNDEFINED`、`QIN_UNSUPPORTED_VOID_EXPRESSION`。同步和 null-only 两个专项已执行通过。 |
 | 动态 `import()`、`import.meta`、顶层 `await` | 样例得到 `ESM3001`、`QIN_JS_UNSUPPORTED_IMPORT_META`、`QIN_JS_UNSUPPORTED_TOP_LEVEL_AWAIT`。 |
 | `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。常用写法按原始 AST 及词法绑定识别。任意的间接引用、运行时计算的全局键及转发链仍需单独验收。 |
-| 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、`new WeakMap`、`function*`、进阶 Symbol 和 `Intl.*`。其他形态以校验器与逐项测试为准。 |
+| 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、`new WeakMap`、`function*`、进阶 Symbol 和 `Intl.*`。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` / `defineProperties` | 内置方法的纯属性标志字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。简单 `value` 和已有 getter 路径通过执行测试，包括从 getter 访问接收者的方法。动态描述符和完整的变更、继承与枚举契约仍在已验收范围之外。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
 | Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断也覆盖直接 `globalThis.name` 和 `globalThis['name']` 引用。12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。动态计算的全局属性键未纳入此项验证。 |

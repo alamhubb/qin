@@ -161,6 +161,14 @@ public final class QinEsmRuntimeFeatureParserScanSmokeTestMain {
         expectDiagnostic("QIN_JS_UNSUPPORTED_NEW_FUNCTION", "const value = Function('return 1');");
         expectDiagnostic("QIN_JS_UNSUPPORTED_PROXY", "const value = Proxy.revocable({}, {});");
         expectDiagnostic("QIN_JS_UNSUPPORTED_REFLECT", "const value = Reflect['get']({}, 'x');");
+        expectNoDiagnostic("""
+                function local(Array, Object) {
+                    Array.prototype.first = 1;
+                    Object.setPrototypeOf({}, {});
+                }
+                const first = Array.prototype.first;
+                const text = /Array.prototype.first = 1/;
+                """);
         System.out.println("QinEsmRuntimeFeatureParserScanSmokeTestMain passed.");
     }
 

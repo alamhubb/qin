@@ -35,6 +35,10 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(source, "const value = Function('return 1');", "QIN_JS_UNSUPPORTED_NEW_FUNCTION");
         expectJvmError(source, "const value = Proxy.revocable({}, {});", "QIN_JS_UNSUPPORTED_PROXY");
         expectJvmError(source, "const value = Reflect['get']({}, 'x');", "QIN_JS_UNSUPPORTED_REFLECT");
+        expectJvmError(source, "Array['prototype'].first += 1;", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
+        expectJvmError(source, "delete Array.prototype.first;", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
+        expectJvmError(source, "++Array.prototype.first;", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
+        expectJvmError(source, "Object['setPrototypeOf']({}, {});", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
         System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed.");
     }
 
