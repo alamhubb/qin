@@ -9,7 +9,12 @@ import java.util.Objects;
 public record QinIrTypeRef(
         QinIrTypeKind kind,
         String binaryName,
-        List<QinIrTypeRef> typeArguments) {
+        List<QinIrTypeRef> typeArguments,
+        QinIrTypeRef callableReturnType) {
+    public QinIrTypeRef(QinIrTypeKind kind, String binaryName, List<QinIrTypeRef> typeArguments) {
+        this(kind, binaryName, typeArguments, null);
+    }
+
     public QinIrTypeRef(QinIrTypeKind kind, String binaryName) {
         this(kind, binaryName, List.of());
     }
@@ -53,5 +58,10 @@ public record QinIrTypeRef(
 
     public static QinIrTypeRef classType(String binaryName, List<QinIrTypeRef> typeArguments) {
         return new QinIrTypeRef(QinIrTypeKind.CLASS, binaryName, typeArguments);
+    }
+
+    public static QinIrTypeRef callableType(QinIrTypeRef returnType) {
+        return new QinIrTypeRef(QinIrTypeKind.CLASS, "java.lang.Object", List.of(),
+                Objects.requireNonNull(returnType, "returnType cannot be null"));
     }
 }

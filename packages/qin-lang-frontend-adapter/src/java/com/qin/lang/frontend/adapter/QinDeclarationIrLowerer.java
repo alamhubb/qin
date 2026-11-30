@@ -3201,6 +3201,10 @@ final class QinDeclarationIrLowerer {
             return QinIrTypeRef.classType("java.lang.Object");
         }
         AstNode typeAst = annotation.typeAnnotation();
+        if (typeAst instanceof com.slime.ast.nodes.typescript.TSFunctionType
+                || typeAst instanceof com.slime.ast.nodes.typescript.TSParenthesizedType) {
+            return lowerTypeNodeRef(typeAst, javaImportLookup, localDeclarationNames, typeParameterBounds);
+        }
         if ("TSArrayType".equals(QinSlimeFrontendAdapter.simpleName(typeAst))) {
             return lowerArrayType(
                     typeAst,
@@ -3424,6 +3428,16 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             Set<String> localDeclarationNames,
             Map<String, QinIrTypeRef> typeParameterBounds) {
+        if (typeAst instanceof TSTypeAnnotation annotation) {
+            return lowerTypeNodeRef(annotation.typeAnnotation(), javaImportLookup, localDeclarationNames, typeParameterBounds);
+        }
+        if (typeAst instanceof com.slime.ast.nodes.typescript.TSParenthesizedType parenthesized) {
+            return lowerTypeNodeRef(parenthesized.typeAnnotation(), javaImportLookup, localDeclarationNames, typeParameterBounds);
+        }
+        if (typeAst instanceof com.slime.ast.nodes.typescript.TSFunctionType function) {
+            return QinIrTypeRef.callableType(lowerTypeNodeRef(
+                    function.returnType(), javaImportLookup, localDeclarationNames, typeParameterBounds));
+        }
         if ("TSArrayType".equals(QinSlimeFrontendAdapter.simpleName(typeAst))) {
             return lowerArrayType(
                     typeAst,
@@ -3613,6 +3627,7 @@ final class QinDeclarationIrLowerer {
                 case "string" -> QinIrTypeRef.stringType();
                 case "boolean" -> QinIrTypeRef.booleanType();
                 case "number" -> QinIrTypeRef.doubleType();
+                case "void" -> QinIrTypeRef.voidType();
                 default -> QinIrTypeRef.classType("java.lang.Object");
             };
         }
@@ -5285,7 +5300,8 @@ final class QinDeclarationIrLowerer {
     private boolean isJavaLangObjectType(QinIrTypeRef type) {
         return type != null
                 && type.kind() == QinIrTypeKind.CLASS
-                && "java.lang.Object".equals(type.binaryName());
+                && "java.lang.Object".equals(type.binaryName())
+                && type.callableReturnType() == null;
     }
 
     private QinIrTypeRef localDeclarationStorageType(QinIrTypeRef declaredType, QinIrTypeRef initializerType) {
@@ -5857,6 +5873,27 @@ final class QinDeclarationIrLowerer {
             QinIrExpression returnExpression,
             List<QinIrParameter> parameters,
             DeclarationClassContext classContext) {
+        if (returnExpression instanceof QinIrLetExpression let) {
+            Map<String, QinIrTypeRef> previousTypes = currentDeclarationValueTypes;
+            currentDeclarationValueTypes = new LinkedHashMap<>(previousTypes);
+            try {
+                for (QinIrLocalVariableDeclaration declaration : let.localDeclarations()) {
+                    QinIrTypeRef type = declaration.declaredType() == null
+                            ? inferDeclarationReturnType(declaration.initializer(), parameters, classContext)
+                            : declaration.declaredType();
+                    currentDeclarationValueTypes.put(declaration.name(), type);
+                }
+                return inferDeclarationReturnType(let.resultExpression(), parameters, classContext);
+            } finally {
+                currentDeclarationValueTypes = previousTypes;
+            }
+        }
+        if (returnExpression instanceof QinIrOptionalCallExpression call) {
+            QinIrTypeRef callable = inferDeclarationReturnType(call.callee(), parameters, classContext);
+            QinIrTypeRef result = callable.callableReturnType();
+            return result == null || result.kind() == QinIrTypeKind.VOID
+                    ? QinIrTypeRef.classType("java.lang.Object") : boxForObjectStorage(result);
+        }
         if (returnExpression instanceof QinIrSequenceExpression sequenceExpression) {
             return inferDeclarationReturnType(sequenceExpression.resultExpression(), parameters, classContext);
         }
@@ -6037,7 +6074,8 @@ final class QinDeclarationIrLowerer {
     private boolean isObjectPlaceholderType(QinIrTypeRef type) {
         return type != null
                 && type.kind() == com.qin.lang.ir.QinIrTypeKind.CLASS
-                && "java.lang.Object".equals(type.binaryName());
+                && "java.lang.Object".equals(type.binaryName())
+                && type.callableReturnType() == null;
     }
 
     private QinIrExpression lowerDeclarationStatementExpression(
@@ -6163,11 +6201,11 @@ final class QinDeclarationIrLowerer {
                 && builtinCallExpression.arguments().size() == 3) {
             QinIrExpression consequent = builtinCallExpression.arguments().get(1);
             QinIrExpression alternate = builtinCallExpression.arguments().get(2);
-            if (consequent instanceof QinIrNullLiteral && !(alternate instanceof QinIrNullLiteral)) {
-                return inferDeclarationReturnType(alternate, parameters, classContext);
-            }
-            if (alternate instanceof QinIrNullLiteral && !(consequent instanceof QinIrNullLiteral)) {
-                return inferDeclarationReturnType(consequent, parameters, classContext);
+            if (consequent instanceof QinIrNullLiteral || alternate instanceof QinIrNullLiteral) {
+                QinIrExpression value = consequent instanceof QinIrNullLiteral ? alternate : consequent;
+                QinIrTypeRef valueType = inferDeclarationReturnType(value, parameters, classContext);
+                return valueType.kind() == QinIrTypeKind.VOID
+                        ? QinIrTypeRef.classType("java.lang.Object") : boxForObjectStorage(valueType);
             }
             QinIrTypeRef consequentType = inferDeclarationReturnType(
                     consequent,
@@ -6182,6 +6220,13 @@ final class QinDeclarationIrLowerer {
         if ("__qin_string__".equals(builtinCallExpression.methodName())
                 && builtinCallExpression.arguments().size() == 1) {
             return QinIrTypeRef.stringType();
+        }
+        if ("__qin_call__".equals(builtinCallExpression.methodName())
+                && !builtinCallExpression.arguments().isEmpty()) {
+            QinIrTypeRef callable = inferDeclarationReturnType(
+                    builtinCallExpression.arguments().get(0), parameters, classContext);
+            return callable.callableReturnType() == null
+                    ? QinIrTypeRef.classType("java.lang.Object") : callable.callableReturnType();
         }
         if ("__qin_number__".equals(builtinCallExpression.methodName())
                 && builtinCallExpression.arguments().size() <= 1) {
@@ -7402,6 +7447,7 @@ final class QinDeclarationIrLowerer {
 
     private record DeclarationOptionalChainStep(
             Expression receiver,
+            boolean callable,
             java.util.function.Function<Expression, Expression> rebuild) {
     }
 
@@ -7409,21 +7455,21 @@ final class QinDeclarationIrLowerer {
         if (expression instanceof MemberExpression member) {
             DeclarationOptionalChainStep inner = findDeclarationOptionalChainStep(member.object());
             if (inner != null) {
-                return new DeclarationOptionalChainStep(inner.receiver(), replacement -> new MemberExpression(
+                return new DeclarationOptionalChainStep(inner.receiver(), inner.callable(), replacement -> new MemberExpression(
                         inner.rebuild().apply(replacement), member.property(), member.computed(), member.optional(), member.location()));
             }
             if (member.optional()) {
-                return new DeclarationOptionalChainStep(member.object(), replacement -> new MemberExpression(
+                return new DeclarationOptionalChainStep(member.object(), false, replacement -> new MemberExpression(
                         replacement, member.property(), member.computed(), false, member.location()));
             }
         } else if (expression instanceof CallExpression call) {
             DeclarationOptionalChainStep inner = findDeclarationOptionalChainStep(call.callee());
             if (inner != null) {
-                return new DeclarationOptionalChainStep(inner.receiver(), replacement -> new CallExpression(
+                return new DeclarationOptionalChainStep(inner.receiver(), inner.callable(), replacement -> new CallExpression(
                         inner.rebuild().apply(replacement), call.arguments(), call.optional(), call.typeParameters(), call.location()));
             }
             if (call.optional()) {
-                return new DeclarationOptionalChainStep(call.callee(), replacement -> new CallExpression(
+                return new DeclarationOptionalChainStep(call.callee(), true, replacement -> new CallExpression(
                         replacement, call.arguments(), false, call.typeParameters(), call.location()));
             }
         }
@@ -7436,7 +7482,9 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             DeclarationClassContext classContext,
             Map<String, QinIrExpression> locals) {
-        QinIrExpression receiver = lowerDeclarationExpression(step.receiver(), javaImportLookup, classContext, locals);
+        QinIrExpression receiver = step.callable()
+                ? lowerDeclarationOptionalCallee(step.receiver(), javaImportLookup, classContext, locals)
+                : lowerDeclarationExpression(step.receiver(), javaImportLookup, classContext, locals);
         Set<String> referencedNames = new LinkedHashSet<>();
         collectStaticFunctionReferences(expression, Set.of(), referencedNames);
         String receiverName;
@@ -7447,13 +7495,50 @@ final class QinDeclarationIrLowerer {
         QinIrIdentifierReference reference = new QinIrIdentifierReference(receiverName);
         Map<String, QinIrExpression> scopedLocals = new LinkedHashMap<>(locals);
         scopedLocals.put(receiverName, reference);
-        QinIrExpression value = lowerDeclarationExpression(
-                step.rebuild().apply(new Identifier(receiverName, null)), javaImportLookup, classContext, scopedLocals);
+        Map<String, QinIrTypeRef> previousTypes = currentDeclarationValueTypes;
+        currentDeclarationValueTypes = new LinkedHashMap<>(previousTypes);
+        currentDeclarationValueTypes.put(receiverName, inferDeclarationReturnType(receiver, List.of(), classContext));
+        QinIrExpression value;
+        try {
+            value = lowerDeclarationExpression(
+                    step.rebuild().apply(new Identifier(receiverName, null)), javaImportLookup, classContext, scopedLocals);
+        } finally {
+            currentDeclarationValueTypes = previousTypes;
+        }
         QinIrExpression isEmpty = new QinIrBuiltinCallExpression("Global", "__qin_binary__",
                 List.of(new QinIrStringLiteral("==="), reference, new QinIrNullLiteral()));
         QinIrExpression result = new QinIrBuiltinCallExpression("Global", "__qin_conditional__",
                 List.of(isEmpty, new QinIrNullLiteral(), value));
         return new QinIrLetExpression(List.of(new QinIrLocalVariableDeclaration(receiverName, receiver)), List.of(), result);
+    }
+
+    private QinIrExpression lowerDeclarationOptionalCallee(
+            Object callee,
+            Map<String, String> javaImportLookup,
+            DeclarationClassContext classContext,
+            Map<String, QinIrExpression> locals) {
+        if (callee instanceof MemberExpression member && !member.computed()) {
+            String name = adapter.extractMemberPropertyName(member.property());
+            QinIrExpression receiver = lowerDeclarationExpression(member.object(), javaImportLookup, classContext, locals);
+            QinIrTypeRef type = inferDeclarationReturnType(receiver, List.of(), classContext);
+            List<QinIrMethodDeclaration> methods = classContext.methods();
+            Map<String, QinIrFieldDeclaration> fields = classContext.fields();
+            QinIrClassDeclaration declaration = type.binaryName() == null ? null
+                    : classContext.localJvmDeclarations().get(type.binaryName());
+            if (!classContext.className().equals(type.binaryName()) && declaration != null) {
+                methods = declaration.methods();
+                fields = new LinkedHashMap<>();
+                for (QinIrFieldDeclaration field : declaration.fields()) {
+                    fields.put(field.name(), field);
+                }
+            }
+            if ((classContext.className().equals(type.binaryName()) || declaration != null)
+                    && !fields.containsKey(name)
+                    && methods.stream().anyMatch(method -> !method.staticMethod() && method.name().equals(name))) {
+                return new QinIrBoundMethodReferenceExpression(receiver, name);
+            }
+        }
+        return lowerDeclarationExpression(callee, javaImportLookup, classContext, locals);
     }
 
     private QinIrBuiltinCallExpression lowerDeclarationConditionalExpression(
@@ -7782,7 +7867,7 @@ final class QinDeclarationIrLowerer {
             Map<String, QinIrExpression> locals) {
         if (callExpression.optional()) {
             return new QinIrOptionalCallExpression(
-                    lowerDeclarationExpression(callExpression.callee(), javaImportLookup, classContext, locals),
+                    lowerDeclarationOptionalCallee(callExpression.callee(), javaImportLookup, classContext, locals),
                     lowerDeclarationCallArguments(List.copyOf(callExpression.arguments()),
                             javaImportLookup, classContext, locals));
         }
@@ -7872,7 +7957,8 @@ final class QinDeclarationIrLowerer {
         if (nativeModuleHelperCall != null) {
             return nativeModuleHelperCall;
         }
-        if (calleeIdentifierName != null && !isUnsupportedDeclarationGlobalIdentifier(calleeIdentifierName)) {
+        if ((calleeIdentifierName != null && !isUnsupportedDeclarationGlobalIdentifier(calleeIdentifierName))
+                || callExpression.callee() instanceof CallExpression) {
             List<QinIrExpression> arguments = new ArrayList<>();
             arguments.add(lowerDeclarationExpression(callExpression.callee(), javaImportLookup, classContext, locals));
             arguments.addAll(lowerDeclarationCallArguments(
@@ -7996,7 +8082,7 @@ final class QinDeclarationIrLowerer {
                 "CallExpression.arguments");
         if (Boolean.TRUE.equals(QinSlimeFrontendAdapter.invokeByName(callExpressionAst, "optional"))) {
             return new QinIrOptionalCallExpression(
-                    lowerDeclarationExpression(callee, javaImportLookup, classContext, locals),
+                    lowerDeclarationOptionalCallee(callee, javaImportLookup, classContext, locals),
                     lowerDeclarationCallArguments(rawArguments, javaImportLookup, classContext, locals));
         }
         QinIrExpression staticIife = lowerStaticZeroArgumentIifeOrNull(

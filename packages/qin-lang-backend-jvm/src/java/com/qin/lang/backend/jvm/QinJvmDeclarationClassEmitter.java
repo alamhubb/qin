@@ -4340,7 +4340,7 @@ public final class QinJvmDeclarationClassEmitter {
                 ESM_GLOBAL_DESC,
                 "__qin_bound_method__",
                 MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
-        return QinIrTypeRef.classType("java.lang.Object");
+        return localMethodCallableType(receiverType, boundMethodReferenceExpression.methodName(), declarationIndex);
     }
 
     private QinIrTypeRef emitIdentifierReference(
@@ -4817,7 +4817,7 @@ public final class QinJvmDeclarationClassEmitter {
                         ESM_GLOBAL_DESC,
                         "__qin_bound_method__",
                         MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
-                return QinIrTypeRef.classType("java.lang.Object");
+                return localMethodCallableType(receiverType, propertyName, declarationIndex);
             }
             if ("length".equals(propertyName)) {
                 if (isJavaIoByteArrayOutputStreamStaticIoHelper(ownerDeclaration, method)) {
@@ -4934,6 +4934,32 @@ public final class QinJvmDeclarationClassEmitter {
                 methodName,
                 declarationIndex,
                 visitedLocalTypes);
+    }
+
+    private QinIrTypeRef localMethodCallableType(
+            QinIrTypeRef ownerType,
+            String methodName,
+            Map<String, QinIrClassDeclaration> declarationIndex) {
+        Set<String> visited = new java.util.LinkedHashSet<>();
+        QinIrTypeRef currentType = ownerType;
+        while (currentType != null && visited.add(currentType.binaryName())) {
+            QinIrClassDeclaration declaration = resolveIndexedDeclaration(declarationIndex, currentType.binaryName());
+            if (declaration == null) {
+                break;
+            }
+            Set<QinIrTypeRef> returnTypes = new java.util.LinkedHashSet<>();
+            for (QinIrMethodDeclaration candidate : declaration.methods()) {
+                if (!candidate.staticMethod() && sameLocalMethodName(candidate.name(), methodName)) {
+                    returnTypes.add(candidate.returnType());
+                }
+            }
+            if (!returnTypes.isEmpty()) {
+                return returnTypes.size() == 1 ? QinIrTypeRef.callableType(returnTypes.iterator().next())
+                        : QinIrTypeRef.classType("java.lang.Object");
+            }
+            currentType = declaration.superType();
+        }
+        return QinIrTypeRef.classType("java.lang.Object");
     }
 
     private QinIrTypeRef emitInstanceMethodCall(
@@ -10614,8 +10640,10 @@ public final class QinJvmDeclarationClassEmitter {
                 declarationIndex,
                 localFrame,
                 builtinCallExpression);
-        if (resultType.kind() != QinIrTypeKind.VOID) {
-            QinIrTypeRef actualResultType = inferBuiltinMethodReturnType(builtinMethod);
+        QinIrTypeRef actualResultType = inferBuiltinMethodReturnType(builtinMethod);
+        if (resultType.kind() == QinIrTypeKind.VOID) {
+            discardExpressionResult(code, actualResultType);
+        } else {
             coerceValueForTargetType(code, actualResultType, resultType);
         }
         return resultType;
@@ -13488,8 +13516,11 @@ public final class QinJvmDeclarationClassEmitter {
             return inferDeclarationExpressionType(ownerDeclaration, method, declarationIndex,
                     scopedFrame, let.resultExpression());
         }
-        if (expression instanceof QinIrOptionalCallExpression) {
-            return QinIrTypeRef.classType("java.lang.Object");
+        if (expression instanceof QinIrOptionalCallExpression call) {
+            QinIrTypeRef resultType = inferDeclarationCallableType(
+                    ownerDeclaration, method, declarationIndex, localFrame, call.callee());
+            return resultType.kind() == QinIrTypeKind.VOID
+                    ? QinIrTypeRef.classType("java.lang.Object") : boxForObjectStorage(resultType);
         }
         if (expression instanceof QinIrStringLiteral) {
             return QinIrTypeRef.stringType();
@@ -13506,8 +13537,10 @@ public final class QinJvmDeclarationClassEmitter {
         if (expression instanceof QinIrThisExpression) {
             return QinIrTypeRef.classType(ownerDeclaration.binaryName());
         }
-        if (expression instanceof QinIrBoundMethodReferenceExpression) {
-            return QinIrTypeRef.classType("java.lang.Object");
+        if (expression instanceof QinIrBoundMethodReferenceExpression bound) {
+            QinIrTypeRef receiverType = inferDeclarationExpressionType(
+                    ownerDeclaration, method, declarationIndex, localFrame, bound.receiver());
+            return localMethodCallableType(receiverType, bound.methodName(), declarationIndex);
         }
         if (expression instanceof QinIrCastExpression castExpression) {
             return castTypeRef(castExpression.typeName());
@@ -13627,6 +13660,9 @@ public final class QinJvmDeclarationClassEmitter {
                 if (javaStaticFieldAccess != null) {
                     return javaStaticFieldAccess.field().type();
                 }
+                if (hasLocalInstanceMethodNamed(receiverType, memberAccessExpression.propertyName(), declarationIndex)) {
+                    return localMethodCallableType(receiverType, memberAccessExpression.propertyName(), declarationIndex);
+                }
                 QinIrTypeRef structuralPropertyType =
                         resolveStructuralSlimeAstPropertyType(receiverType, memberAccessExpression.propertyName());
                 if (structuralPropertyType != null) {
@@ -13745,7 +13781,7 @@ public final class QinJvmDeclarationClassEmitter {
                 return QinIrTypeRef.classType("java.lang.Object");
                 }
                 if (hasLocalInstanceMethodNamed(receiverType, propertyAccessExpression.propertyName(), declarationIndex)) {
-                    return QinIrTypeRef.classType("java.lang.Object");
+                    return localMethodCallableType(receiverType, propertyAccessExpression.propertyName(), declarationIndex);
                 }
                 if (isCurrentOrLocalDeclarationReceiver(receiverType, declarationIndex)) {
                     return QinIrTypeRef.classType("java.lang.Object");
@@ -14462,6 +14498,11 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrExpression callableExpression) {
+        QinIrTypeRef callableType = inferDeclarationExpressionType(
+                ownerDeclaration, method, declarationIndex, localFrame, callableExpression);
+        if (callableType.callableReturnType() != null) {
+            return callableType.callableReturnType();
+        }
         if (callableExpression instanceof QinIrIdentifierReference identifierReference) {
             return inferDeclarationCallableType(identifierReference.name());
         }
