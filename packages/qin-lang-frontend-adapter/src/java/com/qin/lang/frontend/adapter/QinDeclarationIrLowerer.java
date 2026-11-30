@@ -294,7 +294,8 @@ final class QinDeclarationIrLowerer {
                 methods.add(new QinIrMethodDeclaration(name.name(),
                         lowerParameterType(signature.typeAnnotation(), javaImportLookup, localDeclarationNames, bounds),
                         lowerParameters(function, javaImportLookup, localDeclarationNames, bounds),
-                        List.of(), null, List.of(), List.of(), null, false, true));
+                        List.of(), null, List.of(), List.of(), false, null, false, true,
+                        List.copyOf(bounds.values())));
             } else if (member instanceof TSPropertySignature signature && signature.key() instanceof Identifier name) {
                 QinIrTypeRef type = lowerParameterType(signature.typeAnnotation(), javaImportLookup, localDeclarationNames);
                 properties.add(new QinIrFieldDeclaration(name.name(),
@@ -857,7 +858,8 @@ final class QinDeclarationIrLowerer {
                 method.explicitSuperConstructorCall(),
                 method.runtimeFunctionDefinition(),
                 method.staticMethod(),
-                method.abstractMethod());
+                method.abstractMethod(),
+                method.typeParameters());
     }
 
     private void widenFieldsAssignedFromNullableGeneratedConstructorParameters(
@@ -974,8 +976,11 @@ final class QinDeclarationIrLowerer {
                 null,
                 List.of(),
                 List.of(),
+                false,
                 null,
-                methodDefinition.isStatic());
+                methodDefinition.isStatic(),
+                false,
+                List.copyOf(typeParameterBounds.values()));
     }
 
     private QinIrTypeRef inferFunctionReturnTypeFromAstOrNull(
@@ -2705,8 +2710,11 @@ final class QinDeclarationIrLowerer {
                     returnExpression,
                     bodyStatements,
                     List.of(),
+                    false,
                     null,
-                    methodDefinition.isStatic());
+                    methodDefinition.isStatic(),
+                    false,
+                    List.copyOf(typeParameterBounds.values()));
         } finally {
             currentDeclarationStatic = previousDeclarationStatic;
             currentDeclarationValueTypes = previousDeclarationValueTypes;
@@ -2757,7 +2765,8 @@ final class QinDeclarationIrLowerer {
                 method.explicitSuperConstructorCall(),
                 method.runtimeFunctionDefinition(),
                 method.staticMethod(),
-                method.abstractMethod());
+                method.abstractMethod(),
+                method.typeParameters());
     }
 
     private List<QinIrParameter> applyInheritedOverrideParameterTypes(
@@ -3262,7 +3271,8 @@ final class QinDeclarationIrLowerer {
                 method.explicitSuperConstructorCall(),
                 method.runtimeFunctionDefinition(),
                 method.staticMethod(),
-                method.abstractMethod());
+                method.abstractMethod(),
+                method.typeParameters());
     }
 
     private List<QinIrParameter> applyGeneratedJavaSdkFacadeParameterTypes(
@@ -3568,28 +3578,8 @@ final class QinDeclarationIrLowerer {
             FunctionExpression function,
             Map<String, String> javaImportLookup,
             Set<String> localDeclarationNames) {
-        if (function == null || !(function.typeParameters() instanceof TSTypeParameterDeclaration declaration)) {
-            return Map.of();
-        }
-        if (declaration.params() == null || declaration.params().isEmpty()) {
-            return Map.of();
-        }
-        Map<String, QinIrTypeRef> bounds = new LinkedHashMap<>();
-        for (AstNode parameterAst : declaration.params()) {
-            if (!(parameterAst instanceof TSTypeParameter parameter)
-                    || parameter.name() == null
-                    || parameter.name().name() == null
-                    || parameter.name().name().isBlank()) {
-                continue;
-            }
-            QinIrTypeRef bound = lowerTypeNodeRef(
-                    parameter.constraint(),
-                    javaImportLookup,
-                    localDeclarationNames,
-                    bounds);
-            bounds.put(parameter.name().name(), bound);
-        }
-        return bounds.isEmpty() ? Map.of() : Map.copyOf(bounds);
+        return function == null ? Map.of() : lowerDeclarationTypeParameters(
+                function.typeParameters(), javaImportLookup, localDeclarationNames);
     }
 
     private QinIrTypeRef lowerTypeNodeRef(
@@ -4448,7 +4438,8 @@ final class QinDeclarationIrLowerer {
                 superCall.explicit(),
                 method.runtimeFunctionDefinition(),
                 method.staticMethod(),
-                method.abstractMethod());
+                method.abstractMethod(),
+                method.typeParameters());
     }
 
     private List<? extends Statement> constructorBodyWithoutLeadingSuper(FunctionExpression function) {

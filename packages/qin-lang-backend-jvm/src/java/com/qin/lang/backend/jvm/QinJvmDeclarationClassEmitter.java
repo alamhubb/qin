@@ -401,7 +401,8 @@ public final class QinJvmDeclarationClassEmitter {
                 method.explicitSuperConstructorCall(),
                 method.runtimeFunctionDefinition(),
                 method.staticMethod(),
-                method.abstractMethod());
+                method.abstractMethod(),
+                method.typeParameters());
     }
 
     private List<QinIrClassDeclaration> completeSyntheticAbstractOwnedReceiverMethods(
@@ -1140,14 +1141,17 @@ public final class QinJvmDeclarationClassEmitter {
                 continue;
             }
             List<QinIrTypeRef> erasedParameters = required.parameters().stream().map(QinIrParameter::type).toList();
+            Map<String, QinIrTypeRef> methodSubstitutions = new LinkedHashMap<>(substitutions);
+            for (QinIrTypeRef parameter : required.typeParameters()) {
+                methodSubstitutions.remove(parameter.typeVariableName());
+            }
             List<QinIrTypeRef> parameters = erasedParameters.stream()
-                    .map(type -> substituteInterfaceType(type, substitutions)).toList();
-            QinIrTypeRef returnType = substituteInterfaceType(required.returnType(), substitutions);
+                    .map(type -> substituteInterfaceType(type, methodSubstitutions)).toList();
+            QinIrTypeRef returnType = substituteInterfaceType(required.returnType(), methodSubstitutions);
             ResolvedInstanceMethodCall actual = resolveInstanceMethodCall(
                     implementationType, required.name(), parameters, declarationIndex);
             if (actual == null || actual.ownerInterface()
-                    || !actual.parameterTypes().equals(parameters)
-                    || !actual.returnType().equals(returnType)) {
+                    || !matchesInterfaceMethod(actual, required.typeParameters(), parameters, returnType)) {
                 throw new IllegalArgumentException("[QJS2031] " + implementation.binaryName()
                         + " must implement " + contract.binaryName() + "." + required.name()
                         + parameters + " returning " + returnType);
@@ -1181,6 +1185,27 @@ public final class QinJvmDeclarationClassEmitter {
             validateInterfaceContract(implementation, substituteInterfaceType(parent, substitutions),
                     declarationIndex, visited, bridges);
         }
+    }
+
+    private boolean matchesInterfaceMethod(ResolvedInstanceMethodCall actual,
+            List<QinIrTypeRef> requiredTypeParameters, List<QinIrTypeRef> parameters, QinIrTypeRef returnType) {
+        if (actual.typeParameters().size() != requiredTypeParameters.size()) {
+            return false;
+        }
+        Map<String, QinIrTypeRef> aliases = new LinkedHashMap<>();
+        for (int i = 0; i < requiredTypeParameters.size(); i++) {
+            QinIrTypeRef required = requiredTypeParameters.get(i);
+            QinIrTypeRef implemented = actual.typeParameters().get(i);
+            if (!required.binaryName().equals(implemented.binaryName())
+                    || !required.typeArguments().stream().map(type -> substituteInterfaceType(type, aliases)).toList()
+                            .equals(implemented.typeArguments())) {
+                return false;
+            }
+            aliases.put(required.typeVariableName(), implemented);
+        }
+        return actual.parameterTypes().equals(parameters.stream()
+                .map(type -> substituteInterfaceType(type, aliases)).toList())
+                && actual.returnType().equals(substituteInterfaceType(returnType, aliases));
     }
 
     private QinIrTypeRef substituteInterfaceType(QinIrTypeRef type, Map<String, QinIrTypeRef> substitutions) {
@@ -1537,7 +1562,7 @@ public final class QinJvmDeclarationClassEmitter {
                             declarationMethodFlags(method, interfaceClass),
                             methodBuilder -> {
                                 emitGenericMethodSignature(methodBuilder, method.returnType(),
-                                        method.parameters().stream().map(QinIrParameter::type).toList());
+                                        method.parameters().stream().map(QinIrParameter::type).toList(), method.typeParameters());
                                 MethodParametersAttribute methodParameters = createMethodParametersAttribute(method);
                                 if (methodParameters != null) {
                                     methodBuilder.with(methodParameters);
@@ -1563,7 +1588,7 @@ public final class QinJvmDeclarationClassEmitter {
                         declarationMethodFlags(method, interfaceClass),
                         methodBuilder -> {
                             emitGenericMethodSignature(methodBuilder, method.returnType(),
-                                    method.parameters().stream().map(QinIrParameter::type).toList());
+                                    method.parameters().stream().map(QinIrParameter::type).toList(), method.typeParameters());
                             MethodParametersAttribute methodParameters = createMethodParametersAttribute(method);
                             if (methodParameters != null) {
                                 methodBuilder.with(methodParameters);
@@ -2563,23 +2588,41 @@ public final class QinJvmDeclarationClassEmitter {
 
     private void emitGenericMethodSignature(MethodBuilder builder, QinIrTypeRef returnType,
             List<QinIrTypeRef> parameterTypes) {
-        Signature result = genericTypeSignature(returnType);
-        boolean hasGenericType = result != null;
+        emitGenericMethodSignature(builder, returnType, parameterTypes, List.of());
+    }
+
+    private void emitGenericMethodSignature(MethodBuilder builder, QinIrTypeRef returnType,
+            List<QinIrTypeRef> parameterTypes, List<QinIrTypeRef> typeParameters) {
+        Set<String> methodTypeVariables = new LinkedHashSet<>();
+        for (QinIrTypeRef parameter : typeParameters) {
+            methodTypeVariables.add(parameter.typeVariableName());
+        }
+        Signature result = genericTypeSignature(returnType, methodTypeVariables);
+        boolean hasGenericType = result != null || !typeParameters.isEmpty();
         Signature[] parameters = new Signature[parameterTypes.size()];
         for (int i = 0; i < parameterTypes.size(); i++) {
             QinIrTypeRef type = parameterTypes.get(i);
-            Signature genericParameter = genericTypeSignature(type);
+            Signature genericParameter = genericTypeSignature(type, methodTypeVariables);
             hasGenericType |= genericParameter != null;
             parameters[i] = genericParameter == null ? Signature.of(toClassDesc(type)) : genericParameter;
         }
         if (hasGenericType) {
-            builder.with(SignatureAttribute.of(MethodSignature.of(
+            List<Signature.TypeParam> signatureParameters = typeParameters.stream()
+                    .map(type -> genericTypeParameter(type, methodTypeVariables)).toList();
+            builder.with(SignatureAttribute.of(MethodSignature.of(signatureParameters, List.of(),
                     result == null ? Signature.of(toClassDesc(returnType)) : result, parameters)));
         }
     }
 
     private Signature genericTypeSignature(QinIrTypeRef type) {
+        return genericTypeSignature(type, Set.of());
+    }
+
+    private Signature genericTypeSignature(QinIrTypeRef type, Set<String> methodTypeVariables) {
         if (type.typeVariableName() != null) {
+            if (methodTypeVariables.contains(type.typeVariableName())) {
+                return Signature.TypeVarSig.of(type.typeVariableName());
+            }
             QinIrClassDeclaration owner = activeDeclarationIndex.get(activeBinaryClassName);
             if (owner != null && owner.typeParameters().stream()
                     .anyMatch(parameter -> parameter.typeVariableName().equals(type.typeVariableName()))) {
@@ -2615,7 +2658,7 @@ public final class QinJvmDeclarationClassEmitter {
                     && argument.binaryName().startsWith(STRUCTURAL_SLIME_AST_TYPE_PREFIX))) {
                 return null;
             }
-            Signature nested = genericTypeSignature(argument);
+            Signature nested = genericTypeSignature(argument, methodTypeVariables);
             ClassDesc boxed = switch (argument.kind()) {
                 case BOOLEAN -> BOOLEAN_DESC;
                 case INT -> ClassDesc.of("java.lang.Integer");
@@ -2628,8 +2671,12 @@ public final class QinJvmDeclarationClassEmitter {
     }
 
     private Signature.TypeParam genericTypeParameter(QinIrTypeRef parameter) {
+        return genericTypeParameter(parameter, Set.of());
+    }
+
+    private Signature.TypeParam genericTypeParameter(QinIrTypeRef parameter, Set<String> methodTypeVariables) {
         QinIrTypeRef bound = QinIrTypeRef.classType(parameter.binaryName(), parameter.typeArguments());
-        Signature genericBound = genericTypeSignature(bound);
+        Signature genericBound = genericTypeSignature(bound, methodTypeVariables);
         Signature.RefTypeSig boundSignature = (Signature.RefTypeSig) (genericBound == null
                 ? Signature.of(toClassDesc(bound)) : genericBound);
         QinIrClassDeclaration declaredBound = resolveIndexedDeclaration(activeDeclarationIndex, bound.binaryName());
@@ -2751,7 +2798,8 @@ public final class QinJvmDeclarationClassEmitter {
                 method.explicitSuperConstructorCall(),
                 method.runtimeFunctionDefinition(),
                 method.staticMethod(),
-                method.abstractMethod());
+                method.abstractMethod(),
+                method.typeParameters());
     }
 
     private String subhutiRawMethodName(QinIrMethodDeclaration method) {
@@ -15428,7 +15476,8 @@ public final class QinJvmDeclarationClassEmitter {
                             localDeclaration.interfaceClass(),
                             descriptor,
                             List.of(),
-                            hasVarargsParameter(matched));
+                            hasVarargsParameter(matched),
+                            matched.typeParameters());
             }
             if (traceInstanceMethodResolution) {
                 System.err.println("[QinJvmDeclarationClassEmitter] local instance lookup inherited="
@@ -19715,7 +19764,14 @@ public final class QinJvmDeclarationClassEmitter {
             boolean ownerInterface,
             MethodTypeDesc descriptor,
             List<Class<?>> reflectedParameterTypes,
-            boolean varargs) {
+            boolean varargs,
+            List<QinIrTypeRef> typeParameters) {
+        ResolvedInstanceMethodCall(String ownerBinaryName, String methodName, List<QinIrTypeRef> parameterTypes,
+                QinIrTypeRef returnType, boolean ownerInterface, MethodTypeDesc descriptor,
+                List<Class<?>> reflectedParameterTypes, boolean varargs) {
+            this(ownerBinaryName, methodName, parameterTypes, returnType, ownerInterface, descriptor,
+                    reflectedParameterTypes, varargs, List.of());
+        }
     }
 
     private record ResolvedStaticMethodCall(

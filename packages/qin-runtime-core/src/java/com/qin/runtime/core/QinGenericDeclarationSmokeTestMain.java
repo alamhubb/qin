@@ -23,6 +23,8 @@ public final class QinGenericDeclarationSmokeTestMain {
                 class Box<T> implements ChildContainer<T> {
                     constructor(public value: Identity<T>) {}
                     get(): T { return this.value; }
+                    copy<T>(value: T): T { return value; }
+                    text<U extends CharSequence>(value: U): U { return value; }
                 }
                 class Bounded<T extends CharSequence> {
                     constructor(public text: T) {}
@@ -31,6 +33,12 @@ public final class QinGenericDeclarationSmokeTestMain {
                 }
                 class Consumer {
                     echo(value: Box<string>): Box<string> { return value; }
+                }
+                interface Translator<T> {
+                    echo<T>(value: T): T;
+                }
+                class TextTranslator implements Translator<string> {
+                    echo<U>(value: U): U { return value; }
                 }
                 interface Slot<T> {
                     item: T;
@@ -52,6 +60,9 @@ public final class QinGenericDeclarationSmokeTestMain {
                 const box = new Box<string>('qin');
                 export const result = new Consumer().echo(box).get() === 'qin'
                     && new Box<number>(42).get() === 42
+                    && box.copy(7) === 7
+                    && box.text<string>('qin') === 'qin'
+                    && new TextTranslator().echo<number>(8) === 8
                     && new Bounded<string>('qin').length() === 3
                     && new SlotConsumer().text(new TextSlot('qin')) === 'qin!'
                     && new SlotConsumer().number(new NumberSlot(40)) === 42;
@@ -74,6 +85,22 @@ public final class QinGenericDeclarationSmokeTestMain {
             require(variable.equals(box.getConstructor(Object.class).getGenericParameterTypes()[0]),
                     "Generic constructor");
             require(variable.equals(box.getMethod("get").getGenericReturnType()), "Generic method");
+            var copy = box.getMethod("copy", Object.class);
+            TypeVariable<?> copyVariable = copy.getTypeParameters()[0];
+            require(copyVariable.getGenericDeclaration().equals(copy) && !copyVariable.equals(variable),
+                    "Method parameter shadows class parameter");
+            require(copy.getGenericParameterTypes()[0].equals(copyVariable)
+                    && copy.getGenericReturnType().equals(copyVariable), "Method-owned generic signature");
+            var textMethod = box.getMethod("text", CharSequence.class);
+            TypeVariable<?> methodBound = textMethod.getTypeParameters()[0];
+            require(List.of(methodBound.getBounds()).equals(List.of(CharSequence.class))
+                    && textMethod.getGenericReturnType().equals(methodBound), "Bounded method signature");
+            var translator = Class.forName("Translator", true, loader);
+            var translation = translator.getMethod("echo", Object.class);
+            require(translation.getGenericReturnType().equals(translation.getTypeParameters()[0]),
+                    "Generic interface method shadows interface parameter");
+            var textTranslator = Class.forName("TextTranslator", true, loader).getConstructor().newInstance();
+            require(translation.invoke(textTranslator, "typed").equals("typed"), "Generic JVM interface call");
             require(variable.equals(box.getMethod("getValue").getGenericReturnType()), "Generic getter");
             require(variable.equals(box.getMethod("setValue", Object.class).getGenericParameterTypes()[0]),
                     "Generic setter");

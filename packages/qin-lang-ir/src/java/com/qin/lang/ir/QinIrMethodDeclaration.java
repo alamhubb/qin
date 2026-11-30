@@ -17,7 +17,24 @@ public record QinIrMethodDeclaration(
         boolean explicitSuperConstructorCall,
         QinIrObjectLiteral runtimeFunctionDefinition,
         boolean staticMethod,
-        boolean abstractMethod) {
+        boolean abstractMethod,
+        List<QinIrTypeRef> typeParameters) {
+    public QinIrMethodDeclaration(
+            String name,
+            QinIrTypeRef returnType,
+            List<QinIrParameter> parameters,
+            List<QinIrAnnotation> annotations,
+            QinIrExpression returnExpression,
+            List<QinIrStatement> bodyStatements,
+            List<QinIrExpression> superArguments,
+            boolean explicitSuperConstructorCall,
+            QinIrObjectLiteral runtimeFunctionDefinition,
+            boolean staticMethod,
+            boolean abstractMethod) {
+        this(name, returnType, parameters, annotations, returnExpression, bodyStatements, superArguments,
+                explicitSuperConstructorCall, runtimeFunctionDefinition, staticMethod, abstractMethod, List.of());
+    }
+
     public QinIrMethodDeclaration(
             String name,
             QinIrTypeRef returnType,
@@ -115,5 +132,6 @@ public record QinIrMethodDeclaration(
         annotations = List.copyOf(annotations);
         bodyStatements = List.copyOf(bodyStatements);
         superArguments = List.copyOf(superArguments);
+        typeParameters = typeParameters == null ? List.of() : List.copyOf(typeParameters);
     }
 }
