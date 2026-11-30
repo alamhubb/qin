@@ -1,6 +1,7 @@
 package com.qin.lang.runtime;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 
 /**
@@ -80,6 +81,12 @@ public final class JavaEsmNumber {
         int radix = args.length == 0 || args[0] == null ? 10 : toInteger(args[0]);
         if (radix < 2 || radix > 36) {
             throw new IllegalArgumentException("Number.toString radix must be between 2 and 36");
+        }
+        if (target instanceof BigInteger integer) {
+            return integer.toString(radix);
+        }
+        if (target instanceof BigDecimal decimal && args.length == 0) {
+            return decimal.toString();
         }
         double value = target.doubleValue();
         if (Double.isNaN(value) || Double.isInfinite(value)) {
