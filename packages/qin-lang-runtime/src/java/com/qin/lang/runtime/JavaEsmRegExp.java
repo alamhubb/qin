@@ -130,60 +130,62 @@ public final class JavaEsmRegExp {
         lastIndex = 0;
         Matcher matcher = pattern.matcher(text);
         List<Object> result = new ArrayList<>();
-        if (flags.indexOf('y') < 0) {
-            while (matcher.find()) {
-                result.add(matcher.group());
-            }
-        } else {
-            for (int start = 0; lookingAt(matcher, start, text.length());) {
-                result.add(matcher.group());
-                if (matcher.end() > start) {
-                    start = matcher.end();
-                } else if (start == text.length()) {
-                    break;
-                } else {
-                    start += flags.indexOf('u') >= 0 ? Character.charCount(text.codePointAt(start)) : 1;
-                }
-            }
+        boolean sticky = flags.indexOf('y') >= 0;
+        for (int start = 0; findMatch(matcher, start, text.length(), sticky);) {
+            result.add(matcher.group());
+            start = nextMatchStart(matcher, text);
         }
         return result.isEmpty() ? null : result;
     }
 
     int searchIndex(String text) {
         Matcher matcher = pattern.matcher(text);
-        return matcher.find() ? matcher.start() : -1;
+        boolean found = flags.indexOf('y') >= 0 ? lookingAt(matcher, 0, text.length()) : matcher.find();
+        return found ? matcher.start() : -1;
     }
 
     String replace(String text, Object replacement) {
+        boolean global = flags.indexOf('g') >= 0;
+        boolean sticky = flags.indexOf('y') >= 0;
+        if (global) lastIndex = 0;
+        int searchFrom = sticky ? lastIndex : 0;
         Matcher matcher = pattern.matcher(text);
-        if (isCallable(replacement)) {
-            StringBuffer buffer = new StringBuffer();
-            boolean replaceAll = flags.indexOf('g') >= 0;
-            while (matcher.find()) {
-                matcher.appendReplacement(buffer, Matcher.quoteReplacement(callReplacement(replacement, matcher, text)));
-                if (!replaceAll) {
-                    break;
-                }
-            }
-            matcher.appendTail(buffer);
-            return buffer.toString();
+        if (!findMatch(matcher, searchFrom, text.length(), sticky)) {
+            if (sticky) lastIndex = 0;
+            return text;
         }
-        String replacementText = replacement == null ? "" : String.valueOf(replacement);
-        Map<String, Integer> namedGroups = pattern.namedGroups();
-        boolean replaceAll = flags.indexOf('g') >= 0;
-        StringBuffer buffer = new StringBuffer();
-        while (matcher.find()) {
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(expandReplacement(replacementText, matcher, namedGroups)));
-            if (!replaceAll) {
-                break;
-            }
-        }
-        matcher.appendTail(buffer);
-        return buffer.toString();
+        boolean callable = isCallable(replacement);
+        String replacementText = callable || replacement == null ? "" : String.valueOf(replacement);
+        Map<String, Integer> namedGroups = callable ? Map.of() : pattern.namedGroups();
+        StringBuilder result = new StringBuilder(text.length());
+        int copiedThrough = 0;
+        do {
+            if (sticky && !global) lastIndex = matcher.end();
+            result.append(text, copiedThrough, matcher.start());
+            result.append(callable ? callReplacement(replacement, matcher, text)
+                    : expandReplacement(replacementText, matcher, namedGroups, text));
+            copiedThrough = matcher.end();
+            searchFrom = nextMatchStart(matcher, text);
+        } while (global && findMatch(matcher, searchFrom, text.length(), sticky));
+        return result.append(text, copiedThrough, text.length()).toString();
+    }
+
+    private static boolean findMatch(Matcher matcher, int start, int length, boolean sticky) {
+        return start <= length && (sticky ? lookingAt(matcher, start, length) : matcher.find(start));
+    }
+
+    private int nextMatchStart(Matcher matcher, String text) {
+        int end = matcher.end();
+        return matcher.start() == end ? nextIndex(text, end) : end;
+    }
+
+    private int nextIndex(String text, int index) {
+        return index < text.length() && flags.indexOf('u') >= 0
+                ? index + Character.charCount(text.codePointAt(index)) : index + 1;
     }
 
     private static String expandReplacement(String replacementText, Matcher matcher,
-            Map<String, Integer> namedGroups) {
+            Map<String, Integer> namedGroups, String input) {
         StringBuilder out = new StringBuilder(replacementText.length());
         for (int i = 0; i < replacementText.length(); i++) {
             char ch = replacementText.charAt(i);
@@ -199,6 +201,15 @@ public final class JavaEsmRegExp {
             }
             if (next == '&') {
                 out.append(matcher.group());
+                i++;
+                continue;
+            }
+            if (next == 0x60 || next == '\'') {
+                if (next == 0x60) {
+                    out.append(input, 0, matcher.start());
+                } else {
+                    out.append(input, matcher.end(), input.length());
+                }
                 i++;
                 continue;
             }
@@ -246,40 +257,27 @@ public final class JavaEsmRegExp {
         }
         List<String> result = new ArrayList<>();
         Matcher matcher = pattern.matcher(text);
-        int index = 0;
-        while (matcher.find()) {
-            if (matcher.start() == index && matcher.end() == index) {
-                if (index < text.length()) {
-                    index++;
-                    continue;
-                }
-                break;
-            }
-            addSplitPart(result, text.substring(index, matcher.start()), limit);
-            if (result.size() == limit) {
-                break;
-            }
-            for (int group = 1; group <= matcher.groupCount(); group++) {
-                addSplitPart(result, matcher.group(group), limit);
-                if (result.size() == limit) {
-                    break;
-                }
-            }
-            if (result.size() == limit) {
-                break;
-            }
-            index = matcher.end();
+        if (text.isEmpty()) {
+            return matcher.find() ? new String[0] : new String[] {""};
         }
-        if (result.size() < limit) {
-            addSplitPart(result, text.substring(index), limit);
+        int partStart = 0;
+        for (int searchFrom = 0; searchFrom < text.length() && matcher.find(searchFrom);) {
+            if (matcher.start() == text.length()) break;
+            int end = matcher.end();
+            if (end == partStart) {
+                searchFrom = nextIndex(text, end);
+                continue;
+            }
+            result.add(text.substring(partStart, matcher.start()));
+            for (int group = 1; group <= matcher.groupCount() && result.size() < limit; group++) {
+                result.add(matcher.group(group));
+            }
+            if (result.size() == limit) break;
+            partStart = end;
+            searchFrom = end;
         }
+        if (result.size() < limit) result.add(text.substring(partStart));
         return result.toArray(String[]::new);
-    }
-
-    private static void addSplitPart(List<String> result, String value, int limit) {
-        if (result.size() < limit) {
-            result.add(value == null ? "" : value);
-        }
     }
 
     private Object test(Object[] args) {

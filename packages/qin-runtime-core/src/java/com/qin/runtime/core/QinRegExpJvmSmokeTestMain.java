@@ -36,6 +36,18 @@ public final class QinRegExpJvmSmokeTestMain {
                 const namedMatch = 'za'.match(/(?<word>a)/);
                 const plainMatch = /a/.exec('za');
                 const globalMatch = 'za'.match(/(?<word>a)/g);
+                const stickyReplace = /a/y;
+                stickyReplace.lastIndex = 1;
+                const stickyHit = 'ba'.replace(stickyReplace, 'x') === 'bx' && stickyReplace.lastIndex === 2;
+                const stickyMissReplace = 'ba'.replace(stickyReplace, 'x') === 'ba' && stickyReplace.lastIndex === 0;
+                const globalSticky = /a/gy;
+                globalSticky.lastIndex = 3;
+                const stickyGlobalReplace = 'aaba'.replace(globalSticky, 'x') === 'xxba' && globalSticky.lastIndex === 0;
+                const stickySearch = /a/y;
+                stickySearch.lastIndex = 1;
+                const searchResult = 'ba'.search(stickySearch) === -1 && 'ab'.search(stickySearch) === 0
+                    && stickySearch.lastIndex === 1;
+                const splitCapture = 'ab'.split(/a(x)?/);
                 const namedReplace = 'za'.replace(/(?<word>a)(?<tail>b)?/, '<$<word>:$<tail>:$<unknown>>');
                 const callbackReplace = 'za'.replace(/(?<word>a)(?<tail>b)?/,
                     (whole, word, tail, offset, text, groups) =>
@@ -77,6 +89,18 @@ public final class QinRegExpJvmSmokeTestMain {
                     globalMatch[0] === 'a' && globalMatch.groups === null && globalMatch.index === null,
                     namedReplace === 'z<a::>', 'a'.replace(/(a)/, '$<word>') === '$<word>',
                     callbackReplace === 'zok', plainCallback === 'zok', localNamedMatch(), dynamicFlags('d'),
+                    stickyHit, stickyMissReplace, stickyGlobalReplace, searchResult,
+                    'ab'.replace(/(?:)/g, 'x') === 'xaxbx',
+                    '😀'.match(/(?:)/gu).length === 2, '😀'.match(/(?:)/g).length === 3,
+                    '😀'.replace(/(?:)/gu, 'x') === 'x😀x',
+                    /\\p{ASCII}/u.test('a') && !/\\p{ASCII}/u.test('张'),
+                    'ab'.replace(/b/, String.fromCharCode(36, 96) + '+') === 'aa+',
+                    'ab'.replace(/a/, String.fromCharCode(36, 39) + '+') === 'b+b',
+                    ''.split(/(?:)/).length === 0, ''.split(/a/).length === 1,
+                    'abc'.split(/(?:)/).join(',') === 'a,b,c',
+                    'abc'.split(/$/).join(',') === 'abc',
+                    'a,b,c'.split(/,/, 2).join(':') === 'a:b',
+                    splitCapture.length === 3 && splitCapture[0] === '' && splitCapture[1] === null && splitCapture[2] === 'b',
                     new RegExp(RegExp.escape('\\u000b')).test('\\u000b'),
                     !new RegExp(RegExp.escape('\\u000b')).test('\\n')
                 ];
@@ -88,7 +112,7 @@ public final class QinRegExpJvmSmokeTestMain {
         try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
                 QinRegExpJvmSmokeTestMain.class.getClassLoader())) {
             Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
-            require(result instanceof List<?> && ((List<?>) result).size() == 37, "Unexpected result " + result);
+            require(result instanceof List<?> && ((List<?>) result).size() == 54, "Unexpected result " + result);
             List<?> assertions = (List<?>) result;
             for (int index = 0; index < assertions.size(); index++) {
                 require(Boolean.TRUE.equals(assertions.get(index)), "RegExp case " + (index + 1) + " failed: " + assertions);
@@ -110,7 +134,7 @@ public final class QinRegExpJvmSmokeTestMain {
         require(QinViteCompiler.compileQinModule(root, entry, "export const matcher = /a/d;",
                 SlimeGenerator.OutputLanguage.JAVASCRIPT).code().code().contains("/a/d"),
                 "The browser target must retain its RegExp flag");
-        System.out.println("QinRegExpJvmSmokeTestMain passed 37 execution, 9 escape, and 8 compile rejection checks.");
+        System.out.println("QinRegExpJvmSmokeTestMain passed 54 execution, 9 escape, and 8 compile rejection checks.");
     }
 
     private static void rejectLiteral(Path root, String literal, String messagePart) throws Exception {
