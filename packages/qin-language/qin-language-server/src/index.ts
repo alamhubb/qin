@@ -7,6 +7,7 @@ import {
 import type { LanguageServicePlugin } from '@volar/language-service'
 import { create as createTypeScriptServices } from 'volar-service-typescript'
 import { QinLanguagePlugin } from './QinLanguagePlugin'
+import { withQinIdeaNativeMethodNavigation } from './QinIdeaNativeMethodNavigation'
 import { QinLanguageServicePlugin, provideSourceImplementations } from './QinLanguageServicePlugin'
 import { extensionWithoutDot, resolveLanguageServerMetadata } from './LanguageServerMetadata'
 import { logToFile } from './logutil'
@@ -39,6 +40,7 @@ connection.onInitialize((params) => {
   }
   const languageServerMetadata = resolveLanguageServerMetadata(params.initializationOptions)
   const sourceExtension = extensionWithoutDot(languageServerMetadata.sourceExtension)
+  const ideaNativeMethodNavigation = params.initializationOptions?.qin?.ideaNativeMethodNavigation === true
   logToFile('Language server metadata: ' + JSON.stringify(languageServerMetadata))
 
   const tsdk = loadTsdkByPath(tsdkPath, params.locale)
@@ -50,7 +52,9 @@ connection.onInitialize((params) => {
       isValidationEnabled(document) {
         return document.languageId !== 'qin' && !isQinDocumentUri(document.uri, sourceExtension)
       },
-    }))).map(plugin => withQinSourceImplementationProvider(plugin)).map(plugin => withCompletionLogging(plugin)),
+    })))
+      .map(plugin => ideaNativeMethodNavigation ? withQinIdeaNativeMethodNavigation(plugin) : plugin)
+      .map(plugin => withQinSourceImplementationProvider(plugin)).map(plugin => withCompletionLogging(plugin)),
   ]
   const tsProject = createTypeScriptProject(
     tsdk.typescript,

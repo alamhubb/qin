@@ -10,6 +10,7 @@ import com.qin.debug.QinLogger;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Path;
+import java.util.Map;
 
 public final class QinLspServerSupportProvider implements LspServerSupportProvider {
     @Override
@@ -52,6 +53,12 @@ public final class QinLspServerSupportProvider implements LspServerSupportProvid
                     + " language=" + language.id()
                     + " supported=" + supported);
             return supported;
+        }
+
+        @Override
+        public Object createInitializationOptions() {
+            return language.matchesExtension("qin") ? Map.of("qin", Map.of("ideaNativeMethodNavigation", true))
+                    : super.createInitializationOptions();
         }
 
         @Override
