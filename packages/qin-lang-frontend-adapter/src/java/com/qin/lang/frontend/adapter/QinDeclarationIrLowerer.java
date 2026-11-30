@@ -111,6 +111,8 @@ import com.slime.ast.nodes.typescript.TSTypeParameter;
 import com.slime.ast.nodes.typescript.TSTypeParameterDeclaration;
 import com.slime.ast.nodes.typescript.TSTypeParameterInstantiation;
 import com.slime.ast.nodes.typescript.TSTypeReference;
+import com.slime.ast.nodes.typescript.TSTypeAliasDeclaration;
+import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
 import com.slime.ast.nodes.typescript.TSMethodSignature;
 import com.slime.ast.nodes.typescript.TSPropertySignature;
@@ -148,9 +150,69 @@ final class QinDeclarationIrLowerer {
     private Map<String, QinIrTypeRef> currentDeclarationValueTypes = Map.of();
     private int syntheticForOfItemCounter;
     private int optionalChainCounter;
+    private Map<String, TSTypeAliasDeclaration> typeAliases = Map.of();
+    private final Set<String> resolvingTypeAliases = new LinkedHashSet<>();
 
     QinDeclarationIrLowerer(QinSlimeFrontendAdapter adapter) {
         this.adapter = Objects.requireNonNull(adapter, "adapter cannot be null");
+    }
+
+    void setTypeAliases(List<AstNode> body) {
+        Map<String, TSTypeAliasDeclaration> aliases = new LinkedHashMap<>();
+        for (AstNode statement : body) {
+            AstNode declaration = statement instanceof ExportNamedDeclaration exported ? exported.declaration() : statement;
+            if (declaration instanceof TSTypeAliasDeclaration alias) {
+                if (aliases.putIfAbsent(alias.id().name(), alias) != null) {
+                    throw qjsError("QJS2032", "Duplicate type alias " + alias.id().name());
+                }
+            }
+        }
+        typeAliases = Map.copyOf(aliases);
+        resolvingTypeAliases.clear();
+    }
+
+    private QinIrTypeRef lowerTypeAlias(
+            TSTypeReference reference,
+            TSTypeAliasDeclaration alias,
+            Map<String, String> javaImportLookup,
+            Set<String> localDeclarationNames,
+            Map<String, QinIrTypeRef> callerTypeParameters) {
+        List<AstNode> parameters = alias.typeParameters() instanceof TSTypeParameterDeclaration declaration
+                ? declaration.params() : List.of();
+        List<AstNode> arguments = reference.typeParameters() instanceof TSTypeParameterInstantiation instantiation
+                ? instantiation.params() : List.of();
+        if (arguments.size() > parameters.size()) {
+            throw qjsError("QJS2032", "Too many type arguments for alias " + alias.id().name());
+        }
+        List<QinIrTypeRef> argumentTypes = new ArrayList<>();
+        for (AstNode argument : arguments) {
+            argumentTypes.add(lowerTypeNodeRef(argument, javaImportLookup, localDeclarationNames, callerTypeParameters));
+        }
+        String name = alias.id().name();
+        if (!resolvingTypeAliases.add(name)) {
+            throw qjsError("QJS2032", "Cyclic type alias " + name);
+        }
+        try {
+            Map<String, QinIrTypeRef> bindings = new LinkedHashMap<>();
+            for (int i = 0; i < parameters.size(); i++) {
+                TSTypeParameter parameter = (TSTypeParameter) parameters.get(i);
+                if (parameter.constraint() != null) {
+                    throw qjsError("QJS2032", "Constrained type alias parameters require constraint checking: " + name);
+                }
+                QinIrTypeRef argument;
+                if (i < argumentTypes.size()) {
+                    argument = argumentTypes.get(i);
+                } else if (parameter.defaultType() != null) {
+                    argument = lowerTypeNodeRef(parameter.defaultType(), javaImportLookup, localDeclarationNames, bindings);
+                } else {
+                    throw qjsError("QJS2032", "Missing type argument " + parameter.name().name() + " for alias " + name);
+                }
+                bindings.put(parameter.name().name(), argument);
+            }
+            return lowerTypeNodeRef(alias.typeAnnotation(), javaImportLookup, localDeclarationNames, bindings);
+        } finally {
+            resolvingTypeAliases.remove(name);
+        }
     }
 
     QinIrClassDeclaration lowerInterfaceDeclaration(
@@ -1917,7 +1979,7 @@ final class QinDeclarationIrLowerer {
         if (error == null || error.getMessage() == null) {
             return false;
         }
-        return error.getMessage().startsWith("QJS");
+        return error.getMessage().startsWith("QJS") && !error.getMessage().startsWith("QJS2032 ");
     }
 
     private QinIrFieldDeclaration lowerFieldDeclarationOrNull(
@@ -3251,6 +3313,10 @@ final class QinDeclarationIrLowerer {
             if (typeParameterBound != null) {
                 return typeParameterBound;
             }
+            TSTypeAliasDeclaration alias = typeAliases.get(typeName);
+            if (alias != null) {
+                return lowerTypeAlias(typeReference, alias, javaImportLookup, localDeclarationNames, typeParameterBounds);
+            }
             if ("Record".equals(typeName)) {
                 return QinIrTypeRef.classType("java.util.Map");
             }
@@ -3460,6 +3526,10 @@ final class QinDeclarationIrLowerer {
             QinIrTypeRef typeParameterBound = typeParameterBounds.get(typeName);
             if (typeParameterBound != null) {
                 return typeParameterBound;
+            }
+            TSTypeAliasDeclaration alias = typeAliases.get(typeName);
+            if (alias != null) {
+                return lowerTypeAlias(typeReference, alias, javaImportLookup, localDeclarationNames, typeParameterBounds);
             }
             if ("Record".equals(typeName)) {
                 return QinIrTypeRef.classType("com.qin.lang.runtime.JavaEsmMapObject");

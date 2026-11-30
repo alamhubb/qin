@@ -27,7 +27,7 @@ public final class QinLinkedModuleSourceEmitter {
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
             "(?m)(?:^|(?<=[;}]))\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern EXPORT_CALLABLE_DECLARATION_PATTERN = Pattern.compile(
-            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(function|(?:abstract\\s+)?class|interface|object)\\s+([A-Za-z_$][\\w$]*)\\b");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(function|(?:abstract\\s+)?class|interface|object|type)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern TYPE_DECLARATION_PATTERN = Pattern.compile(
             "(?m)(?:^|(?<=[;}]))\\s*(?:export\\s+(?:default\\s+)?)?(?:abstract\\s+)?(class|interface)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern EXPORT_VARIABLE_PREFIX_PATTERN = Pattern.compile(
@@ -118,6 +118,7 @@ public final class QinLinkedModuleSourceEmitter {
         Map<Path, Integer> moduleIndex = new LinkedHashMap<>();
 
         int index = 0;
+        boolean singleModule = graph.modules().size() == 1;
         for (QinModuleSource module : graph.modules()) {
             moduleIndex.put(module.file(), index++);
             parsedModules.put(module.file(), parseModule(module));
@@ -145,12 +146,13 @@ public final class QinLinkedModuleSourceEmitter {
                     parsedModules,
                     moduleIndex,
                     importedTypeNames);
-            String rewrittenBody = rewriteExports(
+            String classBody = rewriteExports(
                     stripModuleLinkageStatements(module.source()),
                     module.file(),
                     moduleIndex,
                     parsed.exports())
                     .trim();
+            String rewrittenBody = singleModule ? classBody : stripTopLevelTypeOnlyDeclarations(classBody, false).trim();
             List<String> exportAliases = emitExportAliases(
                     parsed,
                     parsedModules,
@@ -159,7 +161,7 @@ public final class QinLinkedModuleSourceEmitter {
             String classSource = joinModuleClassSection(
                     moduleClassSlotAccesses,
                     importAliases,
-                    rewrittenBody,
+                    classBody,
                     exportAliases).trim();
             moduleSections.add(new QinLinkedModuleSection(
                     module.file(),
@@ -196,7 +198,7 @@ public final class QinLinkedModuleSourceEmitter {
         stripped = stripBoundaryPrefixedStatement(EXPORT_NAMED_PATTERN, stripped);
         stripped = replaceModuleStatements(EXPORT_ALL_PATTERN, stripped, "");
         stripped = stripLeadingModuleComments(stripped);
-        return stripTopLevelTypeOnlyDeclarations(stripped);
+        return stripTopLevelTypeOnlyDeclarations(stripped, true);
     }
 
     private String stripLeadingModuleComments(String source) {
@@ -389,7 +391,7 @@ public final class QinLinkedModuleSourceEmitter {
         return out.toString();
     }
 
-    private String stripTopLevelTypeOnlyDeclarations(String source) {
+    private String stripTopLevelTypeOnlyDeclarations(String source, boolean preserveAliases) {
         if (source == null || source.isBlank()) {
             return source;
         }
@@ -402,6 +404,10 @@ public final class QinLinkedModuleSourceEmitter {
                 break;
             }
             out.append(source, cursor, match.start());
+            if (preserveAliases && match.kind() == TypeOnlyDeclarationKind.TYPE_ALIAS) {
+                // Alias definitions are compile-time input for declaration type lowering.
+                out.append(source, match.start(), match.end());
+            }
             cursor = Math.max(match.end(), match.start());
             if (cursor == match.start()) {
                 out.append(source.charAt(cursor));
@@ -2641,7 +2647,8 @@ public final class QinLinkedModuleSourceEmitter {
             }
             String name = declarationMatcher.group(2).trim();
             exports.add(new ParsedExport(ExportKind.LOCAL_NAMED, name, name, null,
-                    "interface".equals(declarationMatcher.group(1)), false));
+                    "interface".equals(declarationMatcher.group(1))
+                            || "type".equals(declarationMatcher.group(1)), false));
         }
         parseVariableExportDeclarations(source, exports);
 

@@ -5603,6 +5603,13 @@ public final class QinCfaJvmClassFileBackend {
                     return Object[].class;
                 }
             }
+            if (lookupStaticDeclaration(binaryName) == null) {
+                try {
+                    return resolveJavaClass(binaryName);
+                } catch (ClassNotFoundException ignored) {
+                    // Source declarations may be emitted after module argument lowering.
+                }
+            }
         }
         if (type.kind() == QinIrTypeKind.BOOLEAN) {
             return boolean.class;

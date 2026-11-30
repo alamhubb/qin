@@ -48,6 +48,7 @@ import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 import com.slime.ast.nodes.modules.ImportDeclaration;
 import com.slime.ast.nodes.statements.ExpressionStatement;
 import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
+import com.slime.ast.nodes.typescript.TSTypeAliasDeclaration;
 
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -84,6 +85,7 @@ final class QinTopLevelIrAssembler {
         legacyLowerer.setCurrentSource(sourceText);
 
         List<AstNode> body = programAst.body();
+        legacyLowerer.setTypeAliases(body);
         if (body.isEmpty()) {
             throw new IllegalArgumentException("Program body cannot be empty");
         }
@@ -154,8 +156,10 @@ final class QinTopLevelIrAssembler {
         for (AstNode statement : body) {
             String nodeType = statement.getClass().getSimpleName();
             if (statement instanceof TSInterfaceDeclaration
+                    || statement instanceof TSTypeAliasDeclaration
                     || statement instanceof ExportNamedDeclaration exported
-                    && exported.declaration() instanceof TSInterfaceDeclaration) {
+                    && (exported.declaration() instanceof TSInterfaceDeclaration
+                    || exported.declaration() instanceof TSTypeAliasDeclaration)) {
                 continue;
             }
             if (hoistedFunctionDeclarations.contains(statement)) {
@@ -370,7 +374,10 @@ final class QinTopLevelIrAssembler {
                 && assembly.javaStaticConsoleLogs().isEmpty()
                 && assembly.javaInstanceMethodCalls().isEmpty()
                 && assembly.javaInstanceConsoleLogs().isEmpty()
-                && assembly.classDeclarations().isEmpty()) {
+                && assembly.classDeclarations().isEmpty()
+                && body.stream().noneMatch(statement -> statement instanceof TSTypeAliasDeclaration
+                        || statement instanceof ExportNamedDeclaration exported
+                        && exported.declaration() instanceof TSTypeAliasDeclaration)) {
             throw new IllegalArgumentException("Program must contain at least one supported statement");
         }
 

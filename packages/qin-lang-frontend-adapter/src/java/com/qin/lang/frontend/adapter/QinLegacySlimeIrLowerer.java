@@ -71,6 +71,10 @@ final class QinLegacySlimeIrLowerer extends QinSlimeIrLoweringSupport {
         adapter.loweringContext.resetFunctionModelArtifacts();
     }
 
+    void setTypeAliases(List<AstNode> body) {
+        declarationIrLowerer.setTypeAliases(body);
+    }
+
     List<QinIrFunctionModelArtifact> functionModelArtifacts() {
         return adapter.loweringContext.functionModelArtifacts();
     }
