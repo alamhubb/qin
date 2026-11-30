@@ -68,7 +68,7 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 `QinTypedCallableReturnSmokeTestMain` 通过 32 项 `.class` 断言验收类型化回调返回值。`callback().name`、`callback?.().name`、返回函数后再次调用、回调属性、局部别名、局部结果和方法返回的函数均保留返回类型。绑定方法的可选调用保留接收者，连续链中的无参方法以函数引用处理。数值零、布尔 false、空值及 void 回调结果得到保留。IR 类型增加可选的回调返回类型元数据，测试验证序列化往返及旧元数据读取。函数参数完整签名和重载选择仍需专门验收。
 
-声明方法中 boolean 的普通 `toString()` 仍有待补齐，登记在后续内置方法验收范围。
+`QinDeclaredBooleanStringSmokeTestMain` 通过 12 项 `.class` 断言验收 boolean 的 `toString()`，覆盖 primitive false/true、可空 Boolean、连续可选链、空值异常和接收者单次求值。primitive boolean 直接调用 JVM Boolean.toString，引用接收者使用普通 Java 方法调用。
 
 默认参数当前在 JVM 中以 `null` 触发默认值。其与前端输出的统一、集合全部方法及 Java 互操作的空值验收仍需逐项完成。
 

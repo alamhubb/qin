@@ -5142,6 +5142,10 @@ public final class QinJvmDeclarationClassEmitter {
                     methodCallExpression,
                     javaStringInstanceReturnType);
         }
+        if (isBooleanToStringCall(receiverType, methodCallExpression)) {
+            code.invokestatic(BOOLEAN_DESC, "toString", MethodTypeDesc.ofDescriptor("(Z)Ljava/lang/String;"));
+            return QinIrTypeRef.stringType();
+        }
         if (isJavaClassToStringCall(receiverType, methodCallExpression)) {
             code.invokevirtual(CLASS_DESC, "toString", MethodTypeDesc.of(STRING_DESC));
             return QinIrTypeRef.stringType();
@@ -7431,6 +7435,14 @@ public final class QinJvmDeclarationClassEmitter {
                 && methodCallExpression.arguments().size() <= 1
                 && ("toString".equals(methodCallExpression.methodName())
                         || "toFixed".equals(methodCallExpression.methodName()));
+    }
+
+    private boolean isBooleanToStringCall(
+            QinIrTypeRef receiverType,
+            QinIrInstanceMethodCallExpression methodCallExpression) {
+        return receiverType.kind() == QinIrTypeKind.BOOLEAN
+                && "toString".equals(methodCallExpression.methodName())
+                && methodCallExpression.arguments().isEmpty();
     }
 
     private QinIrTypeRef javaNumberValueInstanceMethodReturnType(
@@ -13993,6 +14005,9 @@ public final class QinJvmDeclarationClassEmitter {
                         methodCallExpression);
                 if (javaStringInstanceReturnType != null) {
                     return javaStringInstanceReturnType;
+                }
+                if (isBooleanToStringCall(receiverType, methodCallExpression)) {
+                    return QinIrTypeRef.stringType();
                 }
                 QinIrTypeRef javaNumberValueReturnType = javaNumberValueInstanceMethodReturnType(
                         receiverType,
