@@ -1998,10 +1998,11 @@ final class QinDeclarationIrLowerer {
             return false;
         }
         QinIrTypeRef existingType = existingField.type();
-        if (existingType == null || existingType.kind() != com.qin.lang.ir.QinIrTypeKind.CLASS) {
+        if (existingType == null) {
             return true;
         }
-        return "java.lang.Object".equals(existingType.binaryName())
+        return existingType.kind() == com.qin.lang.ir.QinIrTypeKind.CLASS
+                && "java.lang.Object".equals(existingType.binaryName())
                 && !Objects.equals(existingType.binaryName(), constructorAssignedType.binaryName());
     }
 
