@@ -1018,6 +1018,12 @@ public final class QinBuiltinRegistry {
                             "__qin_java_io_count__",
                             MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)I"),
                             List.of(BuiltinArgKind.ANY))),
+            Map.entry(key("Global", "__qin_bound_optional_member__", 2),
+                    new BuiltinMethod(
+                            "Global", "__qin_bound_optional_member__",
+                            "com.qin.lang.runtime.JavaEsmGlobal", "__qin_bound_optional_member__",
+                            MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"),
+                            List.of(BuiltinArgKind.ANY, BuiltinArgKind.ANY))),
             Map.entry(key("Global", "__qin_bound_method__", 2),
                     new BuiltinMethod(
                             "Global",

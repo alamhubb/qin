@@ -62,11 +62,16 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 const moduleCall = empty?.method(key()).value;
                 const shape = { nested: { count: 2 }, add(n) { return this.nested.count + n; } };
                 const modulePresent = shape?.add(3);
+                const moduleFunction = empty?.(key()).value;
+                const moduleMissingMethod = shape.missing?.(key()).value;
+                const moduleBound = shape.add?.(4);
+                const moduleIndirect = ((n) => n + 1)?.(6);
                 export const result = missing() && defaulted() === 23 && defaulted(null, null) === 23
                     && defaulted(0, null) === 1 && noResult() === null && bareReturn() === null
                     && arrow(null) === 7 && arrow(0) === 0 && object.undefined === 42
                     && object.absent === null && list[9] === null
                     && moduleIndex === null && moduleCall === null && effects === 0 && modulePresent === 5
+                    && moduleFunction === null && moduleMissingMethod === null && moduleBound === 6 && moduleIndirect === 7
                     && list.find(x => x === 8) === null && map.get('missing') === null
                     && empty?.x === null && (empty?.x ?? 42) === 42
                     && json.n === null && JSON.stringify({ n: null }) === '{"n":null}';

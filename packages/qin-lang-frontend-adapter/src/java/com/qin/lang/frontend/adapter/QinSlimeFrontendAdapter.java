@@ -3888,11 +3888,18 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                 extractMemberPropertyName(memberExpressionAst.property()));
     }
 
-    private QinIrExpression lowerRuntimeOptionalReceiver(
+    private QinIrExpression lowerRuntimeOptionalChain(
             QinDeclarationIrLowerer.DeclarationOptionalChainStep chain,
             Map<String, String> javaImportLookup,
             Map<String, QinIrExpression> declarationLookup) {
-        QinIrExpression receiver = lowerRuntimeExpression(chain.receiver(), javaImportLookup, declarationLookup);
+        QinIrExpression receiver;
+        if (chain.callable() && chain.receiver() instanceof MemberExpression member) {
+            receiver = new QinIrBuiltinCallExpression("Global", "__qin_bound_optional_member__", List.of(
+                    lowerRuntimeExpression(member.object(), javaImportLookup, declarationLookup),
+                    lowerRuntimeMemberPropertyExpression(member, member.property(), javaImportLookup, declarationLookup)));
+        } else {
+            receiver = lowerRuntimeExpression(chain.receiver(), javaImportLookup, declarationLookup);
+        }
         String localName;
         do {
             localName = "__qin_module_optional_chain_" + moduleOptionalChainCounter++;
@@ -4045,8 +4052,8 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
         }
         if (expressionAst instanceof MemberExpression || expressionAst instanceof CallExpression) {
             var chain = QinDeclarationIrLowerer.findDeclarationOptionalChainStep((Expression) expressionAst);
-            if (chain != null && !chain.callable()) {
-                return lowerRuntimeOptionalReceiver(chain, javaImportLookup, declarationLookup);
+            if (chain != null) {
+                return lowerRuntimeOptionalChain(chain, javaImportLookup, declarationLookup);
             }
         }
         if (expressionAst instanceof Literal literal) {

@@ -293,6 +293,18 @@ public final class JavaEsmGlobal {
                 __qin_call_method_array__(receiver, name, args == null ? new Object[0] : args));
     }
 
+    public static Object __qin_bound_optional_member__(Object target, Object property) {
+        Object receiver = unwrapExportSlotValue(target);
+        if (receiver == null) return null;
+        Object value = __qin_member_get__(receiver, property);
+        if (value instanceof Method || value instanceof PrototypeMethodCallable) {
+            return __qin_bound_method__(receiver, property);
+        }
+        if (value != null) return bindRuntimeCallableThis(value, receiver);
+        if (receiver instanceof Map<?, ?> || !hasCallableMember(receiver, property)) return null;
+        return __qin_bound_method__(receiver, property);
+    }
+
     public static Object __qin_constant_return_function__(Object value) {
         return new NativeFunction("constant", args -> value);
     }
