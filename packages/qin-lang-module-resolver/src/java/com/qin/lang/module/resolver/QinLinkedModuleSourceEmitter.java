@@ -21,11 +21,11 @@ import java.util.regex.Pattern;
 public final class QinLinkedModuleSourceEmitter {
     private final QinEsmSpecifierResolver specifierResolver;
     private static final Pattern IMPORT_FROM_PATTERN = Pattern.compile(
-            "(?m)^\\s*import\\s+(?!type\\b)([\\s\\S]*?)\\s+from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$");
+            "(?m)^\\s*import\\s+(?!type\\b)([\\s\\S]*?)\\s+from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$");
     private static final Pattern IMPORT_TYPE_FROM_PATTERN = Pattern.compile(
             "(?m)^\\s*import\\s+type\\s+([\\s\\S]*?)\\s+from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$");
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
-            "(?m)^\\s*import\\s+[\"']([^\"']+)[\"']\\s*;?\\s*$");
+            "(?m)^\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$");
     private static final Pattern EXPORT_CALLABLE_DECLARATION_PATTERN = Pattern.compile(
             "(?m)^\\s*export\\s+(function|(?:abstract\\s+)?class|object)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern EXPORT_VARIABLE_PREFIX_PATTERN = Pattern.compile(

@@ -12,10 +12,10 @@ import java.util.regex.Pattern;
  */
 public final class QinImportParser {
     private static final Pattern IMPORT_FROM_PATTERN = Pattern.compile(
-            "^\\s*import\\s+(?!type\\b)[\\s\\S]*?\\s+from\\s+[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "^\\s*import\\s+(?!type\\b)[\\s\\S]*?\\s+from\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$",
             Pattern.MULTILINE);
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
-            "^\\s*import\\s+[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "^\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_FROM_NAMED_PATTERN = Pattern.compile(
             "^\\s*export\\s+(?!type\\b)\\{[\\s\\S]*?}\\s*from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
