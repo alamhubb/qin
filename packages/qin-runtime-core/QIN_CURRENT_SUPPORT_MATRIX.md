@@ -90,6 +90,7 @@ Related documents:
 - `Array`: selected mutation/iteration operations including `concat`, `flat`, `shift`, `unshift`, `forEach`-style callback paths, length assignment, spread, and `for...of`.
 - `Object`: `keys`, `values`, `entries`, `hasOwn`, `assign`, `create`, `defineProperty`, descriptors, symbols, and selected prototype calls.
 - `Map` and `Set`: Qin runtime object implementations with identity-aware key handling.
+- Set-to-Set `union`, `intersection`, `difference`, `symmetricDifference`, `isSubsetOf`, `isSupersetOf`, `isDisjointFrom` are verified through emitted `.class` execution by `QinSetOperationsSmokeTestMain`. Operations preserve receiver insertion order and return new sets. Inputs use Qin Set objects.
 - `Date.now`.
 - `RegExp`: selected literal and replace/capture paths.
 - `Error`, `TypeError`, `RangeError`, and selected error-message behavior.

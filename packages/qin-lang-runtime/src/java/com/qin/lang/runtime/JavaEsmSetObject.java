@@ -1,6 +1,7 @@
 package com.qin.lang.runtime;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,6 +60,50 @@ public final class JavaEsmSetObject implements Iterable<Object> {
     public void clear() {
         values.clear();
         size = 0;
+    }
+
+    public JavaEsmSetObject union(JavaEsmSetObject other) {
+        JavaEsmSetObject result = new JavaEsmSetObject(this);
+        result.values.addAll(other.values);
+        result.size = result.values.size();
+        return result;
+    }
+
+    public JavaEsmSetObject intersection(JavaEsmSetObject other) {
+        JavaEsmSetObject result = new JavaEsmSetObject(this);
+        result.values.retainAll(other.values);
+        result.size = result.values.size();
+        return result;
+    }
+
+    public JavaEsmSetObject difference(JavaEsmSetObject other) {
+        JavaEsmSetObject result = new JavaEsmSetObject(this);
+        result.values.removeAll(other.values);
+        result.size = result.values.size();
+        return result;
+    }
+
+    public JavaEsmSetObject symmetricDifference(JavaEsmSetObject other) {
+        JavaEsmSetObject result = new JavaEsmSetObject(this);
+        for (JavaEsmIdentityKey value : other.values) {
+            if (!result.values.remove(value)) {
+                result.values.add(value);
+            }
+        }
+        result.size = result.values.size();
+        return result;
+    }
+
+    public boolean isSubsetOf(JavaEsmSetObject other) {
+        return other.values.containsAll(values);
+    }
+
+    public boolean isSupersetOf(JavaEsmSetObject other) {
+        return values.containsAll(other.values);
+    }
+
+    public boolean isDisjointFrom(JavaEsmSetObject other) {
+        return Collections.disjoint(values, other.values);
     }
 
     public Object forEach(Object callback) {
