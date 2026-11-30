@@ -245,3 +245,20 @@ browser rejected the Vite ESM import and the build omitted the JS bundle.
 The generated page now declares a module script. A Vite pre-HTML hook also
 upgrades existing classic Qin bootstrap tags in both dev and build. The Vite
 smoke uses a legacy tag and checks the rewritten HTML and hashed JS output.
+
+### Typed module factories at declaration call sites
+
+The Qin L1 type registry exposed a constructor-resolution failure when an
+imported function declared a Qin class return type. Declaration lowering had
+represented the call as Object, so a constructor requiring TypeSignature could
+not match. Keep the declared synchronous, nongeneric function return type in
+the function model and carry that metadata through module export slots. Apply
+a checked return conversion at declaration call sites. Imported literal
+constants also preserve their primitive type through the same export lookup.
+
+QinTypedFactoryConstructorSmokeTestMain exercises imported and local factories,
+ignored return values, number and boolean arguments, parameter and local
+shadowing, and rejection of an unrelated declared class. Cast-wrapped calls
+must remain valid expression statements. Async, generator and generic function
+return specialization remain outside this metadata rule. The Qin L1
+`test/type-registry.qin` entry verifies the triggering application boundary.

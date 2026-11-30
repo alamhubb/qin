@@ -1398,9 +1398,33 @@ final class QinDeclarationIrLowerer {
         if (id == null) {
             throw qjsError("QJS2010", "Anonymous FunctionDeclaration is not supported in Qin subset");
         }
-        return new QinIrConstDeclaration(
-                id.name(),
-                adapter.lowerFunctionDeclarationOrNull(functionDeclaration, javaImportLookup, declarationLookup));
+        QinIrExpression initializer = adapter.lowerFunctionDeclarationOrNull(
+                functionDeclaration, javaImportLookup, declarationLookup);
+        if (initializer instanceof QinIrBuiltinCallExpression makeFunction
+                && "Global".equals(makeFunction.receiverName())
+                && QinParserRuntimeNames.FUNCTION_MAKE_SHIM.equals(makeFunction.methodName())
+                && makeFunction.arguments().size() == 1
+                && makeFunction.arguments().get(0) instanceof QinIrObjectLiteral functionModel
+                && functionDeclaration.returnType() != null
+                && functionDeclaration.typeParameters() == null
+                && !functionDeclaration.async()
+                && !functionDeclaration.generator()) {
+            QinIrTypeRef returnType = lowerParameterType(
+                    functionDeclaration.returnType(), javaImportLookup, declarationLookup.keySet());
+            if (returnType.kind() != QinIrTypeKind.VOID && !isObjectPlaceholderType(returnType)) {
+                List<QinIrObjectProperty> properties = new ArrayList<>(functionModel.properties());
+                properties.add(new QinIrObjectProperty(
+                        "__qin_function_return_class", new QinIrStringLiteral(switch (returnType.kind()) {
+                            case BOOLEAN -> "boolean";
+                            case DOUBLE -> "double";
+                            case INT -> "int";
+                            default -> returnType.binaryName();
+                        })));
+                initializer = new QinIrBuiltinCallExpression(makeFunction.receiverName(),
+                        makeFunction.methodName(), List.of(new QinIrObjectLiteral(properties)));
+            }
+        }
+        return new QinIrConstDeclaration(id.name(), initializer);
     }
 
     QinIrConstDeclaration lowerClassDeclarationValue(
@@ -5944,6 +5968,7 @@ final class QinDeclarationIrLowerer {
         }
         QinIrExpression lowered = lowerDeclarationExpression(expression, javaImportLookup, classContext, locals);
         if (lowered instanceof QinIrBuiltinCallExpression
+                || lowered instanceof QinIrCastExpression
                 || lowered instanceof QinIrAssignmentExpression
                 || lowered instanceof QinIrInstanceMethodCallExpression
                 || lowered instanceof QinIrStaticMethodCallExpression
@@ -6519,7 +6544,7 @@ final class QinDeclarationIrLowerer {
                 if (javaSdkClassLiteral != null) {
                     return javaSdkClassLiteral;
                 }
-                return moduleBindingReferenceExpression(identifier.name(), moduleBinding);
+                return moduleBindingReferenceExpression(identifier.name(), moduleBinding, classContext);
             }
             if (isUnsupportedDeclarationGlobalIdentifier(identifier.name())) {
                 throw qjsError("QJS2016", "Unsupported declaration global identifier: " + identifier.name());
@@ -6615,7 +6640,7 @@ final class QinDeclarationIrLowerer {
                     if (javaSdkClassLiteral != null) {
                         return javaSdkClassLiteral;
                     }
-                    return moduleBindingReferenceExpression(identifierName, moduleBinding);
+                    return moduleBindingReferenceExpression(identifierName, moduleBinding, classContext);
                 }
                 return adapter.lowerExpression(expressionAst, javaImportLookup);
             }
@@ -6725,8 +6750,13 @@ final class QinDeclarationIrLowerer {
 
     private QinIrExpression moduleBindingReferenceExpression(
             String localName,
-            QinIrExpression moduleBinding) {
+            QinIrExpression moduleBinding,
+            DeclarationClassContext classContext) {
         if (isStaticExportSlotGetExpression(moduleBinding)) {
+            QinIrExpression value = classContext.staticExportSlotValue(staticExportSlotNameOrNull(moduleBinding));
+            if (value instanceof QinIrNumberLiteral) return new QinIrCastExpression("double", moduleBinding);
+            if (value instanceof QinIrBooleanLiteral) return new QinIrCastExpression("boolean", moduleBinding);
+            if (value instanceof QinIrStringLiteral) return new QinIrCastExpression("java.lang.String", moduleBinding);
             return moduleBinding;
         }
         QinIrExpression refGet = new QinIrBuiltinCallExpression(
@@ -6748,6 +6778,34 @@ final class QinDeclarationIrLowerer {
             return castExpression.typeName();
         }
         return null;
+    }
+
+    private QinIrExpression ascribeModuleFunctionReturnType(
+            String name,
+            QinIrExpression call,
+            DeclarationClassContext classContext,
+            Map<String, QinIrExpression> locals) {
+        if (locals.containsKey(name)) {
+            return call;
+        }
+        QinIrExpression binding = classContext.moduleBinding(name);
+        String slot = staticExportSlotNameOrNull(binding);
+        if (slot != null) {
+            binding = classContext.staticExportSlotValue(slot);
+        }
+        if (binding instanceof QinIrBuiltinCallExpression makeFunction
+                && "Global".equals(makeFunction.receiverName())
+                && QinParserRuntimeNames.FUNCTION_MAKE_SHIM.equals(makeFunction.methodName())
+                && makeFunction.arguments().size() == 1
+                && makeFunction.arguments().get(0) instanceof QinIrObjectLiteral functionModel) {
+            for (QinIrObjectProperty property : functionModel.properties()) {
+                if ("__qin_function_return_class".equals(property.key())
+                        && property.value() instanceof QinIrStringLiteral returnClass) {
+                    return new QinIrCastExpression(returnClass.value(), call);
+                }
+            }
+        }
+        return call;
     }
 
     private QinIrExpression localDeclarationClassLiteralOrNull(
@@ -7643,10 +7701,11 @@ final class QinDeclarationIrLowerer {
                     javaImportLookup,
                     classContext,
                     locals));
-            return new QinIrBuiltinCallExpression(
-                    "Global",
-                    "__qin_call__",
-                    arguments);
+            return ascribeModuleFunctionReturnType(
+                    calleeIdentifierName,
+                    new QinIrBuiltinCallExpression("Global", "__qin_call__", arguments),
+                    classContext,
+                    locals);
         }
         if (!(callExpression.callee() instanceof MemberExpression memberExpression)) {
             throw qjsError(
@@ -7850,10 +7909,11 @@ final class QinDeclarationIrLowerer {
                     javaImportLookup,
                     classContext,
                     locals));
-            return new QinIrBuiltinCallExpression(
-                    "Global",
-                    "__qin_call__",
-                    arguments);
+            return ascribeModuleFunctionReturnType(
+                    calleeIdentifierName,
+                    new QinIrBuiltinCallExpression("Global", "__qin_call__", arguments),
+                    classContext,
+                    locals);
         }
         if (!"MemberExpression".equals(QinSlimeFrontendAdapter.simpleName(callee))) {
             throw qjsError(

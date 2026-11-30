@@ -2,12 +2,14 @@ package com.qin.lang.pipeline.cfa;
 
 import com.qin.lang.ir.QinJavaSdkAliasSupport;
 import com.qin.lang.ir.QinIrBuiltinCallExpression;
+import com.qin.lang.ir.QinIrBooleanLiteral;
 import com.qin.lang.ir.QinIrClassDeclaration;
 import com.qin.lang.ir.QinIrConstDeclaration;
 import com.qin.lang.ir.QinIrExpression;
 import com.qin.lang.ir.QinIrExpressionStatement;
 import com.qin.lang.ir.QinIrIdentifierReference;
 import com.qin.lang.ir.QinIrObjectLiteral;
+import com.qin.lang.ir.QinIrNumberLiteral;
 import com.qin.lang.ir.QinIrProgram;
 import com.qin.lang.ir.QinIrStringLiteral;
 import com.qin.lang.module.resolver.QinLinkedModuleSection;
@@ -522,7 +524,17 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
             return;
         }
         QinIrExpression value = resolveDeclarationValue(call.arguments().get(1), declarations);
-        if (value instanceof QinIrObjectLiteral) {
+        if (value instanceof QinIrObjectLiteral
+                || value instanceof QinIrNumberLiteral
+                || value instanceof QinIrBooleanLiteral
+                || value instanceof QinIrStringLiteral) {
+            values.putIfAbsent(slotName, value);
+        }
+        if (value instanceof QinIrBuiltinCallExpression makeFunction
+                && "Global".equals(makeFunction.receiverName())
+                && "__qin_make_function__".equals(makeFunction.methodName())
+                && makeFunction.arguments().size() == 1
+                && makeFunction.arguments().get(0) instanceof QinIrObjectLiteral) {
             values.putIfAbsent(slotName, value);
         }
     }
