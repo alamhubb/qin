@@ -32,6 +32,21 @@ public final class QinRegExpJvmSmokeTestMain {
                 const lookbehind = /(?<=b)a/y;
                 lookbehind.lastIndex = 1;
                 const replaced = 'abc'.replace(/(b)/, '<$1>');
+                const named = /(?<word>a)(?<tail>b)?/.exec('za');
+                const namedMatch = 'za'.match(/(?<word>a)/);
+                const plainMatch = /a/.exec('za');
+                const globalMatch = 'za'.match(/(?<word>a)/g);
+                const namedReplace = 'za'.replace(/(?<word>a)(?<tail>b)?/, '<$<word>:$<tail>:$<unknown>>');
+                const callbackReplace = 'za'.replace(/(?<word>a)(?<tail>b)?/,
+                    (whole, word, tail, offset, text, groups) =>
+                        whole === word && tail === null && offset === 1 && text === 'za' &&
+                            groups.word === 'a' && groups.tail === null ? 'ok' : 'bad');
+                const plainCallback = 'za'.replace(/(a)/,
+                    (whole, word, offset, text) => whole === word && offset === 1 && text === 'za' ? 'ok' : 'bad');
+                function localNamedMatch() {
+                    const local = /(?<value>a)/.exec('ba');
+                    return local.groups.value === 'a' && local.index === 1 && local.input === 'ba';
+                }
                 function invalidEscape() {
                     try { RegExp.escape(null); return false; }
                     catch (error) { return error.message.includes('RegExp.escape'); }
@@ -50,6 +65,14 @@ public final class QinRegExpJvmSmokeTestMain {
                     'aab'.match(/(a)/g)[1] === 'a',
                     'aa'.match(/a/gy).length === 2, 'ab'.match(/(?:)/gy).length === 3,
                     replaced === 'a<b>c', 'aba'.replace(/a/g, 'x') === 'xbx',
+                    named.length === 3 && named[0] === 'a' && named[1] === 'a' && named[2] === null,
+                    named.index === 1 && named.input === 'za',
+                    named.groups.word === 'a' && named.groups.tail === null,
+                    namedMatch[0] === 'a' && namedMatch.groups.word === 'a' && namedMatch.index === 1,
+                    plainMatch.groups === null && plainMatch.index === 1 && plainMatch.input === 'za',
+                    globalMatch[0] === 'a' && globalMatch.groups === null && globalMatch.index === null,
+                    namedReplace === 'z<a::>', 'a'.replace(/(a)/, '$<word>') === '$<word>',
+                    callbackReplace === 'zok', plainCallback === 'zok', localNamedMatch(),
                     new RegExp(RegExp.escape('\\u000b')).test('\\u000b'),
                     !new RegExp(RegExp.escape('\\u000b')).test('\\n')
                 ];
@@ -61,7 +84,7 @@ public final class QinRegExpJvmSmokeTestMain {
         try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
                 QinRegExpJvmSmokeTestMain.class.getClassLoader())) {
             Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
-            require(result instanceof List<?> && ((List<?>) result).size() == 25, "Unexpected result " + result);
+            require(result instanceof List<?> && ((List<?>) result).size() == 36, "Unexpected result " + result);
             List<?> assertions = (List<?>) result;
             for (int index = 0; index < assertions.size(); index++) {
                 require(Boolean.TRUE.equals(assertions.get(index)), "RegExp case " + (index + 1) + " failed: " + assertions);
@@ -76,7 +99,7 @@ public final class QinRegExpJvmSmokeTestMain {
         require(QinViteCompiler.compileQinModule(root, entry, "export const matcher = /a/d;",
                 SlimeGenerator.OutputLanguage.JAVASCRIPT).code().code().contains("/a/d"),
                 "The browser target must retain its RegExp flag");
-        System.out.println("QinRegExpJvmSmokeTestMain passed 25 execution, 9 escape, and 6 compile rejection checks.");
+        System.out.println("QinRegExpJvmSmokeTestMain passed 36 execution, 9 escape, and 6 compile rejection checks.");
     }
 
     private static void rejectLiteral(Path root, String literal, String messagePart) throws Exception {

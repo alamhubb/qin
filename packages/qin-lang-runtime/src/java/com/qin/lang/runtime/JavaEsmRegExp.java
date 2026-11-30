@@ -2,7 +2,9 @@ package com.qin.lang.runtime;
 
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -123,7 +125,7 @@ public final class JavaEsmRegExp {
     Object match(String text) {
         if (flags.indexOf('g') < 0) {
             Matcher matcher = find(text);
-            return matcher == null ? null : matchResult(matcher);
+            return matcher == null ? null : new MatchArray(matcher, text);
         }
         lastIndex = 0;
         Matcher matcher = pattern.matcher(text);
@@ -158,7 +160,7 @@ public final class JavaEsmRegExp {
             StringBuffer buffer = new StringBuffer();
             boolean replaceAll = flags.indexOf('g') >= 0;
             while (matcher.find()) {
-                matcher.appendReplacement(buffer, Matcher.quoteReplacement(callReplacement(replacement, matcher)));
+                matcher.appendReplacement(buffer, Matcher.quoteReplacement(callReplacement(replacement, matcher, text)));
                 if (!replaceAll) {
                     break;
                 }
@@ -167,10 +169,11 @@ public final class JavaEsmRegExp {
             return buffer.toString();
         }
         String replacementText = replacement == null ? "" : String.valueOf(replacement);
+        Map<String, Integer> namedGroups = pattern.namedGroups();
         boolean replaceAll = flags.indexOf('g') >= 0;
         StringBuffer buffer = new StringBuffer();
         while (matcher.find()) {
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(expandReplacement(replacementText, matcher)));
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(expandReplacement(replacementText, matcher, namedGroups)));
             if (!replaceAll) {
                 break;
             }
@@ -179,7 +182,8 @@ public final class JavaEsmRegExp {
         return buffer.toString();
     }
 
-    private static String expandReplacement(String replacementText, Matcher matcher) {
+    private static String expandReplacement(String replacementText, Matcher matcher,
+            Map<String, Integer> namedGroups) {
         StringBuilder out = new StringBuilder(replacementText.length());
         for (int i = 0; i < replacementText.length(); i++) {
             char ch = replacementText.charAt(i);
@@ -197,6 +201,20 @@ public final class JavaEsmRegExp {
                 out.append(matcher.group());
                 i++;
                 continue;
+            }
+            if (next == '<' && !namedGroups.isEmpty()) {
+                int end = replacementText.indexOf('>', i + 2);
+                if (end >= 0) {
+                    Integer groupIndex = namedGroups.get(replacementText.substring(i + 2, end));
+                    if (groupIndex != null) {
+                        String group = matcher.group(groupIndex);
+                        if (group != null) {
+                            out.append(group);
+                        }
+                    }
+                    i = end;
+                    continue;
+                }
             }
             if (Character.isDigit(next)) {
                 int groupIndex = next - '0';
@@ -271,8 +289,9 @@ public final class JavaEsmRegExp {
 
     private Object exec(Object[] args) {
         requireArgRange("RegExp.exec", args, 1, 1);
-        Matcher matcher = find(String.valueOf(args[0]));
-        return matcher == null ? null : matchResult(matcher);
+        String text = String.valueOf(args[0]);
+        Matcher matcher = find(text);
+        return matcher == null ? null : new MatchArray(matcher, text);
     }
 
     private Matcher find(String text) {
@@ -304,24 +323,43 @@ public final class JavaEsmRegExp {
         return matcher.region(start, end).useAnchoringBounds(false).useTransparentBounds(true).lookingAt();
     }
 
-    private Object matchResult(Matcher matcher) {
-        List<Object> result = new ArrayList<>();
-        result.add(matcher.group());
-        for (int i = 1; i <= matcher.groupCount(); i++) {
-            result.add(matcher.group(i));
+    static final class MatchArray extends ArrayList<Object> {
+        final int index;
+        final String input;
+        final Map<String, Object> groups;
+
+        MatchArray(Matcher matcher, String input) {
+            super(matcher.groupCount() + 1);
+            for (int index = 0; index <= matcher.groupCount(); index++) {
+                add(matcher.group(index));
+            }
+            this.index = matcher.start();
+            this.input = input;
+            this.groups = namedCaptures(matcher);
         }
-        return result;
+    }
+
+    private static Map<String, Object> namedCaptures(Matcher matcher) {
+        Map<String, Integer> names = matcher.namedGroups();
+        if (names.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> groups = new LinkedHashMap<>();
+        names.entrySet().stream().sorted(Map.Entry.comparingByValue())
+                .forEach(entry -> groups.put(entry.getKey(), matcher.group(entry.getValue())));
+        return groups;
     }
 
     private static boolean isCallable(Object value) {
         return JavaEsmGlobal.isRuntimeCallable(value);
     }
 
-    private static String callReplacement(Object replacement, Matcher matcher) {
-        List<Object> args = new ArrayList<>();
-        args.add(matcher.group());
-        for (int i = 1; i <= matcher.groupCount(); i++) {
-            args.add(matcher.group(i));
+    private static String callReplacement(Object replacement, Matcher matcher, String text) {
+        MatchArray args = new MatchArray(matcher, text);
+        args.add(args.index);
+        args.add(args.input);
+        if (args.groups != null) {
+            args.add(args.groups);
         }
         Object result = JavaEsmGlobal.callRuntimeCallable(replacement, args.toArray());
         return result == null ? "" : String.valueOf(result);

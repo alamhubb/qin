@@ -16,6 +16,14 @@ public final class JavaEsmArray {
         if ("length".equals(name)) {
             return list.size();
         }
+        if (list instanceof JavaEsmRegExp.MatchArray match) {
+            switch (name) {
+                case "index": return match.index;
+                case "input": return match.input;
+                case "groups": return match.groups;
+                default: break;
+            }
+        }
         int index = toIndex(property);
         return index >= 0 && index < list.size() ? list.get(index) : null;
     }

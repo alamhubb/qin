@@ -96,7 +96,7 @@ Related documents:
 - `Map` and `Set`: Qin runtime object implementations with identity-aware key handling. `QinMapEntriesAndNullSmokeTestMain` verifies Map entry construction, duplicate-key updates, keys/values/entries, for-of, forEach, null keys/values, copy construction and deletion through emitted `.class` execution.
 - Set-to-Set `union`, `intersection`, `difference`, `symmetricDifference`, `isSubsetOf`, `isSupersetOf`, `isDisjointFrom` are verified through emitted `.class` execution by `QinSetOperationsSmokeTestMain`. Operations preserve receiver insertion order and return new sets. Inputs use Qin Set objects.
 - `Date.now`.
-- `RegExp`: verified `escape`, selected literal and replace/capture paths, and `g/y` match position. `QinRegExpJvmSmokeTestMain` runs the emitted `.class` and checks null results and UTF-16 escaping.
+- `RegExp`: verified `escape`, selected literal and replace/capture paths, and `g/y` match position. `QinRegExpJvmSmokeTestMain` runs the emitted `.class` and checks null results, UTF-16 escaping, ordinary named captures, match metadata, named replacement text and callback arguments.
 - Invalid JVM RegExp literals report `QIN_JS_UNSUPPORTED_REGEXP_LITERAL`. The smoke covers duplicate group names, unknown or duplicate flags, malformed patterns and exact source positions. Browser output retains browser flags.
 - `Error`, `TypeError`, `RangeError`, and selected error-message behavior.
 - `Symbol.iterator` and `Symbol.hasInstance` have selected runtime paths. Advanced Symbol source shapes are rejected with `QIN_JS_UNSUPPORTED_SYMBOL`.
