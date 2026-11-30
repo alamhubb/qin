@@ -178,6 +178,59 @@ For JVM this means:
 - Qin runtime does not need Node-style microtask queues as the foundational abstraction
 - Qin async execution can be efficient and natural on the JVM
 
+### 7.1 Browser calls to Qin controllers
+
+A browser call to an imported Qin Spring controller has the same direct-style
+source API as a local Qin call. Given a controller method returning `T`, its
+frontend call expression has type `T`. For example:
+
+```qin
+import { BalanceController } from "../main/BalanceController.qin"
+
+export function refresh() {
+  loading.value = true
+  error.value = ""
+  try {
+    config.value = BalanceController.config()
+    report.value = BalanceController.balances()
+    if (report.value.error) {
+      error.value = report.value.error
+    }
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    loading.value = false
+  }
+}
+```
+
+Each call suspends the current Qin execution until the HTTP response is ready.
+Subsequent statements in that execution run in source order. A request failure
+throws at the call site, and `catch` and `finally` retain their ordinary semantics.
+The browser can render and process events while a request is pending.
+
+Implementation target:
+
+- Qin's semantic analysis resolves the controller binding and records that
+  a call can suspend. This fact follows the resolved import binding, including
+  aliases, and propagates through calls between Qin functions and modules.
+  The Qin-level return type stays the declared result type.
+- Browser code generation lowers suspension to asynchronous JavaScript. Startup
+  and event handlers enter the generated code through the frontend runtime.
+  An ordinary Qin wrapper around a controller call requires no `async` or
+  `await` in its source or in its Qin callers.
+- QinWeb keeps its existing asynchronous HTTP transport and obtains routes from
+  Spring MVC at runtime. Explicit JavaScript interop retains its real Promise
+  types. Passing a suspending Qin function to a host callback that requires
+  an immediate value, such as a sort comparator, is a compile-time error.
+- IDEA should show the Qin method's result type. Vite development and production
+  builds share the lowering. Acceptance should cover the balance page's first
+  load and refresh click, ordered HTTP calls, error handling, and a cross-module
+  wrapper that returns the resolved value to another Qin caller.
+
+The current QinWeb browser proxy returns a JavaScript Promise. The compile-time
+behavior above is a design target.
+
 ## 8. Spring Direction
 
 For Spring integration, the preferred order is:
