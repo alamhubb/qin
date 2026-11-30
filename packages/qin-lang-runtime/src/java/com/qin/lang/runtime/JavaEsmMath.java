@@ -23,6 +23,14 @@ public final class JavaEsmMath {
         return Math.ceil(requireNumber(value, "Math.ceil"));
     }
 
+    public static Object max() {
+        return Double.NEGATIVE_INFINITY;
+    }
+
+    public static Object max(Object value) {
+        return requireNumber(value, "Math.max");
+    }
+
     public static Object max(Object left, Object right) {
         return Math.max(requireNumber(left, "Math.max"), requireNumber(right, "Math.max"));
     }
@@ -33,6 +41,14 @@ public final class JavaEsmMath {
             result = Math.max(result, requireNumber(value, "Math.max"));
         }
         return result;
+    }
+
+    public static Object min() {
+        return Double.POSITIVE_INFINITY;
+    }
+
+    public static Object min(Object value) {
+        return requireNumber(value, "Math.min");
     }
 
     public static Object min(Object left, Object right) {
@@ -48,7 +64,15 @@ public final class JavaEsmMath {
     }
 
     public static Object round(Object value) {
-        return (double) Math.round(requireNumber(value, "Math.round"));
+        double number = requireNumber(value, "Math.round");
+        if (!Double.isFinite(number) || number == 0.0 || Math.abs(number) >= 0x1.0p52) {
+            return number;
+        }
+        if (number >= -0.5 && number < 0) {
+            return -0.0;
+        }
+        double floor = Math.floor(number);
+        return number - floor >= 0.5 ? floor + 1 : floor;
     }
 
     public static Object trunc(Object value) {

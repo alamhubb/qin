@@ -1,7 +1,10 @@
 package com.qin.runtime.core;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -66,7 +69,44 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
                 Map.entry("regex-optional-match", "\"abc\".match(/(b)/)[1] === \"b\""),
                 Map.entry("math-trunc", "Math.trunc(-1.8) === -1"),
                 Map.entry("math-round-negative", "Math.round(-1.5) === -1"),
-                Map.entry("error-finally-return", "(() => { try { return 42; } finally { const x=1; } })() === 42"))) {
+                Map.entry("error-finally-return", "(() => { try { return 42; } finally { const x=1; } })() === 42"),
+                Map.entry("string-length-utf16", "\"a😀\".length === 3 && \"\".length === 0"),
+                Map.entry("string-slice-bounds", "\"hello\".slice(-4,-1) === \"ell\" && \"hello\".slice(4,2) === \"\" && \"hello\".slice(99) === \"\""),
+                Map.entry("string-includes-offset", "\"hello\".includes(\"ell\", 1) && !\"hello\".includes(\"ell\",2) && \"hello\".includes(\"\",50)"),
+                Map.entry("string-start-end-positions", "\"hello\".startsWith(\"ell\",1) && \"hello\".endsWith(\"el\",3) && !\"hello\".endsWith(\"el\",5)"),
+                Map.entry("string-split-limit", "\"a,b,c\".split(\",\",2).join(\":\") === \"a:b\" && \"a,b\".split(\",\",1)[0] === \"a\""),
+                Map.entry("string-split-empty", "\"\".split(\",\").length === 1 && \"a,\".split(\",\").length === 2 && \"a,b\".split(\",\",0).length === 0"),
+                Map.entry("string-split-empty-separator", "\"abc\".split(\"\").join(\":\") === \"a:b:c\" && \"abc\".split().length === 1"),
+                Map.entry("string-replace-miss", "\"aab\".replace(\"z\",\"x\") === \"aab\" && \"\".replace(\"\",\"x\") === \"x\""),
+                Map.entry("array-push-empty", "(() => { const a=[]; return a.push() === 0 && a.push(0,false,null) === 3 && a.pop() === null && a.length === 2; })()"),
+                Map.entry("array-slice-negative", "[1,2,3].slice(-2,-1).join(\",\") === \"2\" && [1,2].slice(9).length === 0"),
+                Map.entry("array-slice-copy", "(() => { const a=[1]; const b=a.slice(); b[0]=2; return a[0] === 1 && b[0] === 2; })()"),
+                Map.entry("array-map-index-source", "[2,3].map((value,index,source) => value + index + source.length).join(\",\") === \"4,6\""),
+                Map.entry("array-map-empty", "[].map(x => x).length === 0"),
+                Map.entry("array-filter-truth", "[0,1,2].filter(x => x).join(\",\") === \"1,2\" && [].filter(x => true).length === 0"),
+                Map.entry("array-find-missing", "[1,2].find(x => x === 8) === null && [0].find(x => true) === 0"),
+                Map.entry("array-some-short-circuit", "(() => { let calls=0; const found=[1,2,3].some(n => { calls++; return n===2; }); return found && calls===2; })()"),
+                Map.entry("array-every-short-circuit", "(() => { let calls=0; const result=[1,2,3].every(n => { calls++; return n<2; }); return !result && calls===2; })()"),
+                Map.entry("array-reduce-without-initial", "[1,2,3].reduce((a,b) => a+b) === 6"),
+                Map.entry("array-reduce-empty-rejected", "(() => { try { [].reduce((a,b) => a+b); return false; } catch (error) { return error.message.includes(\"empty array\"); } })()"),
+                Map.entry("array-map-callback-rejected", "(() => { try { [1].map(null); return false; } catch (error) { return error.message.includes(\"callback\"); } })()"),
+                Map.entry("map-missing-and-null", "(() => { const m=new Map(); m.set(\"n\",null); return m.has(\"n\") && m.get(\"n\") === null && m.get(\"missing\") === null && !m.has(\"missing\") && !m.delete(\"missing\") && m.delete(\"n\") && m.size===0; })()"),
+                Map.entry("map-update-order", "(() => { const m=new Map([[\"a\",1],[\"b\",2]]); return m.set(\"a\",3) === m && m.keys().join(\",\") === \"a,b\" && m.values().join(\",\") === \"3,2\"; })()"),
+                Map.entry("map-object-identity", "(() => { const m=new Map(); const a={n:1}; m.set(a,2); return m.get(a) === 2 && m.get({n:1}) === null; })()"),
+                Map.entry("set-empty-and-duplicate", "(() => { const s=new Set(); return s.size===0 && !s.delete(0) && s.add(0)===s && s.add(0)===s && s.has(0) && s.size===1; })()"),
+                Map.entry("set-forof-order", "(() => { const s=new Set([2,1,2]); let text=\"\"; for (const x of s) text+=x; return text===\"21\"; })()"),
+                Map.entry("json-scalars-and-array", "JSON.parse(\"null\") === null && JSON.parse(\"false\") === false && JSON.parse(\"[null,2]\")[0] === null && JSON.stringify([null,2]) === \"[null,2]\""),
+                Map.entry("json-parse-rejected", "(() => { try { JSON.parse(\"[1]x\"); return false; } catch (error) { return error.message.includes(\"trailing\"); } })()"),
+                Map.entry("json-cycle-rejected", "(() => { const a={}; a.self=a; try { JSON.stringify(a); return false; } catch (error) { return error.message.includes(\"circular\"); } })()"),
+                Map.entry("json-nonfinite", "JSON.stringify([1/0, Math.sqrt(-1)]) === \"[null,null]\""),
+                Map.entry("math-round-special", "1 / Math.round(-0.1) === -1 / 0 && Math.round(1/0) === 1/0 && Number.isNaN(Math.round(Math.sqrt(-1)))"),
+                Map.entry("math-large-round", "Math.round(1e20) === 1e20 && Math.round(0.49999999999999994) === 0"),
+                Map.entry("math-variadic", "Math.min(4,-2,7) === -2 && Math.max(2,9,1) === 9 && Math.min(3) === 3 && Math.max(6) === 6 && Math.min() === 1/0 && Math.max() === -1/0"),
+                Map.entry("math-transcendental", "Math.sin(0) === 0 && Math.cos(0) === 1 && Math.tan(0) === 0 && Math.exp(0) === 1 && Math.log(1) === 0"),
+                Map.entry("math-random-range", "(() => { const x = Math.random(); return x >= 0 && x < 1; })()"),
+                Map.entry("math-invalid-rejected", "(() => { try { Math.sqrt(\"no\"); return false; } catch (error) { return error.message.includes(\"numeric value\"); } })()"),
+                Map.entry("error-kinds", "(() => { try { throw new RangeError(\"bounds\"); } catch (error) { return error.name === \"RangeError\" && error.message === \"bounds\"; } })()"),
+                Map.entry("console-basic", "(() => { console.log(\"qin-stdout\", 7); console.debug(\"qin-debug\"); console.info(\"qin-info\"); console.warn(\"qin-warning\", null); console.error(\"qin-error\"); return true; })()"))) {
             cases.put(entry.getKey(), entry.getValue());
         }
         Path root = Files.createTempDirectory("qin-core-feature-acceptance-");
@@ -79,19 +119,37 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
             throw new IllegalStateException("Expected JVM class output");
         }
         Object result;
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[] {request.classOutputDir().toUri().toURL()},
-                QinCoreFeatureAcceptanceSmokeTestMain.class.getClassLoader())) {
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
+        PrintStream previousOut = System.out;
+        PrintStream previousErr = System.err;
+        try (var capturedOut = new PrintStream(stdout, true, StandardCharsets.UTF_8);
+                var capturedErr = new PrintStream(stderr, true, StandardCharsets.UTF_8);
+                URLClassLoader loader = new URLClassLoader(
+                        new URL[] {request.classOutputDir().toUri().toURL()},
+                        QinCoreFeatureAcceptanceSmokeTestMain.class.getClassLoader())) {
+            System.setOut(capturedOut);
+            System.setErr(capturedErr);
             result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
+        } finally {
+            System.setOut(previousOut);
+            System.setErr(previousErr);
+        }
+        String output = stdout.toString(StandardCharsets.UTF_8);
+        String errors = stderr.toString(StandardCharsets.UTF_8);
+        if (!output.contains("qin-stdout 7") || !output.contains("qin-debug") || !output.contains("qin-info")
+                || !errors.contains("qin-warning null") || !errors.contains("qin-error")) {
+            throw new IllegalStateException("Unexpected console output: stdout=" + output + ", stderr=" + errors);
         }
         if (!(result instanceof List<?> values) || values.size() != cases.size()) {
             throw new IllegalStateException("Unexpected acceptance results: " + result);
         }
-        int index = 0;
-        for (String name : cases.keySet()) {
-            if (!Boolean.TRUE.equals(values.get(index++))) {
-                throw new IllegalStateException("Acceptance case failed: " + name);
-            }
+        List<String> names = List.copyOf(cases.keySet());
+        List<String> failed = java.util.stream.IntStream.range(0, values.size())
+                .filter(index -> !Boolean.TRUE.equals(values.get(index)))
+                .mapToObj(names::get).toList();
+        if (!failed.isEmpty()) {
+            throw new IllegalStateException("Acceptance cases failed: " + failed);
         }
         System.out.println("QinCoreFeatureAcceptanceSmokeTestMain passed " + cases.size() + " cases.");
     }

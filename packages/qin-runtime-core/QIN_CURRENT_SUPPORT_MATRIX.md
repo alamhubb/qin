@@ -86,7 +86,7 @@ Related documents:
 
 ### Verified / Supported
 
-- `console.log`.
+- `console.log`, `debug`, `info`, `warn`, and `error` are verified on emitted JVM classes. The first three use JVM stdout and the last two use stderr. See the [per-method JVM checks](../../docs/spec/jvm-js-subset.md#common-jvm-built-ins).
 - `Math`: selected numeric functions such as `random`, `abs`, `floor`, `ceil`, `max`, `min`, `round`, `trunc`, `pow`, `sqrt`, `sin`, `cos`, `tan`, `log`, `exp`.
 - `JSON.parse` and `JSON.stringify`, including selected replacer behavior.
 - `Number`: `parseInt`, `parseFloat`, `isNaN`, `isFinite`, `isInteger`, `isSafeInteger`.

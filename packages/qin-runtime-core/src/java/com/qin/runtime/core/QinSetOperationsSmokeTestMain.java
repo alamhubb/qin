@@ -29,7 +29,11 @@ public final class QinSetOperationsSmokeTestMain {
                 const otherIdentities = new Set([sameShape, null]);
                 const identityUnion = identities.union(otherIdentities);
                 const identityIntersection = identities.intersection(otherIdentities);
-                export const result = joinedValues === '1|2.5|0|true||text'
+                function rejectsUnsupportedOperand() {
+                    try { first.union([1, 2]); return false; }
+                    catch (error) { return true; }
+                }
+                export const result = rejectsUnsupportedOperand() && joinedValues === '1|2.5|0|true||text'
                     && [].join() === '' && [1, 2].join(0) === '102' && joined.size === 4 && [...joined].join(',') === '1,2,3,4'
                     && overlap.size === 1 && overlap.has(3)
                     && removed.size === 2 && removed.has(1) && removed.has(2)

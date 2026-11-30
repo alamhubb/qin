@@ -3,7 +3,6 @@ package com.qin.lang.runtime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Phase-1 String builtin helpers for Qin's Java-backed ESM runtime.
@@ -189,12 +188,15 @@ final class JavaEsmString {
             }
             return result;
         }
-        String[] parts = text.split(Pattern.quote(separator), limit == Integer.MAX_VALUE ? -1 : limit);
-        for (String part : parts) {
-            if (result.size() == limit) {
+        int partStart = 0;
+        while (result.size() < limit) {
+            int end = text.indexOf(separator, partStart);
+            if (end < 0) {
+                result.add(text.substring(partStart));
                 break;
             }
-            result.add(part);
+            result.add(text.substring(partStart, end));
+            partStart = end + separator.length();
         }
         return result;
     }

@@ -10304,10 +10304,13 @@ public final class JavaEsmGlobal {
                     ? adaptVarArgs(args, method.getParameterTypes())
                     : coerceArguments(args, method.getParameterTypes());
             return method.invoke(null, invokeArgs);
-        } catch (IllegalAccessException | InvocationTargetException error) {
-            throw new IllegalArgumentException(
-                    "Failed to invoke builtin namespace method: " + builtinName + "." + methodName,
-                    error);
+        } catch (InvocationTargetException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            if (cause instanceof Error failure) throw failure;
+            throw new IllegalArgumentException("Failed to invoke " + builtinName + "." + methodName, cause);
+        } catch (IllegalAccessException error) {
+            throw new IllegalArgumentException("Cannot access " + builtinName + "." + methodName, error);
         }
     }
 

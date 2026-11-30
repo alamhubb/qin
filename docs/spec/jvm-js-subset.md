@@ -25,7 +25,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 
 目标为附件建议中的同步、JS/TS 风格 Qin JVM 语言能力。每个支持项需要通过正常构建入口生成 `.class`，加载执行并断言结果。拒绝项需要验证编译期诊断。浏览器宿主 API、Node 宿主和完整 ECMAScript 动态运行语义位于本目标范围之外。
 
-总进度按已完整验收的里程碑权重求和。单个样例通过记录为证据，里程碑所有门槛通过后计入权重。当前总进度为 **15%**，更新时间为 2026-12-01。
+总进度按已完整验收的里程碑权重求和。单个样例通过记录为证据，里程碑所有门槛通过后计入权重。当前总进度为 **30%**，更新时间为 2026-12-01。
 
 | 里程碑 | 权重 | 完成门槛 | 当前证据及状态 |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | 基础语法与控制流 | 15% | 附件常用语法逐项覆盖，函数模型和声明方法的可选访问、控制流均实际执行 | 51 项核心样例、声明属性可选链 9 项及可选索引/接收者调用 16 项通过，可空函数调用 15 项、连续链 33 项及类型化回调返回值 32 项通过，完整函数与控制流边界待补 |
 | 类型及 JVM 类结构 | 15% | 类型标注、别名、泛型、继承、真实接口及实现、可空服务样例通过 | 跨模块接口 13 组、类型别名 44 项、泛型类和接口签名及特化桥接通过，泛型函数与方法、构造调用和别名约束检查待补 |
 | 静态模块 | 10% | 命名、默认、别名、跨模块类型、再导出及 JSON 导入覆盖同行和分行声明 | 同行/分行及 JSON 18 项、跨模块接口 13 组和跨模块别名 14 项通过，类型命名空间、同名类和接口隔离及类型专用 export-all 待补 |
-| 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 核心样例、Set 七方法、Map null entries、JSON 组合调用通过，边界账本待补 |
+| 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 88 项核心及边界样例、Set 七方法、Map 空值与遍历、正则专项通过，见 Common JVM built-ins |
 | Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | Java 泛型的字段、构造器、方法与接口访问器签名通过反射和执行验收，整体验收待补 |
 | 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM 与浏览器生成代码通过缺参、简单默认参数、属性与集合未命中、普通无值返回。复杂参数、数值及对象规则继续验收 |
 | 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 已验收。54 项 .class 执行、9 项转义、6 项字面量和 2 项直接构造编译拒绝通过，边界见下方正则说明 |
@@ -125,6 +125,26 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects.toString 使用 null-only 可接受的值表达式。Objects.toString 使用剩余参数保留单参重载与显式 null 默认值的差别。`QinJsBackendJavaObjectsSmokeTestMain` 检查 String/Integer/Long/Arrays/Objects 生成源码通过 null-only AST 校验，并实际执行默认值、显式 null、isNull/nonNull 的结果。
 
 扩展 Java-to-JS 回归仍有独立缺口。`QinJavaAstJsBackendMethodCallSmokeTestMain` 在补充 Subhuti 运行时依赖后暴露生成 record 字段声明丢失，`QinJsBackendJavaArraysSmokeTestMain` 暴露 Arrays.stream 重载歧义，StringBuilder 测试的构造输出断言也待核对。这些入口尚未计入完整验收。
+
+## Common JVM built-ins
+
+These cases load and run the class files emitted by the normal JVM build. The bounds below are the tested Qin contract.
+
+| API | Verified behavior |
+| --- | --- |
+| `String.length`, `slice` | Length counts UTF-16 units. Slice handles negative, out-of-bounds, reversed and omitted endpoints. |
+| `String.includes`, `startsWith`, `endsWith` | Tests cover hits, misses, an empty search string and explicit start or end positions. |
+| `String.split`, `replace`, `toUpperCase`, `toLowerCase` | Split covers strings, empty separators, trailing fields, omitted separator and limits. Replace covers the first literal occurrence, absence and an empty search. The section below covers regex operations. Case conversion has basic coverage. |
+| `Array.length`, `push`, `pop`, `slice` | Tests cover empty arrays, multiple push inputs, null elements, negative indices and independent slices. Empty pop returns null. |
+| `Array.map`, `filter`, `find`, `some`, `every`, `reduce` | Tests cover callbacks, indexes and receiver arguments, empty input, null on a failed find, short-circuiting and reduction with or without an initial value. Empty reduction without an initial value and noncallable mapper inputs fail at runtime. |
+| Array, Map and Set `for...of` | Tests execute arrays and insertion-ordered Qin collections, including Map entry destructuring. |
+| Map `get`, `set`, `has`, `delete`, `size`, `keys`, `values`, `entries`, `forEach` | Absent keys return null. `has` distinguishes absence from a stored null. Updating a key preserves its insertion position. Object keys compare by identity. Iteration during mutation and native JS iterator protocol remain outside this coverage. |
+| Set `add`, `has`, `delete`, `size` and seven set operations | Tests cover empty and duplicate entries, null, object identities and insertion order. Set operations accept Qin Set operands. The subset rejects non-Set operands. |
+| `JSON.parse`, `JSON.stringify` | Tests cover null, scalars, arrays, plain objects, malformed trailing input, circular structures and nonfinite numbers. Nonfinite numbers stringify as null. Parsed and serialized data follow Qin's conversion rules. |
+| `Math.random`, `abs`, `floor`, `ceil`, `min`, `max`, `round`, `trunc`, `pow`, `sqrt`, `sin`, `cos`, `tan`, `log`, `exp` | Tests cover basic operations, variadic min/max, negative zero, nonfinite inputs to round, large values and invalid numeric text. Full ECMAScript coercion remains outside the contract. |
+| `Error`, `RangeError`, `console.log/debug/info/warn/error` | Tests verify names, messages, propagation through catch, and console output. Log, debug and info use JVM stdout. Warn and error use stderr. Application logging levels and sinks can be configured through the application's Java logging stack. |
+
+Evidence comes from `QinCoreFeatureAcceptanceSmokeTestMain` (88 cases), `QinMapEntriesAndNullSmokeTestMain`, `QinSetOperationsSmokeTestMain` and `QinRegExpJvmSmokeTestMain`. Formal Java exception interop remains in its own acceptance milestone.
 
 ## Core Rules
 
