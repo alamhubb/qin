@@ -5,11 +5,13 @@ import com.slime.ast.AstNode;
 import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.expressions.ArrowFunctionExpression;
 import com.slime.ast.nodes.expressions.AwaitExpression;
+import com.slime.ast.nodes.expressions.CallExpression;
 import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.Literal;
 import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
+import com.slime.ast.nodes.expressions.ObjectExpression;
 import com.slime.ast.nodes.expressions.UnaryExpression;
 import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.ExportSpecifier;
@@ -39,7 +41,8 @@ public final class QinSourceSyntaxValidator {
 
     static boolean hasJvmGlobalCandidate(String source) {
         return source.contains("RegExp") || source.contains("Promise") || source.contains("globalThis")
-                || source.contains("\\u") || BROWSER_GLOBALS.stream().anyMatch(source::contains);
+                || source.contains("definePropert") || source.contains("\\u")
+                || BROWSER_GLOBALS.stream().anyMatch(source::contains);
     }
 
     public void validate(Path file, AstNode program) {
@@ -70,6 +73,8 @@ public final class QinSourceSyntaxValidator {
         if (node == null) return;
         if (jvmGlobals != null && node instanceof Identifier identifier && isJvmGlobalCandidate(identifier.name())) {
             jvmGlobals.add(identifier.name());
+        } else if (jvmGlobals != null && descriptorMethod(node) != null) {
+            jvmGlobals.add("Object");
         }
         boolean async = node instanceof FunctionDeclaration declaration && declaration.async()
                 || node instanceof FunctionExpression expression && expression.async()
@@ -123,11 +128,55 @@ public final class QinSourceSyntaxValidator {
             validateRegExpConstructor(file, expression, diagnostics);
         } else if ("globalThis".equals(name) && node instanceof MemberExpression member
                 && member.object() instanceof Identifier receiver && name.equals(receiver.name())) {
-            String property = member.computed() ? unescapedString(member.property())
-                    : member.property() instanceof Identifier identifier ? identifier.name() : null;
-            addUnsupportedGlobalDiagnostic(file, member.property(), property, diagnostics);
+            addUnsupportedGlobalDiagnostic(file, member.property(), propertyName(member.property(), member.computed()), diagnostics);
+        } else if ("Object".equals(name) && node instanceof CallExpression call) {
+            validateDescriptorCall(file, call, diagnostics);
         } else if (node instanceof Identifier identifier && name.equals(identifier.name())) {
             addUnsupportedGlobalDiagnostic(file, identifier, name, diagnostics);
+        }
+    }
+
+    private String descriptorMethod(AstNode node) {
+        if (!(node instanceof CallExpression call) || !(call.callee() instanceof MemberExpression member)
+                || !(member.object() instanceof Identifier receiver) || !"Object".equals(receiver.name())) {
+            return null;
+        }
+        String name = propertyName(member.property(), member.computed());
+        return "defineProperty".equals(name) || "defineProperties".equals(name) ? name : null;
+    }
+
+    private String propertyName(AstNode key, boolean computed) {
+        return !computed && key instanceof Identifier identifier ? identifier.name() : unescapedString(key);
+    }
+
+    private void validateDescriptorCall(Path file, CallExpression call, List<QinEsmDiagnostic> diagnostics) {
+        String method = descriptorMethod(call);
+        if ("defineProperty".equals(method) && call.arguments().size() >= 3) {
+            rejectAttributeOnlyDescriptor(file, call.arguments().get(2), diagnostics);
+        } else if ("defineProperties".equals(method) && call.arguments().size() >= 2
+                && call.arguments().get(1) instanceof ObjectExpression descriptors) {
+            for (AstNode element : descriptors.properties()) {
+                if (element instanceof Property property) {
+                    rejectAttributeOnlyDescriptor(file, property.value(), diagnostics);
+                }
+            }
+        }
+    }
+
+    private void rejectAttributeOnlyDescriptor(Path file, AstNode node, List<QinEsmDiagnostic> diagnostics) {
+        if (!(node instanceof ObjectExpression descriptor)) return;
+        boolean hasAttributes = false;
+        for (AstNode element : descriptor.properties()) {
+            if (!(element instanceof Property property)) return;
+            String name = propertyName(property.key(), property.computed());
+            if (name == null || "value".equals(name) || "get".equals(name) || "set".equals(name)) return;
+            if ("writable".equals(name) || "enumerable".equals(name) || "configurable".equals(name)) {
+                hasAttributes = true;
+            }
+        }
+        if (hasAttributes) {
+            addDiagnostic(file, node, "QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY",
+                    "Qin JVM does not apply attribute-only descriptors; use a declared field or accessor", diagnostics);
         }
     }
 

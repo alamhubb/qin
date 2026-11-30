@@ -140,6 +140,15 @@ public final class QinEsmRuntimeFeatureParserScanSmokeTestMain {
                     return new RegExp("(", "d");
                 }
                 """);
+        expectNoDiagnostic("""
+                function wrapper(Object, target) {
+                    return Object.defineProperty(target, "value", { writable: false });
+                }
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY", """
+                const object = { value: 1 };
+                Object["defineProperties"](object, { value: { enumerable: false } });
+                """);
         System.out.println("QinEsmRuntimeFeatureParserScanSmokeTestMain passed.");
     }
 

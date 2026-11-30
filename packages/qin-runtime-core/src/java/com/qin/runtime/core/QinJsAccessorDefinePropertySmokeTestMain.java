@@ -21,6 +21,7 @@ public final class QinJsAccessorDefinePropertySmokeTestMain {
                     return n.deprecate;
                   }
                 });
+                Object.defineProperty(a, "offset", { value: 1 });
                 const wrapped = a.deprecate(function(value) { return value + 1; }, "old");
                 class Box {
                   constructor(value) {
@@ -40,13 +41,13 @@ public final class QinJsAccessorDefinePropertySmokeTestMain {
                     }
                   }
                 });
-                wrapped(41) + box.computed;
+                wrapped(41) + box.computed + a.offset;
                 """;
         Path root = Files.createTempDirectory("qin-js-accessor-define-property-");
         Files.writeString(root.resolve("qin.config.js"), "{ \"name\": \"qin-js-accessor-define-property\" }\n", StandardCharsets.UTF_8);
         Object result = new QinJsPackageRunner().runModuleSource(root, source, "accessor_define_property");
-        if (!Double.valueOf(84.0d).equals(result)) {
-            throw new IllegalStateException("Expected 84, got: " + result);
+        if (!Double.valueOf(85.0d).equals(result)) {
+            throw new IllegalStateException("Expected 85, got: " + result);
         }
         System.out.println("QinJsAccessorDefinePropertySmokeTestMain OK");
     }

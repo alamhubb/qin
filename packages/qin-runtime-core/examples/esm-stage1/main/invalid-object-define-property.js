@@ -1,3 +1,3 @@
-const obj = {};
-Object.defineProperty(obj, "value", { value: 1 });
+const obj = { value: 1 };
+Object.defineProperty(obj, "value", { writable: false });
 console.log(obj.value);

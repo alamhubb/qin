@@ -37,7 +37,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | Java 泛型的字段、构造器、方法与接口访问器签名通过反射和执行验收，整体验收待补 |
 | 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM null 样例通过，前端语义及数值规则待补 |
 | 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 36 项 .class 执行、9 项转义和 6 项非法字面量编译拒绝已验收，普通命名捕获和替换已验收，直接构造新增 2 项编译拒绝和 1 项运行时检查，其余正则边界待补 |
-| 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 16 例有 15 例得到预期诊断，Object.defineProperty 样例编译成功。直接 Promise 和浏览器宿主新增 12 项 JVM 拒绝及浏览器生成验证，动态对象行为待验收 |
+| 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 16 例全部通过，覆盖仅改变属性标志的 Object.defineProperty。直接 Promise 和浏览器宿主另有 12 项 JVM 拒绝及浏览器生成验证，其余动态对象行为待验收 |
 | 文档及最终回归 | 5% | 规范、支持矩阵和旧说明一致，全部登记验收串行通过，修改提交推送 | 进行中 |
 
 后续顺序为声明方法的空值访问、真实接口、静态模块、内置方法边界、Java 互操作、跨目标空值与数字规则、正则与拒绝诊断、最终回归。此表是该目标的进度依据。
@@ -212,7 +212,7 @@ Qin JVM JS 子集遵循以下规则：
 - `Reflect`
 - CommonJS `require`
 - `arguments`
-- `Object.defineProperty`
+- `Object.defineProperty`、`Object.defineProperties` 的完整描述符语义。仅改变 `writable`、`enumerable` 或 `configurable` 的内置方法字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。局部工具链仍可使用已验收的简单 `value` 和 getter 形态。
 - 修改内建 prototype，例如 `Array.prototype.x = ...`
 - `WeakMap`
 - `WeakSet`

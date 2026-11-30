@@ -2381,7 +2381,7 @@ public final class JavaEsmGlobal {
         }
         Object expandoValue = instanceExpandoProperty(target, name);
         if (expandoValue != BUILTIN_MISS) {
-            return normalizeRuntimeMemberValue(expandoValue);
+            return normalizeRuntimeMemberValue(JavaEsmObject.resolveStoredPropertyValue(expandoValue, target));
         }
         Object classPrototypeValue = classPrototypeProperty(target.getClass(), name);
         if (classPrototypeValue != BUILTIN_MISS) {
