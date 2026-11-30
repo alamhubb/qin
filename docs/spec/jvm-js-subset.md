@@ -37,7 +37,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | Java 泛型的字段、构造器、方法与接口访问器签名通过反射和执行验收，整体验收待补 |
 | 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM 与浏览器生成代码通过缺参、简单默认参数、属性与集合未命中、普通无值返回。复杂参数、数值及对象规则继续验收 |
 | 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 已验收。54 项 .class 执行、9 项转义、6 项字面量和 2 项直接构造编译拒绝通过，边界见下方正则说明 |
-| 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 24 例全部通过，覆盖直接动态执行、可撤销代理、括号 Reflect 与仅改变属性标志的 Object.defineProperty。直接 Promise 和浏览器宿主另有 12 项 JVM 拒绝及浏览器生成验证，其余动态对象行为待验收 |
+| 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 32 例全部通过，覆盖动态内置全局的直接引用和别名、可静态确定的 globalThis 键、可撤销代理、括号 Reflect 与仅改变属性标志的 Object.defineProperty。直接 Promise 和浏览器宿主另有 12 项 JVM 拒绝及浏览器生成验证，其余动态对象行为待验收 |
 | 文档及最终回归 | 5% | 规范、支持矩阵和旧说明一致，全部登记验收串行通过，修改提交推送 | 进行中 |
 
 后续顺序为声明方法的空值访问、真实接口、静态模块、内置方法边界、Java 互操作、跨目标空值与数字规则、正则与拒绝诊断、最终回归。此表是该目标的进度依据。
@@ -265,6 +265,8 @@ Qin JVM JS 子集遵循以下规则：
 
 这些能力不是永久不能实现，而是不进入默认强类型 JVM 子集。只有当 Qin 有明确 IR、类型边界和 runtime SDK 语义时，才能作为独立能力重新评估。
 
+2026-12-01 直接内置全局引用、赋值给别名及从 globalThis 用字面量或常量字符串拼接读取的形态进入 JVM 诊断。局部同名绑定通过正常构建并执行。32 项拒绝及五个回归入口通过，总验收进度 55% → 55%。运行时才确定的全局键及其他对象动态语义继续验收。
+
 ## Proxy Policy
 
 Qin JVM 子集不支持 JS `Proxy`。
@@ -339,7 +341,7 @@ service.findUser(id)
 
 Qin dev server 可以服务前端项目，但浏览器代码不等于 Qin JVM 子集。
 
-JVM 输入使用未被局部绑定遮蔽的 `Promise` 时报告 `QIN_JS_UNSUPPORTED_PROMISE`。`document`、`window`、`fetch` 和已登记的其他宿主全局引用报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。直接 `globalThis.name` 或 `globalThis['name']` 使用同一规则。浏览器 `.qin` 源码可调用宿主 API，并遵守 Qin 同步语法。
+JVM 输入使用未被局部绑定遮蔽的 `Promise` 时报告 `QIN_JS_UNSUPPORTED_PROMISE`。`document`、`window`、`fetch` 和已登记的其他宿主全局引用报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。直接 `globalThis.name`、`globalThis['name']` 与静态字符串拼接键使用同一规则。浏览器 `.qin` 源码可调用宿主 API，并遵守 Qin 同步语法。
 
 例如 Vue 3 依赖浏览器 `Proxy` 实现响应式系统。只要 Vue runtime 在浏览器里运行，就不受 Qin JVM `Proxy` 禁用规则影响。
 

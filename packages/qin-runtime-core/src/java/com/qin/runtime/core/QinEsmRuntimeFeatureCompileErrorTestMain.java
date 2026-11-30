@@ -1,5 +1,8 @@
 package com.qin.runtime.core;
 
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
@@ -29,8 +32,8 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(root.resolve("main/invalid-generator.js"), "QIN_JS_UNSUPPORTED_GENERATOR");
         expectJvmError(root.resolve("main/invalid-symbol.js"), "QIN_JS_UNSUPPORTED_SYMBOL");
         expectJvmError(root.resolve("main/invalid-intl.js"), "QIN_JS_UNSUPPORTED_INTL");
-        Path project = java.nio.file.Files.createTempDirectory("qin-dynamic-jvm-");
-        Path source = java.nio.file.Files.createDirectories(project.resolve("main")).resolve("dynamic.qin");
+        Path project = Files.createTempDirectory("qin-dynamic-jvm-");
+        Path source = Files.createDirectories(project.resolve("main")).resolve("dynamic.qin");
         expectJvmError(source, "const value = (eval)('1');", "QIN_JS_UNSUPPORTED_EVAL");
         expectJvmError(source, "const value = Function('return 1');", "QIN_JS_UNSUPPORTED_NEW_FUNCTION");
         expectJvmError(source, "const value = Proxy.revocable({}, {});", "QIN_JS_UNSUPPORTED_PROXY");
@@ -39,11 +42,47 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(source, "delete Array.prototype.first;", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
         expectJvmError(source, "++Array.prototype.first;", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
         expectJvmError(source, "Object['setPrototypeOf']({}, {});", "QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION");
-        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed.");
+        expectJvmError(source, "const run = eval; run('1');", "QIN_JS_UNSUPPORTED_EVAL");
+        expectJvmError(source, "const Factory = Function; Factory('return 1');", "QIN_JS_UNSUPPORTED_NEW_FUNCTION");
+        expectJvmError(source, "const Factory = Proxy; new Factory({}, {});", "QIN_JS_UNSUPPORTED_PROXY");
+        expectJvmError(source, "const reflection = Reflect; reflection.get({}, 'x');", "QIN_JS_UNSUPPORTED_REFLECT");
+        expectJvmError(source, "const Factory = globalThis[('Fun' + 'ction')]; Factory('return 1');",
+                "QIN_JS_UNSUPPORTED_NEW_FUNCTION");
+        expectJvmError(source, "const Factory = globalThis.Proxy; new Factory({}, {});",
+                "QIN_JS_UNSUPPORTED_PROXY");
+        expectJvmError(source, "export const result = globalThis['Pro' + 'mise'];", "QIN_JS_UNSUPPORTED_PROMISE");
+        expectJvmError(source, "export const result = globalThis['docu' + 'ment'];",
+                "QIN_JS_UNSUPPORTED_BROWSER_GLOBAL");
+        assertLocalBindings(project, source);
+        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 32 rejections and local binding checks.");
+    }
+
+    private static void assertLocalBindings(Path root, Path source) throws Exception {
+        Files.writeString(source, """
+                const eval = (x: number) => x + 1;
+                const Function = (x: number) => x + 2;
+                const Proxy = { value: 3 };
+                const Reflect = { value: 4 };
+                const globalThis = { Proxy: 5 };
+                export const result = eval(0) + Function(0) + Proxy.value + Reflect.value + globalThis.Proxy;
+                """);
+        QinBuildRequest request = new QinBuildRequest(root, source, QinBuildTarget.JVM, "probe.LocalFeatureNames",
+                root.resolve("local-classes"), root.resolve("app.js"), false);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        if (!Files.isRegularFile(build.classFile())) {
+            throw new IllegalStateException("Expected JVM class output for local bindings");
+        }
+        try (var loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinEsmRuntimeFeatureCompileErrorTestMain.class.getClassLoader())) {
+            Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
+            if (!(result instanceof Number number) || number.intValue() != 15) {
+                throw new IllegalStateException("Unexpected result for local bindings: " + result);
+            }
+        }
     }
 
     private static void expectJvmError(Path sourceFile, String source, String code) throws Exception {
-        java.nio.file.Files.writeString(sourceFile, source);
+        Files.writeString(sourceFile, source);
         expectJvmError(sourceFile, code);
     }
 

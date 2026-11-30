@@ -5,6 +5,7 @@ import com.slime.ast.AstNode;
 import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.expressions.ArrowFunctionExpression;
 import com.slime.ast.nodes.expressions.AwaitExpression;
+import com.slime.ast.nodes.expressions.BinaryExpression;
 import com.slime.ast.nodes.expressions.CallExpression;
 import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
@@ -12,6 +13,7 @@ import com.slime.ast.nodes.expressions.Literal;
 import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.ObjectExpression;
+import com.slime.ast.nodes.expressions.ParenthesizedExpression;
 import com.slime.ast.nodes.expressions.UnaryExpression;
 import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.ExportSpecifier;
@@ -146,7 +148,16 @@ public final class QinSourceSyntaxValidator {
     }
 
     static String propertyName(AstNode key, boolean computed) {
-        return !computed && key instanceof Identifier identifier ? identifier.name() : unescapedString(key);
+        if (!computed && key instanceof Identifier identifier) return identifier.name();
+        if (key instanceof ParenthesizedExpression parenthesized) {
+            return propertyName(parenthesized.expression(), true);
+        }
+        if (key instanceof BinaryExpression binary && "+".equals(binary.operator())) {
+            String left = propertyName(binary.left(), true);
+            String right = propertyName(binary.right(), true);
+            return left != null && right != null ? left + right : null;
+        }
+        return unescapedString(key);
     }
 
     private void validateDescriptorCall(Path file, CallExpression call, List<QinEsmDiagnostic> diagnostics) {

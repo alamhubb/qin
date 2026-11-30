@@ -15,8 +15,11 @@ import com.slime.ast.nodes.expressions.UpdateExpression;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -389,7 +392,8 @@ public final class QinEsmRuntimeFeatureValidator {
             String global = rule.pattern() == null ? rule.triggers().getFirst() : null;
             if (global == null) {
                 addIfMatched(module, diagnostics, rule);
-            } else if (program != null && (rule.mayMatch(module.source()) || module.source().contains("\\u"))) {
+            } else if (program != null && (rule.mayMatch(module.source()) || module.source().contains("\\u")
+                    || module.source().contains("globalThis"))) {
                 if ("QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION".equals(rule.code())) {
                     addPrototypeMutationDiagnostics(module, program, diagnostics, rule);
                 } else {
@@ -401,23 +405,33 @@ public final class QinEsmRuntimeFeatureValidator {
 
     private void addDynamicGlobalDiagnostic(QinModuleSource module, AstNode program,
             List<QinEsmDiagnostic> diagnostics, String global, UnsupportedFeatureRule rule) {
+        Set<AstNode> diagnosed = Collections.newSetFromMap(new IdentityHashMap<>());
         QinLexicalBindingScanner.forEachUnbound(program, global, node -> {
-            AstNode match = switch (node) {
-                case CallExpression call when "eval".equals(global) || "Function".equals(global) ->
-                        matchingIdentifier(call.callee(), global);
-                case NewExpression expression when "Function".equals(global) || "Proxy".equals(global) ->
-                        matchingIdentifier(expression.callee(), global);
-                case MemberExpression member when "Proxy".equals(global) || "Reflect".equals(global) ->
-                        matchingIdentifier(member.object(), global);
-                default -> null;
-            };
-            if (match != null && match.location() != null) {
-                var position = node instanceof NewExpression && node.location() != null
-                        ? node.location().start() : match.location().start();
-                diagnostics.add(new QinEsmDiagnostic(rule.code(), messageFor(module, rule), module.file(),
-                        position.line(), position.column(), staticAdmissionReport(module, rule).orElse(null)));
+            AstNode match = node instanceof NewExpression expression
+                    ? matchingIdentifier(expression.callee(), global) : node instanceof Identifier
+                    ? matchingIdentifier(node, global) : null;
+            if (match != null && diagnosed.add(match)) {
+                addAstDiagnostic(module, diagnostics, rule, node);
             }
         });
+        if (module.source().contains("globalThis") || module.source().contains("\\u")) {
+            QinLexicalBindingScanner.forEachUnbound(program, "globalThis", node -> {
+                if (node instanceof MemberExpression member
+                        && matchingIdentifier(member.object(), "globalThis") != null
+                        && global.equals(QinSourceSyntaxValidator.propertyName(member.property(), member.computed()))) {
+                    addAstDiagnostic(module, diagnostics, rule, member.property());
+                }
+            });
+        }
+    }
+
+    private void addAstDiagnostic(QinModuleSource module, List<QinEsmDiagnostic> diagnostics,
+            UnsupportedFeatureRule rule, AstNode node) {
+        if (node.location() != null) {
+            var position = node.location().start();
+            diagnostics.add(new QinEsmDiagnostic(rule.code(), messageFor(module, rule), module.file(),
+                    position.line(), position.column(), staticAdmissionReport(module, rule).orElse(null)));
+        }
     }
 
     private void addPrototypeMutationDiagnostics(QinModuleSource module, AstNode program,
