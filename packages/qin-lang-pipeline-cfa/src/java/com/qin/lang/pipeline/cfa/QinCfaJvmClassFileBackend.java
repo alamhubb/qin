@@ -2812,6 +2812,15 @@ public final class QinCfaJvmClassFileBackend {
             return;
         }
 
+        if (parameterType == Object.class) {
+            QinIrTypeRef generatedType = staticIrTypeForExpression(expression, new LinkedHashSet<>());
+            if (isReferenceLikeIrType(generatedType)
+                    && lookupStaticDeclaration(generatedType.binaryName()) != null) {
+                emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
+                return;
+            }
+        }
+
         if (expression instanceof QinCfaProgram.JavaClassLiteralExpression
                 && parameterType.isAssignableFrom(Class.class)) {
             emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
@@ -4282,6 +4291,13 @@ public final class QinCfaJvmClassFileBackend {
             boolean returnsVoid = functionalInterfaceMethod(parameterType).getReturnType() == void.class;
             return ("value".equals(valueShape) && returnsVoid)
                     || ("void".equals(valueShape) && !returnsVoid) ? 2 : 0;
+        }
+        if (parameterType == Object.class) {
+            QinIrTypeRef generatedType = staticIrTypeForExpression(argument, new LinkedHashSet<>());
+            if (isReferenceLikeIrType(generatedType)
+                    && lookupStaticDeclaration(generatedType.binaryName()) != null) {
+                return 1;
+            }
         }
         Class<?> staticType = staticExpressionType(argument);
         if (staticType != null
