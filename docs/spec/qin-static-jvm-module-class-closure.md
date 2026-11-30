@@ -304,3 +304,16 @@ Collection for TreeSet. Unrelated maximal signatures remain ambiguous.
 QinJavaCopyConstructorSmokeTestMain compiles and executes both collection
 copies and checks their isolation after source mutation. Explicit arguments,
 generic list element access and typed factory constructors also pass.
+
+### Null literals in local constructor calls
+
+Local constructor admission receives the argument expressions in addition to
+their inferred types. It reuses local method argument matching so a real null
+literal can target a reference parameter without admitting an arbitrary Object
+value. Super calls carry the same expression evidence. Synthesized constructor
+parameter checks also preserve argument expressions.
+
+QinLocalNullConstructorSmokeTestMain executes null and non-null local calls and
+an explicit super(null). Collection-copy, typed-factory, static-null-reference
+and direct-class-import regressions pass. Qin L1 test/function-arguments.qin
+now passes its first complete function and resource verification run.

@@ -2857,7 +2857,8 @@ public final class QinJvmDeclarationClassEmitter {
                 effectiveSuperclassBinaryName(ownerDeclaration.superType()),
                 declarationIndex,
                 actualTypes,
-                true);
+                true,
+                superArguments);
         MethodTypeDesc descriptor = resolvedConstructor.descriptor();
         emitConstructorArguments(
                 code,
@@ -8894,7 +8895,9 @@ public final class QinJvmDeclarationClassEmitter {
             resolvedConstructor = resolveConstructorCall(
                     ownerBinaryName,
                     declarationIndex,
-                    argumentTypes);
+                    argumentTypes,
+                    false,
+                    javaNewExpression.arguments());
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException(
                     error.getMessage()
@@ -16750,6 +16753,15 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             List<QinIrTypeRef> argumentTypes,
             boolean superCallContext) {
+        return resolveConstructorCall(ownerBinaryName, declarationIndex, argumentTypes, superCallContext, null);
+    }
+
+    private ResolvedConstructorCall resolveConstructorCall(
+            String ownerBinaryName,
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            List<QinIrTypeRef> argumentTypes,
+            boolean superCallContext,
+            List<QinIrExpression> argumentExpressions) {
         QinIrClassDeclaration localDeclaration = resolveIndexedDeclaration(declarationIndex, ownerBinaryName);
         if (localDeclaration == null) {
             String generatedFacadeBinaryName = generatedJavaSdkFacadeBinaryNameOrNull(ownerBinaryName);
@@ -16770,7 +16782,8 @@ public final class QinJvmDeclarationClassEmitter {
                         + " constructors=" + constructorTraceShape(localDeclaration));
             }
             ResolvedConstructorCall localConstructor =
-                    resolveLocalConstructorCall(localOwnerBinaryName, localDeclaration, declarationIndex, argumentTypes);
+                    resolveLocalConstructorCall(localOwnerBinaryName, localDeclaration, declarationIndex,
+                            argumentTypes, argumentExpressions);
             if (localConstructor != null) {
                 return localConstructor;
             }
@@ -17018,14 +17031,16 @@ public final class QinJvmDeclarationClassEmitter {
             String ownerBinaryName,
             QinIrClassDeclaration declaration,
             Map<String, QinIrClassDeclaration> declarationIndex,
-            List<QinIrTypeRef> argumentTypes) {
+            List<QinIrTypeRef> argumentTypes,
+            List<QinIrExpression> argumentExpressions) {
         List<QinIrMethodDeclaration> explicitConstructors = explicitConstructors(declaration);
         if (explicitConstructors.isEmpty()) {
             ResolvedConstructorCall synthesizedConstructor = resolveSynthesizedLocalConstructorCall(
                     ownerBinaryName,
                     declaration,
                     declarationIndex,
-                    argumentTypes);
+                    argumentTypes,
+                    argumentExpressions);
             if (synthesizedConstructor != null) {
                 return synthesizedConstructor;
             }
@@ -17038,7 +17053,8 @@ public final class QinJvmDeclarationClassEmitter {
         QinIrMethodDeclaration paddedMatch = null;
         for (QinIrMethodDeclaration constructor : explicitConstructors) {
             if (!isLocalMethodCountApplicable(constructor.parameters(), argumentTypes.size())
-                    || !isLocalConstructorApplicable(constructor.parameters(), argumentTypes, declarationIndex)) {
+                    || localMethodMatchScore(constructor.parameters(), argumentTypes,
+                            argumentExpressions, declarationIndex) < 0) {
                 continue;
             }
             if (constructor.parameters().size() == argumentTypes.size()) {
@@ -17077,7 +17093,8 @@ public final class QinJvmDeclarationClassEmitter {
             String ownerBinaryName,
             QinIrClassDeclaration declaration,
             Map<String, QinIrClassDeclaration> declarationIndex,
-            List<QinIrTypeRef> argumentTypes) {
+            List<QinIrTypeRef> argumentTypes,
+            List<QinIrExpression> argumentExpressions) {
         List<List<QinIrTypeRef>> constructorParameterLists = constructorParameterListsForLocalDeclaration(
                 declaration,
                 declarationIndex,
@@ -17087,7 +17104,8 @@ public final class QinJvmDeclarationClassEmitter {
         boolean matchedVarargs = false;
         for (List<QinIrTypeRef> parameterTypes : constructorParameterLists) {
             boolean varargs = isSyntheticObjectArrayVarargsConstructor(parameterTypes, argumentTypes.size());
-            if (!isLocalConstructorParameterListApplicable(parameterTypes, varargs, argumentTypes, declarationIndex)) {
+            if (!isLocalConstructorParameterListApplicable(parameterTypes, varargs, argumentTypes,
+                    argumentExpressions, declarationIndex)) {
                 continue;
             }
             String descriptor = toConstructorDescriptorForTypes(parameterTypes).descriptorString();
@@ -17132,6 +17150,7 @@ public final class QinJvmDeclarationClassEmitter {
             List<QinIrTypeRef> parameterTypes,
             boolean varargs,
             List<QinIrTypeRef> argumentTypes,
+            List<QinIrExpression> argumentExpressions,
             Map<String, QinIrClassDeclaration> declarationIndex) {
         if (parameterTypes == null || argumentTypes == null) {
             return false;
@@ -17145,7 +17164,8 @@ public final class QinJvmDeclarationClassEmitter {
         }
         int checkedParameterCount = varargs ? fixedParameterCount : argumentTypes.size();
         for (int i = 0; i < checkedParameterCount; i++) {
-            if (!isLocalIrArgumentApplicable(parameterTypes.get(i), argumentTypes.get(i), declarationIndex)) {
+            if (localIrArgumentMatchScore(parameterTypes.get(i), argumentTypes.get(i),
+                    localArgumentExpression(argumentExpressions, i), declarationIndex) < 0) {
                 return false;
             }
         }
@@ -17154,7 +17174,8 @@ public final class QinJvmDeclarationClassEmitter {
         }
         QinIrTypeRef elementType = localVarargsElementType(parameterTypes.get(parameterTypes.size() - 1));
         for (int i = fixedParameterCount; i < argumentTypes.size(); i++) {
-            if (!isLocalIrArgumentApplicable(elementType, argumentTypes.get(i), declarationIndex)) {
+            if (localIrArgumentMatchScore(elementType, argumentTypes.get(i),
+                    localArgumentExpression(argumentExpressions, i), declarationIndex) < 0) {
                 return false;
             }
         }
