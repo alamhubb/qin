@@ -24,6 +24,7 @@ import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
 import com.slime.ast.nodes.modules.ImportDeclaration;
 import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 
+import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,8 +72,8 @@ final class QinLegacySlimeIrLowerer extends QinSlimeIrLoweringSupport {
         adapter.loweringContext.resetFunctionModelArtifacts();
     }
 
-    void setTypeAliases(List<AstNode> body) {
-        declarationIrLowerer.setTypeAliases(body);
+    void setTypeAliases(List<AstNode> body, Path module, Map<Path, QinTypeAliasScope> typeAliasScopes) {
+        declarationIrLowerer.setTypeAliases(body, module, typeAliasScopes);
     }
 
     List<QinIrFunctionModelArtifact> functionModelArtifacts() {

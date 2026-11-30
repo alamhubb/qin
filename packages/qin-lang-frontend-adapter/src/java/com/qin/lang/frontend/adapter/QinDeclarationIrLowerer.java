@@ -112,12 +112,12 @@ import com.slime.ast.nodes.typescript.TSTypeParameterDeclaration;
 import com.slime.ast.nodes.typescript.TSTypeParameterInstantiation;
 import com.slime.ast.nodes.typescript.TSTypeReference;
 import com.slime.ast.nodes.typescript.TSTypeAliasDeclaration;
-import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
 import com.slime.ast.nodes.typescript.TSMethodSignature;
 import com.slime.ast.nodes.typescript.TSPropertySignature;
 
 import java.lang.reflect.RecordComponent;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -151,32 +151,49 @@ final class QinDeclarationIrLowerer {
     private int syntheticForOfItemCounter;
     private int optionalChainCounter;
     private Map<String, TSTypeAliasDeclaration> typeAliases = Map.of();
-    private final Set<String> resolvingTypeAliases = new LinkedHashSet<>();
+    private Map<Path, QinTypeAliasScope> typeAliasScopes = Map.of();
+    private Path localTypeAliasModule;
+    private Path activeTypeAliasModule;
+    private final Set<QinTypeAliasScope.Binding> resolvingTypeAliases = new LinkedHashSet<>();
 
     QinDeclarationIrLowerer(QinSlimeFrontendAdapter adapter) {
         this.adapter = Objects.requireNonNull(adapter, "adapter cannot be null");
     }
 
-    void setTypeAliases(List<AstNode> body) {
-        Map<String, TSTypeAliasDeclaration> aliases = new LinkedHashMap<>();
-        for (AstNode statement : body) {
-            AstNode declaration = statement instanceof ExportNamedDeclaration exported ? exported.declaration() : statement;
-            if (declaration instanceof TSTypeAliasDeclaration alias) {
-                if (aliases.putIfAbsent(alias.id().name(), alias) != null) {
-                    throw qjsError("QJS2032", "Duplicate type alias " + alias.id().name());
-                }
-            }
-        }
-        typeAliases = Map.copyOf(aliases);
+    void setTypeAliases(List<AstNode> body, Path module, Map<Path, QinTypeAliasScope> scopes) {
+        typeAliases = QinTypeAliasScope.collect(body);
+        typeAliasScopes = scopes;
+        localTypeAliasModule = module;
+        activeTypeAliasModule = module;
         resolvingTypeAliases.clear();
     }
 
-    private QinIrTypeRef lowerTypeAlias(
+    private QinIrTypeRef lowerTypeAliasOrNull(
             TSTypeReference reference,
-            TSTypeAliasDeclaration alias,
+            String name,
             Map<String, String> javaImportLookup,
             Set<String> localDeclarationNames,
             Map<String, QinIrTypeRef> callerTypeParameters) {
+        if (name == null) {
+            return null;
+        }
+        QinTypeAliasScope activeScope = activeTypeAliasModule == null ? null : typeAliasScopes.get(activeTypeAliasModule);
+        Map<String, TSTypeAliasDeclaration> declarations = Objects.equals(activeTypeAliasModule, localTypeAliasModule)
+                ? typeAliases : activeScope.definitions();
+        QinTypeAliasScope.Binding binding = new QinTypeAliasScope.Binding(activeTypeAliasModule, name);
+        TSTypeAliasDeclaration alias = declarations.get(name);
+        if (alias == null && activeScope != null) {
+            binding = activeScope.imports().get(name);
+            if (binding != null) {
+                alias = typeAliasScopes.get(binding.owner()).definitions().get(binding.name());
+                if (alias == null) {
+                    throw qjsError("QJS2032", "Missing definition for imported type alias " + name);
+                }
+            }
+        }
+        if (alias == null) {
+            return null;
+        }
         List<AstNode> parameters = alias.typeParameters() instanceof TSTypeParameterDeclaration declaration
                 ? declaration.params() : List.of();
         List<AstNode> arguments = reference.typeParameters() instanceof TSTypeParameterInstantiation instantiation
@@ -188,11 +205,16 @@ final class QinDeclarationIrLowerer {
         for (AstNode argument : arguments) {
             argumentTypes.add(lowerTypeNodeRef(argument, javaImportLookup, localDeclarationNames, callerTypeParameters));
         }
-        String name = alias.id().name();
-        if (!resolvingTypeAliases.add(name)) {
+        if (!resolvingTypeAliases.add(binding)) {
             throw qjsError("QJS2032", "Cyclic type alias " + name);
         }
+        Path previousModule = activeTypeAliasModule;
+        activeTypeAliasModule = binding.owner();
         try {
+            QinTypeAliasScope ownerScope = Objects.equals(activeTypeAliasModule, previousModule)
+                    ? null : typeAliasScopes.get(activeTypeAliasModule);
+            Map<String, String> aliasTypes = ownerScope == null ? javaImportLookup : ownerScope.nominalTypes();
+            Set<String> aliasLocalNames = ownerScope == null ? localDeclarationNames : Set.of();
             Map<String, QinIrTypeRef> bindings = new LinkedHashMap<>();
             for (int i = 0; i < parameters.size(); i++) {
                 TSTypeParameter parameter = (TSTypeParameter) parameters.get(i);
@@ -203,15 +225,16 @@ final class QinDeclarationIrLowerer {
                 if (i < argumentTypes.size()) {
                     argument = argumentTypes.get(i);
                 } else if (parameter.defaultType() != null) {
-                    argument = lowerTypeNodeRef(parameter.defaultType(), javaImportLookup, localDeclarationNames, bindings);
+                    argument = lowerTypeNodeRef(parameter.defaultType(), aliasTypes, aliasLocalNames, bindings);
                 } else {
                     throw qjsError("QJS2032", "Missing type argument " + parameter.name().name() + " for alias " + name);
                 }
                 bindings.put(parameter.name().name(), argument);
             }
-            return lowerTypeNodeRef(alias.typeAnnotation(), javaImportLookup, localDeclarationNames, bindings);
+            return lowerTypeNodeRef(alias.typeAnnotation(), aliasTypes, aliasLocalNames, bindings);
         } finally {
-            resolvingTypeAliases.remove(name);
+            activeTypeAliasModule = previousModule;
+            resolvingTypeAliases.remove(binding);
         }
     }
 
@@ -244,6 +267,16 @@ final class QinDeclarationIrLowerer {
         List<QinIrTypeRef> parents = new ArrayList<>();
         for (var heritage : declaration.extendsClause()) {
             String name = typeReferenceName(heritage.expression());
+            QinIrTypeRef alias = lowerTypeAliasOrNull(
+                    new TSTypeReference(heritage.expression(), heritage.typeParameters(), heritage.location()),
+                    name, javaImportLookup, localDeclarationNames, Map.of());
+            if (alias != null) {
+                if (alias.kind() != QinIrTypeKind.CLASS || isJavaLangObjectType(alias)) {
+                    throw qjsError("QJS2031", "Interface extends target must resolve to an interface " + name);
+                }
+                parents.add(alias);
+                continue;
+            }
             String binaryName = javaImportLookup.getOrDefault(name, name);
             if (binaryName == null || (!localDeclarationNames.contains(name) && !javaImportLookup.containsKey(name))) {
                 throw qjsError("QJS2031", "Unknown interface extends target " + name);
@@ -3313,9 +3346,10 @@ final class QinDeclarationIrLowerer {
             if (typeParameterBound != null) {
                 return typeParameterBound;
             }
-            TSTypeAliasDeclaration alias = typeAliases.get(typeName);
+            QinIrTypeRef alias = lowerTypeAliasOrNull(typeReference, typeName, javaImportLookup,
+                    localDeclarationNames, typeParameterBounds);
             if (alias != null) {
-                return lowerTypeAlias(typeReference, alias, javaImportLookup, localDeclarationNames, typeParameterBounds);
+                return alias;
             }
             if ("Record".equals(typeName)) {
                 return QinIrTypeRef.classType("java.util.Map");
@@ -3527,9 +3561,10 @@ final class QinDeclarationIrLowerer {
             if (typeParameterBound != null) {
                 return typeParameterBound;
             }
-            TSTypeAliasDeclaration alias = typeAliases.get(typeName);
+            QinIrTypeRef alias = lowerTypeAliasOrNull(typeReference, typeName, javaImportLookup,
+                    localDeclarationNames, typeParameterBounds);
             if (alias != null) {
-                return lowerTypeAlias(typeReference, alias, javaImportLookup, localDeclarationNames, typeParameterBounds);
+                return alias;
             }
             if ("Record".equals(typeName)) {
                 return QinIrTypeRef.classType("com.qin.lang.runtime.JavaEsmMapObject");

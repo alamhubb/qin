@@ -1,13 +1,19 @@
 package com.qin.lang.pipeline.cfa;
 
 import com.qin.lang.frontend.adapter.QinFrontendLowerer;
+import com.qin.lang.frontend.adapter.QinTypeAliasScope;
 import com.qin.lang.ir.QinIrExpression;
 import com.qin.lang.ir.QinIrProgram;
 import com.qin.lang.lowering.jvm.QinEsmJvmLoweringContext;
 import com.qin.lang.lowering.jvm.QinStrictEsmJvmLowerer;
+import com.qin.lang.module.resolver.QinLinkedModuleSection;
+import com.qin.lang.module.resolver.QinLinkedModuleSource;
 import com.qin.lang.pipeline.cfa.ir.QinCfaProgram;
 
 import java.util.Objects;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.Map;
 
 /**
@@ -47,16 +53,27 @@ public final class QinCfaIrStage {
             QinCfaSemanticStageResult semanticStageResult,
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues) {
+        return execute(semanticStageResult, declarationClassExportSlots, staticExportSlotValues, Map.of());
+    }
+
+    QinCfaIrStageResult execute(
+            QinCfaSemanticStageResult semanticStageResult,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Map<Path, QinTypeAliasScope> typeAliasScopes) {
         Objects.requireNonNull(semanticStageResult, "semanticStageResult cannot be null");
 
         String linkedSource = semanticStageResult.linkedSource().source();
-        Map<String, String> importedTypeNames = semanticStageResult.linkedSource().moduleSections().size() == 1
-                ? semanticStageResult.linkedSource().moduleSections().getFirst().importedTypeNames() : Map.of();
+        QinLinkedModuleSection section = semanticStageResult.linkedSource().moduleSections().size() == 1
+                ? semanticStageResult.linkedSource().moduleSections().getFirst() : null;
+        Map<String, String> importedTypeNames = section == null ? Map.of() : section.importedTypeNames();
         QinIrProgram irBeforeLowering = frontendLowerer.lowerSource(
                 linkedSource,
                 declarationClassExportSlots == null ? Map.of() : declarationClassExportSlots,
                 staticExportSlotValues == null ? Map.of() : staticExportSlotValues,
-                importedTypeNames);
+                importedTypeNames,
+                section == null ? null : section.file(),
+                typeAliasScopes);
         String astText = renderAstTextForSnapshot(linkedSource);
 
         QinIrProgram loweredProgram = lowerer.lower(
@@ -67,6 +84,26 @@ public final class QinCfaIrStage {
                         semanticStageResult.linkedSource().modules()));
         QinCfaProgram cfaProgram = cfaIrLowerer.lower(loweredProgram);
         return new QinCfaIrStageResult(irBeforeLowering, loweredProgram, cfaProgram, astText);
+    }
+
+    static Map<Path, QinTypeAliasScope> collectTypeAliasScopes(QinLinkedModuleSource source) {
+        var owners = new HashSet<Path>();
+        for (QinLinkedModuleSection section : source.moduleSections()) {
+            section.importedTypeAliases().values().forEach(binding -> owners.add(binding.owner()));
+        }
+        Map<Path, QinTypeAliasScope> scopes = new LinkedHashMap<>();
+        for (QinLinkedModuleSection section : source.moduleSections()) {
+            if (section.importedTypeAliases().isEmpty() && !owners.contains(section.file())) {
+                continue;
+            }
+            Map<String, QinTypeAliasScope.Binding> imports = new LinkedHashMap<>();
+            section.importedTypeAliases().forEach((local, binding) -> imports.put(local,
+                    new QinTypeAliasScope.Binding(binding.owner(), binding.name())));
+            scopes.put(section.file(), QinTypeAliasScope.parse(
+                    owners.contains(section.file()) ? section.typeAliasSource() : "",
+                    imports, section.typeAliasNominalTypes()));
+        }
+        return Map.copyOf(scopes);
     }
 
     private String renderAstTextForSnapshot(String source) {

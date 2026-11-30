@@ -51,6 +51,7 @@ import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
 import com.slime.ast.nodes.typescript.TSTypeAliasDeclaration;
 
 import java.lang.reflect.Modifier;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -78,14 +79,16 @@ final class QinTopLevelIrAssembler {
             int sourceLength,
             String sourceText,
             Set<String> compilationClassNames,
-            Map<String, String> importedTypeNames) {
+            Map<String, String> importedTypeNames,
+            Path module,
+            Map<Path, QinTypeAliasScope> typeAliasScopes) {
         int functionModelBudget = legacyLowerer.computeFunctionModelBudget(sourceLength);
         legacyLowerer.resetFunctionModelArtifacts();
         legacyLowerer.setFunctionModelBudget(functionModelBudget);
         legacyLowerer.setCurrentSource(sourceText);
 
         List<AstNode> body = programAst.body();
-        legacyLowerer.setTypeAliases(body);
+        legacyLowerer.setTypeAliases(body, module, typeAliasScopes);
         if (body.isEmpty()) {
             throw new IllegalArgumentException("Program body cannot be empty");
         }

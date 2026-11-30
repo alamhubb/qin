@@ -61,7 +61,7 @@ Related documents:
 - `if`, `for...of`, `for...in`, selected `switch`, and `try/catch`.
 - `new` expressions and constructor dispatch.
 - Decorator-adjacent syntax for Qin/JVM metadata flows, including Spring-style annotation lowering.
-- Type annotations, typed fields and JVM interfaces. Local type aliases for scalar, nullable, array, callable and Java types, including generic aliases with default type arguments, are verified by `QinTypeAliasSmokeTestMain`. Its classfile checks cover fields, constructor parameters and method signatures.
+- Type annotations, typed fields and JVM interfaces. `QinTypeAliasSmokeTestMain` verifies local and cross-module aliases, including scalar, nullable, array, callable and Java types, generic aliases with default type arguments, and imported aliases for interface inheritance. Its classfile checks cover fields, constructors and methods.
 
 ### Partial
 
@@ -69,7 +69,7 @@ Related documents:
 - Large function-heavy bundled npm packages stress the current function-model/classfile backend.
 - Generators and exact iterator protocol semantics are not yet a first-class verified surface.
 - TypeScript support is practical syntax compatibility, not a full TypeScript type-checker.
-- Importing a definition such as `type Name = string` across modules and checking generic alias constraints remain pending. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
+- Generic alias constraint checking remains pending. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
 
 ### Not Current Scope
 
@@ -206,4 +206,4 @@ Additional focused acceptance entries cover synchronous source rejection, null-o
 
 `QinJvmSourceInterfaceSmokeTestMain` verifies actual JVM interfaces from Qin source, multiple interface inheritance, class implementation, typed nullable method returns, interface-typed constructor fields, abstract property accessors, inherited class implementation and constructor parameter properties/defaults. Eight invalid interface forms fail compilation with `QJS2031`. Generic interface bridges, readonly enforcement, structural object assignment and cross-module interface imports remain pending.
 
-QinCrossModuleInterfaceSmokeTestMain verifies 13 groups for ordinary/type-only/aliased interface imports, named and type-only re-exports, star re-exports, interface inheritance and imported class type aliases. Emitted classes retain actual interfaces, implementation relationships, method signatures and typed service fields. Type-only dependency modules are compiled with their declarations and excluded from module execution, including memory/session/disk-cache runs. Dependency fingerprints include type sources. Generic interfaces, defined type aliases, namespace types and type-only export-all remain pending.
+QinCrossModuleInterfaceSmokeTestMain verifies 13 groups for ordinary/type-only/aliased interface imports, named and type-only re-exports, star re-exports, interface inheritance and imported class type aliases. Emitted classes retain actual interfaces, implementation relationships, method signatures and typed service fields. Type-only dependency modules are compiled with their declarations and excluded from module execution, including memory/session/disk-cache runs. Dependency fingerprints include type sources. Generic interfaces, namespace types and type-only export-all remain pending.

@@ -101,7 +101,90 @@ public final class QinTypeAliasSmokeTestMain {
         require(fieldType(reused, "type Value = number;", "Value").equals(QinIrTypeRef.doubleType()),
                 "Alias environment reset");
         cases++;
+        cases += assertImportedAliases(root);
         System.out.println("QinTypeAliasSmokeTestMain passed " + cases + " cases with JVM signature checks.");
+    }
+
+    private static int assertImportedAliases(Path root) throws Exception {
+        Files.writeString(root.resolve("types.qin"), """
+                import { StringBuilder as Builder } from 'java:java.lang';
+                type Internal = string;
+                export type Label = Internal;
+                export type Nullable<T = Internal> = T | null;
+                export type BuilderType = Builder;
+                export type Items<T> = T[];
+                """);
+        Files.writeString(root.resolve("named.qin"), "export type { Label as Renamed } from './types.qin';");
+        Files.writeString(root.resolve("star.qin"), "export * from './types.qin';");
+        Files.writeString(root.resolve("import-export.qin"),
+                "import type { Label as Renamed } from './types.qin'; export type { Renamed };");
+        Files.writeString(root.resolve("value-export.qin"), "export { Label as Renamed } from './types.qin';");
+        Files.writeString(root.resolve("nested.qin"),
+                "import type { Label } from './types.qin'; export type Nested<T = Label> = T;");
+        assertAlias(root, "crossType", "import type { Label as Name } from './types.qin'; type Internal = number;",
+                "Name", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossInline", "import { type Label } from './types.qin';",
+                "Label", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossOrdinary", "import { Label } from './types.qin';",
+                "Label", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossReexport", "import type { Renamed } from './named.qin';",
+                "Renamed", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossStar", "import type { Label } from './star.qin';",
+                "Label", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossImportExport", "import type { Renamed } from './import-export.qin';",
+                "Renamed", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossValueExport", "import { Renamed } from './value-export.qin';",
+                "Renamed", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossNested", "import type { Nested } from './nested.qin';",
+                "Nested", String.class, "'qin'", "holder.value === 'qin'");
+        assertAlias(root, "crossDefault", "import type { Nullable } from './types.qin'; type Internal = number;",
+                "Nullable", String.class, "null", "holder.value === null");
+        assertAlias(root, "crossArgument", "import type { Nullable } from './types.qin'; type Internal = number;",
+                "Nullable<Internal>", Double.class, "42", "holder.echo(holder.value) === 42");
+        assertAlias(root, "crossArray", "import type { Items, Label } from './types.qin';",
+                "Items<Label>", Object[].class, "['qin']", "holder.value[0] === 'qin'");
+        assertAlias(root, "crossJava", "import type { BuilderType } from './types.qin'; "
+                        + "import { StringBuilder } from 'java:java.lang';",
+                "BuilderType", StringBuilder.class, "new StringBuilder('qin')", "holder.value.toString() === 'qin'");
+        assertNominalAlias(root);
+        Files.writeString(root.resolve("cycle-left.qin"),
+                "import type { Right } from './cycle-right.qin'; export type Left = Right;");
+        Files.writeString(root.resolve("cycle-right.qin"),
+                "import type { Left } from './cycle-left.qin'; export type Right = Left;");
+        assertRejected(root, "crossCycle", "import type { Left } from './cycle-left.qin';", "Left");
+        return 14;
+    }
+
+    private static void assertNominalAlias(Path root) throws Exception {
+        String sideEffectKey = "qin.aliasSideEffect." + root.getFileName();
+        Files.writeString(root.resolve("contract.qin"), """
+                import { System } from 'java:java.lang';
+                System.setProperty('%s', 'ran');
+                interface PrivateContract { name: string; }
+                export type Contract = PrivateContract;
+                """.formatted(sideEffectKey));
+        QinBuildRequest request = request(root, "crossNominal", """
+                import type { Contract } from './contract.qin';
+                interface Inherited extends Contract {}
+                class Value implements Inherited { name: string = 'qin'; }
+                class Reader { constructor(public value: Contract) {} }
+                export const result = new Reader(new Value()).value.name === 'qin';
+                """);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        require(Files.isRegularFile(build.classFile()), "Nominal alias class output");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinTypeAliasSmokeTestMain.class.getClassLoader())) {
+            Class<?> contract = Class.forName("PrivateContract", true, loader);
+            Class<?> reader = Class.forName("Reader", true, loader);
+            require(contract.isAssignableFrom(Class.forName("Inherited", true, loader)), "Interface alias on extends");
+            require(contract.isAssignableFrom(Class.forName("Value", true, loader)), "Interface alias on implements");
+            require(reader.getDeclaredField("value").getType() == contract, "Definition owner's private type");
+            require(Boolean.TRUE.equals(Class.forName(request.className(), true, loader).getMethod("run").invoke(null)),
+                    "Nominal alias execution");
+            require(System.getProperty(sideEffectKey) == null, "Type-only alias dependency executed");
+        } finally {
+            System.clearProperty(sideEffectKey);
+        }
     }
 
     private static void assertAlias(Path root, String name, String aliases, String type, Class<?> expectedType,

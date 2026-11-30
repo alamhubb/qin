@@ -1,5 +1,6 @@
 package com.qin.lang.pipeline.cfa;
 
+import com.qin.lang.frontend.adapter.QinTypeAliasScope;
 import com.qin.lang.ir.QinJavaSdkAliasSupport;
 import com.qin.lang.ir.QinIrBuiltinCallExpression;
 import com.qin.lang.ir.QinIrBooleanLiteral;
@@ -139,12 +140,14 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
         }
 
         Map<String, String> declarationClassExportSlots = buildDeclarationClassExportSlots(linkedSource);
+        Map<Path, QinTypeAliasScope> typeAliasScopes = QinCfaIrStage.collectTypeAliasScopes(linkedSource);
         List<LoweredModuleClassSource> loweredModuleSections = lowerModuleSections(
                 request,
                 semanticStageResult,
                 linkedSource.moduleSections(),
                 declarationClassExportSlots,
                 Map.of(),
+                typeAliasScopes,
                 startNanos);
         Map<String, QinIrExpression> staticExportSlotValues =
                 buildStaticExportSlotValues(loweredModuleSections);
@@ -157,6 +160,7 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                     linkedSource.moduleSections(),
                     declarationClassExportSlots,
                     staticExportSlotValues,
+                    typeAliasScopes,
                     startNanos);
         }
         Map<String, QinIrClassDeclaration> declarationIndex =
@@ -188,6 +192,7 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
             List<QinLinkedModuleSection> sections,
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues,
+            Map<Path, QinTypeAliasScope> typeAliasScopes,
             long startNanos) throws Exception {
         if (sections == null || sections.isEmpty()) {
             return List.of();
@@ -202,6 +207,7 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                         section,
                         declarationClassExportSlots,
                         staticExportSlotValues,
+                        typeAliasScopes,
                         startNanos));
             }
             return moduleClasses;
@@ -221,6 +227,7 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                         section,
                         declarationClassExportSlots,
                         staticExportSlotValues,
+                        typeAliasScopes,
                         startNanos)));
             }
             List<LoweredModuleClassSource> moduleClasses = new ArrayList<>(futures.size());
@@ -241,6 +248,7 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
             QinLinkedModuleSection section,
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues,
+            Map<Path, QinTypeAliasScope> typeAliasScopes,
             long startNanos) {
         String className = request.className() + "$QinModule" + section.index();
         logPhase("module-class lower start", startNanos, className + " :: " + section.file());
@@ -252,7 +260,8 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                     className,
                     section.classSource(),
                     declarationClassExportSlots,
-                    staticExportSlotValues);
+                    staticExportSlotValues,
+                    typeAliasScopes);
             logPhase("module-class lower done", startNanos, className);
             return moduleClass;
         } catch (RuntimeException error) {
@@ -441,6 +450,19 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
             String source,
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues) {
+        return lowerModuleClassSource(originalResult, sourceFile, moduleIndex, className, source,
+                declarationClassExportSlots, staticExportSlotValues, Map.of());
+    }
+
+    private LoweredModuleClassSource lowerModuleClassSource(
+            QinCfaSemanticStageResult originalResult,
+            Path sourceFile,
+            int moduleIndex,
+            String className,
+            String source,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Map<Path, QinTypeAliasScope> typeAliasScopes) {
         dumpModuleClassSourceIfRequested(sourceFile, moduleIndex, className, source);
         QinLinkedModuleSource originalLinkedSource = originalResult.linkedSource();
         QinLinkedModuleSource classLinkedSource = new QinLinkedModuleSource(
@@ -456,7 +478,8 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
         QinCfaIrStageResult irStageResult = new QinCfaIrStage().execute(
                 new QinCfaSemanticStageResult(classLinkedSource, originalResult.semanticModel()),
                 declarationClassExportSlots,
-                staticExportSlotValues);
+                staticExportSlotValues,
+                typeAliasScopes);
         return new LoweredModuleClassSource(sourceFile, moduleIndex, className, irStageResult);
     }
 

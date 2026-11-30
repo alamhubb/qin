@@ -4,6 +4,7 @@ import com.qin.lang.ir.QinIrExpression;
 import com.qin.lang.ir.QinIrProgram;
 import com.qin.parser.QinParsedSource;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -41,7 +42,18 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
             Map<String, QinIrExpression> staticExportSlotValues,
             Map<String, String> importedTypeNames) {
         return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues,
-                Set.of(), importedTypeNames);
+                importedTypeNames, null, Map.of());
+    }
+
+    QinIrProgram lowerParsedSource(
+            QinParsedSource parsed,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Map<String, String> importedTypeNames,
+            Path module,
+            Map<Path, QinTypeAliasScope> typeAliasScopes) {
+        return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues,
+                Set.of(), importedTypeNames, module, typeAliasScopes);
     }
 
     public List<QinIrProgram> lowerCompilationUnit(List<QinParsedSource> sources) {
@@ -62,7 +74,7 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
             Map<String, QinIrExpression> staticExportSlotValues,
             Set<String> compilationClassNames) {
         return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues,
-                compilationClassNames, Map.of());
+                compilationClassNames, Map.of(), null, Map.of());
     }
 
     private QinIrProgram lowerParsedSource(
@@ -70,7 +82,9 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues,
             Set<String> compilationClassNames,
-            Map<String, String> importedTypeNames) {
+            Map<String, String> importedTypeNames,
+            Path module,
+            Map<Path, QinTypeAliasScope> typeAliasScopes) {
         Objects.requireNonNull(parsed, "parsed cannot be null");
         long startNanos = System.nanoTime();
         if (!parsed.hasProgram()) {
@@ -88,7 +102,9 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
                 currentSourceLength,
                 currentSourceText,
                 compilationClassNames,
-                importedTypeNames);
+                importedTypeNames,
+                module,
+                typeAliasScopes);
         return program;
     }
 
