@@ -31,6 +31,11 @@ public final class JavaEsmRegExp {
         return new JavaEsmRegExp(source, flags, true);
     }
 
+    /** Checks a static source literal using the same rules as runtime construction. */
+    public static void validateLiteral(String pattern, String flags) {
+        compilePattern(pattern, flags, false);
+    }
+
     public static String escape(Object input) {
         if (!(input instanceof String text)) {
             throw new IllegalArgumentException("RegExp.escape requires a string");
@@ -348,6 +353,9 @@ public final class JavaEsmRegExp {
     }
 
     private static Pattern compilePattern(String source, String flags, boolean javaPatternSource) {
+        if (!javaPatternSource) {
+            validateFlags(flags);
+        }
         int javaFlags = 0;
         if (flags.indexOf('i') >= 0) {
             javaFlags |= Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -372,7 +380,19 @@ public final class JavaEsmRegExp {
                     }
                 }
             }
-            throw new IllegalArgumentException("Invalid RegExp pattern: /" + source + "/" + flags, error);
+            throw new IllegalArgumentException("Invalid RegExp pattern: " + error.getDescription(), error);
+        }
+    }
+
+    private static void validateFlags(String flags) {
+        for (int i = 0; i < flags.length(); i++) {
+            char flag = flags.charAt(i);
+            if ("gimsuy".indexOf(flag) < 0) {
+                throw new IllegalArgumentException("Unsupported Qin JVM RegExp flag '" + flag + "'");
+            }
+            if (flags.indexOf(flag) != i) {
+                throw new IllegalArgumentException("Duplicate RegExp flag '" + flag + "'");
+            }
         }
     }
 

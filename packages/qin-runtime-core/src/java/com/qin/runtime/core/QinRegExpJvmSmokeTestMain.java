@@ -1,6 +1,8 @@
 package com.qin.runtime.core;
 
 import com.qin.lang.runtime.JavaEsmRegExp;
+import com.qin.lang.sema.esm.QinEsmSemanticException;
+import com.slime.generator.SlimeGenerator;
 
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -65,7 +67,38 @@ public final class QinRegExpJvmSmokeTestMain {
                 require(Boolean.TRUE.equals(assertions.get(index)), "RegExp case " + (index + 1) + " failed: " + assertions);
             }
         }
-        System.out.println("QinRegExpJvmSmokeTestMain passed 25 .class execution checks and 9 escape checks.");
+        rejectLiteral(root, "/(?<word>a)|(?<word>b)/", "already defined");
+        rejectLiteral(root, "/a/d", "flag 'd'");
+        rejectLiteral(root, "/[a]/v", "flag 'v'");
+        rejectLiteral(root, "/a/gg", "Duplicate RegExp flag");
+        rejectLiteral(root, "/(/", "Unclosed group");
+        rejectSource(root, "export default /a/d;\n", 1, 16, "flag 'd'");
+        require(QinViteCompiler.compileQinModule(root, entry, "export const matcher = /a/d;",
+                SlimeGenerator.OutputLanguage.JAVASCRIPT).code().code().contains("/a/d"),
+                "The browser target must retain its RegExp flag");
+        System.out.println("QinRegExpJvmSmokeTestMain passed 25 execution, 9 escape, and 6 compile rejection checks.");
+    }
+
+    private static void rejectLiteral(Path root, String literal, String messagePart) throws Exception {
+        rejectSource(root, "export function value() {\n    return " + literal + ";\n}\n", 2, 12, messagePart);
+    }
+
+    private static void rejectSource(Path root, String source, int line, int column, String messagePart)
+            throws Exception {
+        Path entry = Files.writeString(root.resolve("rejected.qin"), source);
+        QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM,
+                "probe.QinInvalidRegExp", root.resolve("rejected-classes"), root.resolve("bad.js"), false);
+        try {
+            new QinBuildCoordinator().build(request);
+        } catch (QinEsmSemanticException error) {
+            require(error.diagnostics().stream().anyMatch(diagnostic ->
+                            diagnostic.code().equals("QIN_JS_UNSUPPORTED_REGEXP_LITERAL")
+                                    && diagnostic.line() == line && diagnostic.column() == column
+                                    && diagnostic.message().contains(messagePart)),
+                    "Unexpected diagnostic for " + source + ": " + error.getMessage());
+            return;
+        }
+        throw new IllegalStateException("Expected rejection for " + source);
     }
 
     private static void checkEscapes() {

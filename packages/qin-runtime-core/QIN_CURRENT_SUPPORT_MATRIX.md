@@ -97,6 +97,7 @@ Related documents:
 - Set-to-Set `union`, `intersection`, `difference`, `symmetricDifference`, `isSubsetOf`, `isSupersetOf`, `isDisjointFrom` are verified through emitted `.class` execution by `QinSetOperationsSmokeTestMain`. Operations preserve receiver insertion order and return new sets. Inputs use Qin Set objects.
 - `Date.now`.
 - `RegExp`: verified `escape`, selected literal and replace/capture paths, and `g/y` match position. `QinRegExpJvmSmokeTestMain` runs the emitted `.class` and checks null results and UTF-16 escaping.
+- Invalid JVM RegExp literals report `QIN_JS_UNSUPPORTED_REGEXP_LITERAL`. The smoke covers duplicate group names, unknown or duplicate flags, malformed patterns and exact source positions. Browser output retains browser flags.
 - `Error`, `TypeError`, `RangeError`, and selected error-message behavior.
 - `Symbol.iterator` and `Symbol.hasInstance` have selected runtime paths. Advanced Symbol source shapes are rejected with `QIN_JS_UNSUPPORTED_SYMBOL`.
 - `TextDecoder`.

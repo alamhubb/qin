@@ -154,9 +154,10 @@ public final class QinEsmRuntimeFeatureValidator {
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
             if (module.source().contains("async") || module.source().contains("await")
                     || module.source().contains("undefined") || module.source().contains("void")
-                    || module.source().contains("\\u")) {
+                    || module.source().contains("\\u")
+                    || (runtimeSyntaxFeatures != null && runtimeSyntaxFeatures.hasRegExpCandidate())) {
                 diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(),
-                        new QinParserFacade().parseSource(module.source()).requireProgram()));
+                        new QinParserFacade().parseSource(module.source()).requireProgram(), true));
             }
             if (runtimeSyntaxFeatures == null) {
                 runtimeSyntaxFeatures = inspectRuntimeSyntax(module);
@@ -507,15 +508,15 @@ public final class QinEsmRuntimeFeatureValidator {
     private record FeatureLocation(int line, int column) {
     }
 
-    private record RuntimeSyntaxFeatures(FeatureLocation dynamicImport, FeatureLocation importMeta) {
-        private static final RuntimeSyntaxFeatures NONE = new RuntimeSyntaxFeatures(null, null);
-    }
+    private record RuntimeSyntaxFeatures(FeatureLocation dynamicImport, FeatureLocation importMeta,
+            boolean hasRegExpCandidate) {}
 
     private final class RuntimeSyntaxScanner {
         private final String source;
         private int index;
         private FeatureLocation dynamicImport;
         private FeatureLocation importMeta;
+        private boolean hasRegExpCandidate;
 
         private RuntimeSyntaxScanner(String source) {
             this.source = source == null ? "" : source;
@@ -523,7 +524,7 @@ public final class QinEsmRuntimeFeatureValidator {
 
         private RuntimeSyntaxFeatures scan() {
             scanCode();
-            return new RuntimeSyntaxFeatures(dynamicImport, importMeta);
+            return new RuntimeSyntaxFeatures(dynamicImport, importMeta, hasRegExpCandidate);
         }
 
         private void scanCode() {
@@ -575,9 +576,13 @@ public final class QinEsmRuntimeFeatureValidator {
                 skipTemplate();
                 return true;
             }
-            if (ch == '/' && shouldStartRegexLiteral()) {
-                skipRegexLiteral();
-                return true;
+            if (ch == '/') {
+                // Only the AST decides whether a slash starts a RegExp literal.
+                hasRegExpCandidate = true;
+                if (shouldStartRegexLiteral()) {
+                    skipRegexLiteral();
+                    return true;
+                }
             }
             return false;
         }

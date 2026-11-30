@@ -756,6 +756,8 @@ public final class QinInMemoryJvmRunner {
                 QinInMemoryJvmRunner.class.getName(),
                 QinSlimeCfaCompiler.class.getName(),
                 "com.qin.lang.pipeline.cfa.QinCfaIrStage",
+                "com.qin.lang.sema.esm.QinEsmRuntimeFeatureValidator",
+                "com.qin.lang.sema.esm.QinSourceSyntaxValidator",
                 QinCfaJvmClassFileBackend.class.getName(),
                 QinFrontendLowerer.class.getName(),
                 QinIrLowerer.class.getName(),
@@ -775,6 +777,7 @@ public final class QinInMemoryJvmRunner {
                 JavaEsmGlobal.class.getName(),
                 JavaEsmArray.class.getName(),
                 JavaEsmNumber.class.getName(),
+                "com.qin.lang.runtime.JavaEsmRegExp",
                 "com.qin.lang.runtime.JavaEsmString");
     }
 

@@ -97,7 +97,7 @@ final class LoggingUserService implements UserService {
 | 自定义 JS iterator protocol 的完整行为 | `[Symbol.iterator]`、`next()` 返回形状、异常退出时 `return()` 都涉及 JS 的对象协议。Qin 的常用容器迭代可独立稳定支持。 | `Iterable<T>` 配合 `Iterator<T>` 和增强 for。需要拆分或流式处理时用 `Spliterator<T>` 或 `Stream<T>`。 |
 | `Intl.*` | JVM 有相应本地化 API。完整 ECMA-402 需要定义 locale 回退、选项、数据版本与各方法的精确输出。 | 时间格式用 `DateTimeFormatter` 与 `Locale`，数值与货币用 `NumberFormat`，排序用 `Collator`，语言资源用 `ResourceBundle`。需要特定 ICU 能力时引入匹配版本的 ICU4J。 |
 | 完整 `Date` 解析、隐式时区及历史行为 | JS Date 的输入解析、环境时区和可变状态有隐含规则。Qin 可以独立支持 `Date.now` 等固定 API。 | 时间点用 `Instant`，本地日期用 `LocalDate`，含时区日程用 `ZonedDateTime` 配合显式 `ZoneId`，注入 `Clock` 便于测试。 |
-| 全部 ECMAScript RegExp 语义，包括不兼容 flags、同名捕获组 | JVM `Pattern` 有自身模式语言。常用匹配、捕获和 `RegExp.escape` 已分项验收。Unicode 集合、同名捕获组和更多边界仍待验证。 | 使用 `Pattern.compile`、`Matcher`，重复组取不同名称并选择匹配到的组。把文本作为 Java 正则字面量时用 `Pattern.quote(text)`。替换文本转义用 `Matcher.quoteReplacement(text)`。 |
+| 全部 ECMAScript RegExp 语义，包括 Unicode 集合、匹配索引和同名捕获组 | JVM `Pattern` 有自身模式语言。常用匹配、捕获和 `RegExp.escape` 已分项验收。JVM 字面量拒绝 `v`、`d` 与同名捕获组。 | 使用 `Pattern.compile`、`Matcher`，重复组取不同名称并选择匹配到的组。把文本作为 Java 正则字面量时用 `Pattern.quote(text)`。替换文本转义用 `Matcher.quoteReplacement(text)`。 |
 
 ## 6. 模块、浏览器宿主和工具链
 
@@ -132,6 +132,7 @@ final class LoggingUserService implements UserService {
 | `eval`、`new Function`、`with`、`new Proxy`、`Reflect.*`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。匹配的具体形态见校验器。 |
 | 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、`new WeakMap`、`function*`、进阶 Symbol 和 `Intl.*`。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` | 范围外政策与当前实现有差异。2026-12-01 重新运行 JVM 拒绝专项时，`invalid-object-define-property.js` 编译成功，测试期待的 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY` 缺失。 |
-| 其余宿主、隐式转换、历史对象行为和部分正则形式 | 按规范边界与逐项验收记录判断。Promise、浏览器宿主和动态对象行为仍有开放的统一诊断验收项。 |
+| JVM 正则字面量 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、同名捕获组和已测试的非法模式。 |
+| 其余宿主、隐式转换和历史对象行为 | 按规范边界与逐项验收记录判断。Promise、浏览器宿主和动态对象行为仍有开放的统一诊断验收项。 |
 
 已登记的源码和测试见 [通用语法校验器](../../packages/qin-lang-sema-esm/src/java/com/qin/lang/sema/esm/QinSourceSyntaxValidator.java)、[JVM 特性校验器](../../packages/qin-lang-sema-esm/src/java/com/qin/lang/sema/esm/QinEsmRuntimeFeatureValidator.java)、[JVM 拒绝专项](../../packages/qin-runtime-core/src/java/com/qin/runtime/core/QinEsmRuntimeFeatureCompileErrorTestMain.java)、[当前验收账本](jvm-js-subset.md#当前目标验收账本)。
