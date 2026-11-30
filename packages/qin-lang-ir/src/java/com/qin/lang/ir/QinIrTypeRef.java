@@ -10,7 +10,12 @@ public record QinIrTypeRef(
         QinIrTypeKind kind,
         String binaryName,
         List<QinIrTypeRef> typeArguments,
-        QinIrTypeRef callableReturnType) {
+        QinIrTypeRef callableReturnType,
+        String typeVariableName) {
+    public QinIrTypeRef(QinIrTypeKind kind, String binaryName, List<QinIrTypeRef> typeArguments,
+            QinIrTypeRef callableReturnType) {
+        this(kind, binaryName, typeArguments, callableReturnType, null);
+    }
     public QinIrTypeRef(QinIrTypeKind kind, String binaryName, List<QinIrTypeRef> typeArguments) {
         this(kind, binaryName, typeArguments, null);
     }
@@ -58,6 +63,11 @@ public record QinIrTypeRef(
 
     public static QinIrTypeRef classType(String binaryName, List<QinIrTypeRef> typeArguments) {
         return new QinIrTypeRef(QinIrTypeKind.CLASS, binaryName, typeArguments);
+    }
+
+    public static QinIrTypeRef typeVariable(String name, QinIrTypeRef erasure) {
+        return new QinIrTypeRef(QinIrTypeKind.CLASS, erasure.binaryName(),
+                erasure.typeArguments(), null, Objects.requireNonNull(name));
     }
 
     public static QinIrTypeRef callableType(QinIrTypeRef returnType) {

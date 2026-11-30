@@ -63,6 +63,7 @@ Related documents:
 - Decorator-adjacent syntax for Qin/JVM metadata flows, including Spring-style annotation lowering.
 - Type annotations, typed fields and JVM interfaces. `QinTypeAliasSmokeTestMain` verifies local and cross-module aliases, including scalar, nullable, array, callable and Java types, generic aliases with default type arguments, and imported aliases for interface inheritance. Its classfile checks cover fields, constructors and methods.
 - Java generic member signatures preserve concrete type arguments for fields, constructors, methods and generated property accessors. `QinTypeAliasSmokeTestMain` verifies nested generics on classes and interfaces through reflection and execution.
+- `QinGenericDeclarationSmokeTestMain` verifies class and interface type variables in JVM signatures, unbounded and single reference-bound erasure, applied parameter types, and generic interface inheritance and implementation with matching erased signatures.
 
 ### Partial
 
@@ -70,7 +71,7 @@ Related documents:
 - Large function-heavy bundled npm packages stress the current function-model/classfile backend.
 - Generators and exact iterator protocol semantics are not yet a first-class verified surface.
 - TypeScript support is practical syntax compatibility, not a full TypeScript type-checker.
-- Generic alias constraint checking remains pending. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
+- Generic method type variables, call-site and alias constraint checking, and specialized generic interface bridges remain pending. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
 
 ### Not Current Scope
 

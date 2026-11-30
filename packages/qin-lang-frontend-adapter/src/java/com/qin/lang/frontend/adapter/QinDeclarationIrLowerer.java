@@ -154,6 +154,7 @@ final class QinDeclarationIrLowerer {
     private Map<Path, QinTypeAliasScope> typeAliasScopes = Map.of();
     private Path localTypeAliasModule;
     private Path activeTypeAliasModule;
+    private Map<String, QinIrTypeRef> declarationTypeParameters = Map.of();
     private final Set<QinTypeAliasScope.Binding> resolvingTypeAliases = new LinkedHashSet<>();
 
     QinDeclarationIrLowerer(QinSlimeFrontendAdapter adapter) {
@@ -210,6 +211,8 @@ final class QinDeclarationIrLowerer {
         }
         Path previousModule = activeTypeAliasModule;
         activeTypeAliasModule = binding.owner();
+        Map<String, QinIrTypeRef> previousTypeParameters = declarationTypeParameters;
+        declarationTypeParameters = Map.of();
         try {
             QinTypeAliasScope ownerScope = Objects.equals(activeTypeAliasModule, previousModule)
                     ? null : typeAliasScopes.get(activeTypeAliasModule);
@@ -234,11 +237,42 @@ final class QinDeclarationIrLowerer {
             return lowerTypeNodeRef(alias.typeAnnotation(), aliasTypes, aliasLocalNames, bindings);
         } finally {
             activeTypeAliasModule = previousModule;
+            declarationTypeParameters = previousTypeParameters;
             resolvingTypeAliases.remove(binding);
         }
     }
 
+    private Map<String, QinIrTypeRef> lowerDeclarationTypeParameters(AstNode node,
+            Map<String, String> javaImportLookup, Set<String> localDeclarationNames) {
+        if (!(node instanceof TSTypeParameterDeclaration declaration)) {
+            return Map.of();
+        }
+        Map<String, QinIrTypeRef> parameters = new LinkedHashMap<>();
+        for (AstNode entry : declaration.params()) {
+            TSTypeParameter parameter = (TSTypeParameter) entry;
+            QinIrTypeRef bound = boxForObjectStorage(lowerTypeNodeRef(
+                    parameter.constraint(), javaImportLookup, localDeclarationNames, parameters));
+            String name = parameter.name().name();
+            parameters.put(name, QinIrTypeRef.typeVariable(name, bound));
+        }
+        return parameters;
+    }
+
     QinIrClassDeclaration lowerInterfaceDeclaration(
+            TSInterfaceDeclaration declaration,
+            Map<String, String> javaImportLookup,
+            Set<String> localDeclarationNames) {
+        Map<String, QinIrTypeRef> previous = declarationTypeParameters;
+        declarationTypeParameters = lowerDeclarationTypeParameters(
+                declaration.typeParameters(), javaImportLookup, localDeclarationNames);
+        try {
+            return lowerInterfaceMembers(declaration, javaImportLookup, localDeclarationNames);
+        } finally {
+            declarationTypeParameters = previous;
+        }
+    }
+
+    private QinIrClassDeclaration lowerInterfaceMembers(
             TSInterfaceDeclaration declaration,
             Map<String, String> javaImportLookup,
             Set<String> localDeclarationNames) {
@@ -281,13 +315,40 @@ final class QinDeclarationIrLowerer {
             if (binaryName == null || (!localDeclarationNames.contains(name) && !javaImportLookup.containsKey(name))) {
                 throw qjsError("QJS2031", "Unknown interface extends target " + name);
             }
-            parents.add(QinIrTypeRef.classType(binaryName));
+            parents.add(lowerNominalType(binaryName, heritage.typeParameters(),
+                    javaImportLookup, localDeclarationNames, Map.of()));
         }
         return new QinIrClassDeclaration(null, declaration.id().name(), null, parents, List.of(),
-                properties, methods, List.of(), false, true);
+                properties, methods, List.of(), false, true, List.copyOf(declarationTypeParameters.values()));
     }
 
     QinIrClassDeclaration lowerClassDeclarationOrNull(
+            ClassDeclaration classDeclaration,
+            Map<String, String> javaImportLookup,
+            Map<String, String> jsDeclarationClassLookup,
+            Set<String> localDeclarationNames,
+            Map<String, QinIrExpression> declarationLookup,
+            Map<String, QinIrClassDeclaration> localJvmDeclarations,
+            Map<String, QinIrExpression> staticExportSlotValues) {
+        Map<String, QinIrTypeRef> previous = declarationTypeParameters;
+        declarationTypeParameters = lowerDeclarationTypeParameters(
+                classDeclaration.typeParameters(), javaImportLookup, localDeclarationNames);
+        try {
+            QinIrClassDeclaration lowered = lowerClassMembers(classDeclaration, javaImportLookup, jsDeclarationClassLookup,
+                    localDeclarationNames, declarationLookup, localJvmDeclarations, staticExportSlotValues);
+            if (lowered == null || declarationTypeParameters.isEmpty()) {
+                return lowered;
+            }
+            return new QinIrClassDeclaration(lowered.packageName(), lowered.simpleName(), lowered.superType(),
+                    lowered.implementsTypes(), lowered.annotations(), lowered.fields(), lowered.methods(),
+                    lowered.staticInitializers(), lowered.recordClass(), lowered.interfaceClass(),
+                    List.copyOf(declarationTypeParameters.values()));
+        } finally {
+            declarationTypeParameters = previous;
+        }
+    }
+
+    private QinIrClassDeclaration lowerClassMembers(
             ClassDeclaration classDeclaration,
             Map<String, String> javaImportLookup,
             Map<String, String> jsDeclarationClassLookup,
@@ -3342,7 +3403,8 @@ final class QinDeclarationIrLowerer {
             if (typeName == null || typeName.isBlank()) {
                 return QinIrTypeRef.classType("java.lang.Object");
             }
-            QinIrTypeRef typeParameterBound = typeParameterBounds.get(typeName);
+            QinIrTypeRef typeParameterBound = typeParameterBounds.getOrDefault(typeName,
+                    declarationTypeParameters.get(typeName));
             if (typeParameterBound != null) {
                 return typeParameterBound;
             }
@@ -3363,11 +3425,13 @@ final class QinDeclarationIrLowerer {
                         localDeclarationNames,
                         typeParameterBounds);
                 return importedGenericType == null
-                        ? QinIrTypeRef.classType(importedBinaryName)
+                        ? lowerNominalType(importedBinaryName, typeReference.typeParameters(),
+                                javaImportLookup, localDeclarationNames, typeParameterBounds)
                         : importedGenericType;
             }
             if (localDeclarationNames.contains(typeName)) {
-                return QinIrTypeRef.classType(typeName);
+                return lowerNominalType(typeName, typeReference.typeParameters(),
+                        javaImportLookup, localDeclarationNames, typeParameterBounds);
             }
             QinIrTypeRef javaSdkFacadeType = javaSdkFacadeTypeReferenceOrNull(
                     typeName,
@@ -3507,8 +3571,7 @@ final class QinDeclarationIrLowerer {
             if (!(parameterAst instanceof TSTypeParameter parameter)
                     || parameter.name() == null
                     || parameter.name().name() == null
-                    || parameter.name().name().isBlank()
-                    || parameter.constraint() == null) {
+                    || parameter.name().name().isBlank()) {
                 continue;
             }
             QinIrTypeRef bound = lowerTypeNodeRef(
@@ -3516,9 +3579,7 @@ final class QinDeclarationIrLowerer {
                     javaImportLookup,
                     localDeclarationNames,
                     bounds);
-            if (bound != null && !isJavaLangObjectType(bound)) {
-                bounds.put(parameter.name().name(), bound);
-            }
+            bounds.put(parameter.name().name(), bound);
         }
         return bounds.isEmpty() ? Map.of() : Map.copyOf(bounds);
     }
@@ -3557,7 +3618,8 @@ final class QinDeclarationIrLowerer {
             if (typeName == null || typeName.isBlank()) {
                 return QinIrTypeRef.classType("java.lang.Object");
             }
-            QinIrTypeRef typeParameterBound = typeParameterBounds.get(typeName);
+            QinIrTypeRef typeParameterBound = typeParameterBounds.getOrDefault(typeName,
+                    declarationTypeParameters.get(typeName));
             if (typeParameterBound != null) {
                 return typeParameterBound;
             }
@@ -3578,11 +3640,13 @@ final class QinDeclarationIrLowerer {
                         localDeclarationNames,
                         typeParameterBounds);
                 return importedGenericType == null
-                        ? QinIrTypeRef.classType(importedBinaryName)
+                        ? lowerNominalType(importedBinaryName, typeReference.typeParameters(),
+                                javaImportLookup, localDeclarationNames, typeParameterBounds)
                         : importedGenericType;
             }
             if (localDeclarationNames.contains(typeName)) {
-                return QinIrTypeRef.classType(typeName);
+                return lowerNominalType(typeName, typeReference.typeParameters(),
+                        javaImportLookup, localDeclarationNames, typeParameterBounds);
             }
             QinIrTypeRef javaSdkFacadeType = javaSdkFacadeTypeReferenceOrNull(
                     typeName,
@@ -3746,6 +3810,18 @@ final class QinDeclarationIrLowerer {
                     typeParameterBounds);
         }
         return QinIrTypeRef.classType("java.lang.Object");
+    }
+
+    private QinIrTypeRef lowerNominalType(String binaryName, AstNode typeParameters,
+            Map<String, String> javaImportLookup, Set<String> localDeclarationNames,
+            Map<String, QinIrTypeRef> typeParameterBounds) {
+        if (!(typeParameters instanceof TSTypeParameterInstantiation instantiation)) {
+            return QinIrTypeRef.classType(binaryName);
+        }
+        List<QinIrTypeRef> arguments = instantiation.params().stream()
+                .map(argument -> lowerTypeNodeRef(argument, javaImportLookup, localDeclarationNames, typeParameterBounds))
+                .toList();
+        return QinIrTypeRef.classType(binaryName, arguments);
     }
 
     private QinIrTypeRef javaSdkFacadeTypeReferenceOrNull(
@@ -5406,7 +5482,8 @@ final class QinDeclarationIrLowerer {
         return type != null
                 && type.kind() == QinIrTypeKind.CLASS
                 && "java.lang.Object".equals(type.binaryName())
-                && type.callableReturnType() == null;
+                && type.callableReturnType() == null
+                && type.typeVariableName() == null;
     }
 
     private QinIrTypeRef localDeclarationStorageType(QinIrTypeRef declaredType, QinIrTypeRef initializerType) {

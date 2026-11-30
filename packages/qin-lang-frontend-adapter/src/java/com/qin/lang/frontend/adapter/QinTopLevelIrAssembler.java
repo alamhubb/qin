@@ -591,7 +591,8 @@ final class QinTopLevelIrAssembler {
                 declaration.methods(),
                 declaration.staticInitializers(),
                 declaration.recordClass(),
-                declaration.interfaceClass());
+                declaration.interfaceClass(),
+                declaration.typeParameters());
         return refineImplementedInterfaceMethodReturnTypes(withInterfaces, interfaces, localJvmDeclarations);
     }
 
@@ -652,7 +653,8 @@ final class QinTopLevelIrAssembler {
                 methods,
                 declaration.staticInitializers(),
                 declaration.recordClass(),
-                declaration.interfaceClass());
+                declaration.interfaceClass(),
+                declaration.typeParameters());
     }
 
     private boolean isObjectReturnType(QinIrTypeRef type) {
@@ -956,7 +958,8 @@ final class QinTopLevelIrAssembler {
                 declaration.methods(),
                 declaration.staticInitializers(),
                 declaration.recordClass(),
-                declaration.interfaceClass());
+                declaration.interfaceClass(),
+                declaration.typeParameters());
     }
 
     private List<QinIrFieldDeclaration> interfaceStaticFields(List<QinIrFieldDeclaration> fields) {
@@ -1045,7 +1048,8 @@ final class QinTopLevelIrAssembler {
                     methods,
                     declaration.staticInitializers(),
                     declaration.recordClass(),
-                    declaration.interfaceClass());
+                    declaration.interfaceClass(),
+                    declaration.typeParameters());
         } catch (Throwable ignored) {
             return declaration;
         }
@@ -1247,7 +1251,8 @@ final class QinTopLevelIrAssembler {
                     declaration.methods(),
                     declaration.staticInitializers(),
                     declaration.recordClass(),
-                    declaration.interfaceClass());
+                    declaration.interfaceClass(),
+                    declaration.typeParameters());
         }
         if (hasStaticField) {
             return declaration;
@@ -1269,7 +1274,8 @@ final class QinTopLevelIrAssembler {
                 declaration.methods(),
                 declaration.staticInitializers(),
                 declaration.recordClass(),
-                declaration.interfaceClass());
+                declaration.interfaceClass(),
+                declaration.typeParameters());
     }
 
     private boolean shouldRefineTopLevelAssignedStaticField(

@@ -67,6 +67,7 @@ import java.lang.classfile.AnnotationElement;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassHierarchyResolver;
+import java.lang.classfile.ClassSignature;
 import java.lang.classfile.MethodBuilder;
 import java.lang.classfile.MethodSignature;
 import java.lang.classfile.Signature;
@@ -345,7 +346,8 @@ public final class QinJvmDeclarationClassEmitter {
                 methods,
                 declaration.staticInitializers(),
                 declaration.recordClass(),
-                declaration.interfaceClass());
+                declaration.interfaceClass(),
+                declaration.typeParameters());
     }
 
     private QinIrMethodDeclaration completeInheritedOverrideParameterTypes(
@@ -500,7 +502,8 @@ public final class QinJvmDeclarationClassEmitter {
                     methods,
                     declaration.staticInitializers(),
                     declaration.recordClass(),
-                    declaration.interfaceClass()));
+                    declaration.interfaceClass(),
+                    declaration.typeParameters()));
             changed = true;
         }
         return changed ? List.copyOf(completed) : declarations;
@@ -577,7 +580,8 @@ public final class QinJvmDeclarationClassEmitter {
                 methods,
                 declaration.staticInitializers(),
                 declaration.recordClass(),
-                declaration.interfaceClass());
+                declaration.interfaceClass(),
+                declaration.typeParameters());
     }
 
     private QinIrMethodDeclaration findSubtypeInstanceMethodSignature(
@@ -1187,6 +1191,25 @@ public final class QinJvmDeclarationClassEmitter {
             List<ClassDesc> interfaceSymbols = interfaceSymbols(declaration.implementsTypes(), declarationIndex);
             if (!interfaceSymbols.isEmpty()) {
                 builder.withInterfaceSymbols(interfaceSymbols);
+            }
+            List<Signature.ClassTypeSig> genericInterfaces = new ArrayList<>();
+            boolean hasGenericInterface = false;
+            for (QinIrTypeRef type : declaration.implementsTypes()) {
+                Signature genericInterface = genericTypeSignature(type);
+                if (genericInterface instanceof Signature.ClassTypeSig parameterizedInterface) {
+                    hasGenericInterface = true;
+                    genericInterfaces.add(parameterizedInterface);
+                } else {
+                    genericInterfaces.add(Signature.ClassTypeSig.of(toClassDesc(type)));
+                }
+            }
+            if (!declaration.typeParameters().isEmpty() || hasGenericInterface) {
+                List<Signature.TypeParam> parameters = declaration.typeParameters().stream()
+                        .map(this::genericTypeParameter).toList();
+                ClassDesc parent = interfaceClass ? OBJECT_DESC : resolveSuperclass(declaration.superType());
+                builder.with(SignatureAttribute.of(ClassSignature.of(
+                        parameters, Signature.ClassTypeSig.of(parent),
+                        genericInterfaces.toArray(Signature.ClassTypeSig[]::new))));
             }
 
             RuntimeVisibleAnnotationsAttribute classAnnotations = createAnnotationsAttribute(declaration.annotations());
@@ -2456,6 +2479,13 @@ public final class QinJvmDeclarationClassEmitter {
     }
 
     private Signature genericTypeSignature(QinIrTypeRef type) {
+        if (type.typeVariableName() != null) {
+            QinIrClassDeclaration owner = activeDeclarationIndex.get(activeBinaryClassName);
+            if (owner != null && owner.typeParameters().stream()
+                    .anyMatch(parameter -> parameter.typeVariableName().equals(type.typeVariableName()))) {
+                return Signature.TypeVarSig.of(type.typeVariableName());
+            }
+        }
         if (type.typeArguments().isEmpty() || type.kind() != QinIrTypeKind.CLASS) {
             return null;
         }
@@ -2464,11 +2494,18 @@ public final class QinJvmDeclarationClassEmitter {
             return null;
         }
         String binaryName = raw.descriptorString().substring(1, raw.descriptorString().length() - 1).replace('/', '.');
-        try {
-            if (loadJavaClass(binaryName).getTypeParameters().length != type.typeArguments().size()) {
+        QinIrClassDeclaration declared = resolveIndexedDeclaration(activeDeclarationIndex, binaryName);
+        int arity;
+        if (declared != null) {
+            arity = declared.typeParameters().size();
+        } else {
+            try {
+                arity = loadJavaClass(binaryName).getTypeParameters().length;
+            } catch (ClassNotFoundException | LinkageError missingJavaClass) {
                 return null;
             }
-        } catch (ClassNotFoundException | LinkageError missingJavaClass) {
+        }
+        if (arity != type.typeArguments().size()) {
             return null;
         }
         Signature.TypeArg[] arguments = new Signature.TypeArg[type.typeArguments().size()];
@@ -2488,6 +2525,18 @@ public final class QinJvmDeclarationClassEmitter {
             arguments[i] = Signature.TypeArg.of((Signature.RefTypeSig) (nested == null ? Signature.of(boxed) : nested));
         }
         return Signature.ClassTypeSig.of(raw, arguments);
+    }
+
+    private Signature.TypeParam genericTypeParameter(QinIrTypeRef parameter) {
+        QinIrTypeRef bound = QinIrTypeRef.classType(parameter.binaryName(), parameter.typeArguments());
+        Signature genericBound = genericTypeSignature(bound);
+        Signature.RefTypeSig boundSignature = (Signature.RefTypeSig) (genericBound == null
+                ? Signature.of(toClassDesc(bound)) : genericBound);
+        QinIrClassDeclaration declaredBound = resolveIndexedDeclaration(activeDeclarationIndex, bound.binaryName());
+        if (declaredBound == null ? isInterfaceBinaryName(bound.binaryName()) : declaredBound.interfaceClass()) {
+            return Signature.TypeParam.of(parameter.typeVariableName(), java.util.Optional.empty(), boundSignature);
+        }
+        return Signature.TypeParam.of(parameter.typeVariableName(), boundSignature);
     }
 
     private ClassDesc toClassDesc(QinIrTypeRef type) {

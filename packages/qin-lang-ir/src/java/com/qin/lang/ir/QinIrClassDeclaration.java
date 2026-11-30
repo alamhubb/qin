@@ -16,7 +16,22 @@ public record QinIrClassDeclaration(
         List<QinIrMethodDeclaration> methods,
         List<QinIrExpression> staticInitializers,
         boolean recordClass,
-        boolean interfaceClass) {
+        boolean interfaceClass,
+        List<QinIrTypeRef> typeParameters) {
+    public QinIrClassDeclaration(
+            String packageName,
+            String simpleName,
+            QinIrTypeRef superType,
+            List<QinIrTypeRef> implementsTypes,
+            List<QinIrAnnotation> annotations,
+            List<QinIrFieldDeclaration> fields,
+            List<QinIrMethodDeclaration> methods,
+            List<QinIrExpression> staticInitializers,
+            boolean recordClass,
+            boolean interfaceClass) {
+        this(packageName, simpleName, superType, implementsTypes, annotations, fields, methods,
+                staticInitializers, recordClass, interfaceClass, List.of());
+    }
     public QinIrClassDeclaration(
             String packageName,
             String simpleName,
@@ -69,6 +84,7 @@ public record QinIrClassDeclaration(
         fields = List.copyOf(fields);
         methods = List.copyOf(methods);
         staticInitializers = List.copyOf(staticInitializers);
+        typeParameters = typeParameters == null ? List.of() : List.copyOf(typeParameters);
     }
 
     public String binaryName() {
