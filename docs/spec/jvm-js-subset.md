@@ -13,6 +13,14 @@ Qin 的 JVM 目标面向强类型、静态分析和稳定 `.class` 输出。这�
 
 本规范不限制浏览器里的前端运行时代码。比如 Vue 运行时在浏览器 JS 引擎中执行，浏览器支持 `Proxy`，这和 Qin JVM 子集是两个边界。
 
+## Synchronous Qin source
+
+Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异步箭头函数、异步方法和 `await` 表达式在编译期报告错误，并定位到原始源码。此规则覆盖 JVM 输入及浏览器 `.qin` 源码。浏览器 `.js`、`.ts` 由前端工具链按其目标执行。
+
+检查使用原始 AST，在前端 RPC 调用转换之前执行。编译器生成的等待代码遵循前端调用转换规则。字符串、注释、正则，以及普通属性名或方法名中的 `async`、`await` 保持名称语义。
+
+验收入口为 `QinSynchronousSyntaxSmokeTestMain`，覆盖 JVM 构建、浏览器 Qin 编译和同步执行结果。
+
 ## Core Rules
 
 ### ESM-first, `.class`-feasible subset

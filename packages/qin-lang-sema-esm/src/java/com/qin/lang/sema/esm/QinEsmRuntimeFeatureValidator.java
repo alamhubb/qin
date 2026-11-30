@@ -2,6 +2,7 @@ package com.qin.lang.sema.esm;
 
 import com.qin.lang.module.resolver.QinModuleGraph;
 import com.qin.lang.module.resolver.QinModuleSource;
+import com.qin.parser.QinParserFacade;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -151,6 +152,10 @@ public final class QinEsmRuntimeFeatureValidator {
             }
         }
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
+            if (module.source().contains("async") || module.source().contains("await")) {
+                diagnostics.addAll(new QinSynchronousSyntaxValidator().diagnostics(module.file(),
+                        new QinParserFacade().parseSource(module.source()).requireProgram()));
+            }
             if (runtimeSyntaxFeatures == null) {
                 runtimeSyntaxFeatures = inspectRuntimeSyntax(module);
             }

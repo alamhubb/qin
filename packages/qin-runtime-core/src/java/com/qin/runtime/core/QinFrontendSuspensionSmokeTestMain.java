@@ -51,10 +51,8 @@ public final class QinFrontendSuspensionSmokeTestMain {
                     if (false) { var remote = () => 0; }
                     return result;
                 }
-                const explicit = async () => await Controller.read(6);
-                const promise = explicit();
-                if (!(promise instanceof Promise)) throw Error('explicit async boundary lost');
-                await promise;
+                const initial = Controller.read(6);
+                if (initial.value !== 6) throw Error('synchronous RPC result lost');
                 const steps = [];
                 function run() {
                     try {
