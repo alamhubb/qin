@@ -10,7 +10,16 @@ public record QinIrInstanceMethodCallExpression(
         QinIrExpression receiver,
         String ownerBinaryName,
         String methodName,
-        List<QinIrExpression> arguments) implements QinIrExpression {
+        List<QinIrExpression> arguments,
+        boolean optionalReceiver) implements QinIrExpression {
+    public QinIrInstanceMethodCallExpression(
+            QinIrExpression receiver,
+            String ownerBinaryName,
+            String methodName,
+            List<QinIrExpression> arguments) {
+        this(receiver, ownerBinaryName, methodName, arguments, false);
+    }
+
     public QinIrInstanceMethodCallExpression(
             QinIrExpression receiver,
             String methodName,

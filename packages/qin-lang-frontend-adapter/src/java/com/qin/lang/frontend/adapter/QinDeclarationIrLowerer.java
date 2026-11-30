@@ -7444,7 +7444,7 @@ final class QinDeclarationIrLowerer {
                     javaImportLookup,
                     classContext,
                     locals);
-            return new QinIrElementAccessExpression(receiver, property);
+            return new QinIrElementAccessExpression(receiver, property, memberExpressionAst.optional());
         }
         if (currentDeclarationStatic && isThisExpressionLike(memberExpressionAst.object())) {
             String propertyName = adapter.extractMemberPropertyName(memberExpressionAst.property());
@@ -7503,7 +7503,8 @@ final class QinDeclarationIrLowerer {
                     javaImportLookup,
                     classContext,
                     locals);
-            return new QinIrElementAccessExpression(receiver, property);
+            return new QinIrElementAccessExpression(receiver, property,
+                    Boolean.TRUE.equals(QinSlimeFrontendAdapter.invokeByName(memberExpressionAst, "optional")));
         }
         if (currentDeclarationStatic && isThisExpressionLike(QinSlimeFrontendAdapter.invokeByName(memberExpressionAst, "object"))) {
             String propertyName = adapter.extractMemberPropertyName(
@@ -7904,9 +7905,8 @@ final class QinDeclarationIrLowerer {
                 javaImportLookup,
                 classContext);
         ownerBinaryName = ascribedOwnerBinaryName == null ? ownerBinaryName : ascribedOwnerBinaryName;
-        return ownerBinaryName == null
-                ? new QinIrInstanceMethodCallExpression(receiver, methodName, arguments)
-                : new QinIrInstanceMethodCallExpression(receiver, ownerBinaryName, methodName, arguments);
+        return new QinIrInstanceMethodCallExpression(
+                receiver, ownerBinaryName, methodName, arguments, memberExpression.optional());
     }
 
     private QinIrExpression lowerDeclarationCallExpression(
@@ -8115,9 +8115,8 @@ final class QinDeclarationIrLowerer {
                 javaImportLookup,
                 classContext);
         ownerBinaryName = ascribedOwnerBinaryName == null ? ownerBinaryName : ascribedOwnerBinaryName;
-        return ownerBinaryName == null
-                ? new QinIrInstanceMethodCallExpression(receiver, methodName, arguments)
-                : new QinIrInstanceMethodCallExpression(receiver, ownerBinaryName, methodName, arguments);
+        return new QinIrInstanceMethodCallExpression(receiver, ownerBinaryName, methodName, arguments,
+                Boolean.TRUE.equals(QinSlimeFrontendAdapter.invokeByName(callee, "optional")));
     }
 
     private String typeAscriptionOwnerBinaryNameOrNull(

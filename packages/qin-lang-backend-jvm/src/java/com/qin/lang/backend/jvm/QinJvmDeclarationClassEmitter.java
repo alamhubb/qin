@@ -4097,8 +4097,9 @@ public final class QinJvmDeclarationClassEmitter {
         }
         if (expression instanceof QinIrPropertyAccessExpression propertyAccessExpression) {
             if (propertyAccessExpression.optional()) {
-                return emitOptionalPropertyAccess(code, ownerDeclaration, method, declarationIndex,
-                        localFrame, propertyAccessExpression);
+                return emitNullSafeAccess(code, ownerDeclaration, method, declarationIndex,
+                        localFrame, propertyAccessExpression.receiver(),
+                        receiver -> new QinIrPropertyAccessExpression(receiver, propertyAccessExpression.propertyName()));
             }
             return emitPropertyAccess(
                     code,
@@ -4429,6 +4430,11 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrElementAccessExpression elementAccessExpression) {
+        if (elementAccessExpression.optional()) {
+            return emitNullSafeAccess(code, ownerDeclaration, method, declarationIndex,
+                    localFrame, elementAccessExpression.receiver(),
+                    receiver -> new QinIrElementAccessExpression(receiver, elementAccessExpression.index()));
+        }
         QinIrTypeRef receiverType = emitDeclarationExpression(
                 code,
                 ownerDeclaration,
@@ -4596,15 +4602,16 @@ public final class QinJvmDeclarationClassEmitter {
         return QinIrTypeRef.classType("java.lang.Object");
     }
 
-    private QinIrTypeRef emitOptionalPropertyAccess(
+    private QinIrTypeRef emitNullSafeAccess(
             java.lang.classfile.CodeBuilder code,
             QinIrClassDeclaration ownerDeclaration,
             QinIrMethodDeclaration method,
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
-            QinIrPropertyAccessExpression expression) {
+            QinIrExpression receiverExpression,
+            java.util.function.Function<QinIrExpression, QinIrExpression> nonNullExpression) {
         QinIrTypeRef receiverType = emitDeclarationExpression(
-                code, ownerDeclaration, method, declarationIndex, localFrame, expression.receiver());
+                code, ownerDeclaration, method, declarationIndex, localFrame, receiverExpression);
         boxValueForObjectTarget(code, receiverType);
         receiverType = boxForObjectStorage(receiverType);
         LocalBinding receiver = localFrame.declare(
@@ -4615,15 +4622,20 @@ public final class QinJvmDeclarationClassEmitter {
         java.lang.classfile.Label done = code.newLabel();
         loadLocalForType(code, receiver.type(), receiver.localSlot(), receiver.name());
         code.ifnull(empty);
-        QinIrTypeRef propertyType = emitPropertyAccess(
+        QinIrTypeRef resultType = emitDeclarationExpression(
                 code, ownerDeclaration, method, declarationIndex, localFrame,
-                new QinIrIdentifierReference(receiver.name()), expression.propertyName(), expression.toString());
-        boxValueForObjectTarget(code, propertyType);
+                nonNullExpression.apply(new QinIrIdentifierReference(receiver.name())));
+        if (resultType.kind() == QinIrTypeKind.VOID) {
+            code.aconst_null();
+            resultType = QinIrTypeRef.classType("java.lang.Object");
+        } else {
+            boxValueForObjectTarget(code, resultType);
+        }
         code.goto_(done);
         code.labelBinding(empty);
         code.aconst_null();
         code.labelBinding(done);
-        return boxForObjectStorage(propertyType);
+        return boxForObjectStorage(resultType);
     }
 
     private QinIrTypeRef emitPropertyAccess(
@@ -4887,6 +4899,12 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrInstanceMethodCallExpression methodCallExpression) {
+        if (methodCallExpression.optionalReceiver()) {
+            return emitNullSafeAccess(code, ownerDeclaration, method, declarationIndex,
+                    localFrame, methodCallExpression.receiver(),
+                    receiver -> new QinIrInstanceMethodCallExpression(receiver, methodCallExpression.ownerBinaryName(),
+                            methodCallExpression.methodName(), methodCallExpression.arguments()));
+        }
         QinIrTypeRef javaLangStringHelperType = inferJavaLangStringSdkHelperReturnType(methodCallExpression);
         if (javaLangStringHelperType != null) {
             return emitJavaLangStringSdkHelperCall(
@@ -13679,6 +13697,11 @@ public final class QinJvmDeclarationClassEmitter {
             return propertyAccess.propertyType();
         }
         if (expression instanceof QinIrElementAccessExpression elementAccessExpression) {
+            if (elementAccessExpression.optional()) {
+                return boxForObjectStorage(inferDeclarationExpressionType(
+                        ownerDeclaration, method, declarationIndex, localFrame,
+                        new QinIrElementAccessExpression(elementAccessExpression.receiver(), elementAccessExpression.index())));
+            }
             QinIrTypeRef receiverType = inferDeclarationExpressionType(
                     ownerDeclaration,
                     method,
@@ -13705,6 +13728,14 @@ public final class QinJvmDeclarationClassEmitter {
                     arrayCreationExpression.dimensions().size() + arrayCreationExpression.trailingEmptyDimensions());
         }
         if (expression instanceof QinIrInstanceMethodCallExpression methodCallExpression) {
+            if (methodCallExpression.optionalReceiver()) {
+                QinIrTypeRef resultType = inferDeclarationExpressionType(
+                        ownerDeclaration, method, declarationIndex, localFrame,
+                        new QinIrInstanceMethodCallExpression(methodCallExpression.receiver(), methodCallExpression.ownerBinaryName(),
+                                methodCallExpression.methodName(), methodCallExpression.arguments()));
+                return resultType.kind() == QinIrTypeKind.VOID
+                        ? QinIrTypeRef.classType("java.lang.Object") : boxForObjectStorage(resultType);
+            }
             QinIrTypeRef javaLangStringHelperType = inferJavaLangStringSdkHelperReturnType(methodCallExpression);
             if (javaLangStringHelperType != null) {
                 return javaLangStringHelperType;

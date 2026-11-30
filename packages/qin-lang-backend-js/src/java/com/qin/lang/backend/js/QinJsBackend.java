@@ -8985,10 +8985,16 @@ public class QinJsBackend implements QinIrCodeBackend {
             return;
         }
         if (expression instanceof QinIrElementAccessExpression elementAccessExpression) {
+            if (elementAccessExpression.optional()) {
+                js.append("(");
+            }
             emitExpression(js, elementAccessExpression.receiver());
-            js.append("[");
+            js.append(elementAccessExpression.optional() ? "?.[" : "[");
             emitExpression(js, elementAccessExpression.index());
             js.append("]");
+            if (elementAccessExpression.optional()) {
+                js.append(" ?? null)");
+            }
             return;
         }
         if (expression instanceof QinIrArrayLiteral arrayLiteral) {
@@ -9008,6 +9014,14 @@ public class QinJsBackend implements QinIrCodeBackend {
             return;
         }
         if (expression instanceof QinIrInstanceMethodCallExpression instanceMethodCallExpression) {
+            if (instanceMethodCallExpression.optionalReceiver()) {
+                js.append("(");
+                emitExpression(js, instanceMethodCallExpression.receiver());
+                js.append("?.").append(jsJavaMethodName(instanceMethodCallExpression.methodName())).append("(");
+                emitArguments(js, instanceMethodCallExpression.arguments());
+                js.append(") ?? null)");
+                return;
+            }
             if ("java.lang.Number".equals(instanceMethodCallExpression.ownerBinaryName())
                     && emitJavaLangNumberInstanceMethodCall(js, instanceMethodCallExpression)) {
                 return;
