@@ -200,3 +200,5 @@ The long-term Qin-compatible npm path should be:
 | Empty values | nullish coalescing, optional call, strict equality |
 
 Additional focused acceptance entries cover synchronous source rejection, null-only source rejection, Set algebra, Map null entries, JSON static import attributes and JSON computed input. The complete attachment also requires type/class and Java interoperability checks, numeric policy, regular-expression boundaries and further module forms. Those checks remain in progress.
+
+`QinDeclaredOptionalPropertySmokeTestMain` covers nine declared-method property-read cases through emitted classes, including null, zero, false, nested optional properties and single receiver evaluation. Computed optional access and optional method calls in declared methods remain pending. The current goal acceptance ledger is maintained in `docs/spec/jvm-js-subset.md`.

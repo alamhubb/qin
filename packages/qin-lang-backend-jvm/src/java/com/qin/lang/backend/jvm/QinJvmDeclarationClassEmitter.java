@@ -4012,6 +4012,10 @@ public final class QinJvmDeclarationClassEmitter {
                     memberAccessExpression.objectName() + "." + memberAccessExpression.propertyName());
         }
         if (expression instanceof QinIrPropertyAccessExpression propertyAccessExpression) {
+            if (propertyAccessExpression.optional()) {
+                return emitOptionalPropertyAccess(code, ownerDeclaration, method, declarationIndex,
+                        localFrame, propertyAccessExpression);
+            }
             return emitPropertyAccess(
                     code,
                     ownerDeclaration,
@@ -4506,6 +4510,36 @@ public final class QinJvmDeclarationClassEmitter {
             return boxForObjectStorage(collectionType.typeArguments().get(0));
         }
         return QinIrTypeRef.classType("java.lang.Object");
+    }
+
+    private QinIrTypeRef emitOptionalPropertyAccess(
+            java.lang.classfile.CodeBuilder code,
+            QinIrClassDeclaration ownerDeclaration,
+            QinIrMethodDeclaration method,
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            LocalFrame localFrame,
+            QinIrPropertyAccessExpression expression) {
+        QinIrTypeRef receiverType = emitDeclarationExpression(
+                code, ownerDeclaration, method, declarationIndex, localFrame, expression.receiver());
+        boxValueForObjectTarget(code, receiverType);
+        receiverType = boxForObjectStorage(receiverType);
+        LocalBinding receiver = localFrame.declare(
+                localFrame.syntheticLocalName("__qin_optional_receiver"), receiverType);
+        // Store the receiver once so getters and calls retain their side effects.
+        storeLocalForType(code, receiver.type(), receiver.localSlot(), receiver.name());
+        java.lang.classfile.Label empty = code.newLabel();
+        java.lang.classfile.Label done = code.newLabel();
+        loadLocalForType(code, receiver.type(), receiver.localSlot(), receiver.name());
+        code.ifnull(empty);
+        QinIrTypeRef propertyType = emitPropertyAccess(
+                code, ownerDeclaration, method, declarationIndex, localFrame,
+                new QinIrIdentifierReference(receiver.name()), expression.propertyName(), expression.toString());
+        boxValueForObjectTarget(code, propertyType);
+        code.goto_(done);
+        code.labelBinding(empty);
+        code.aconst_null();
+        code.labelBinding(done);
+        return boxForObjectStorage(propertyType);
     }
 
     private QinIrTypeRef emitPropertyAccess(
@@ -13452,6 +13486,12 @@ public final class QinJvmDeclarationClassEmitter {
             return propertyAccess.propertyType();
         }
         if (expression instanceof QinIrPropertyAccessExpression propertyAccessExpression) {
+            if (propertyAccessExpression.optional()) {
+                return boxForObjectStorage(inferDeclarationExpressionType(
+                        ownerDeclaration, method, declarationIndex, localFrame,
+                        new QinIrPropertyAccessExpression(propertyAccessExpression.receiver(),
+                                propertyAccessExpression.propertyName())));
+            }
             if (isJavaEsmSymbolIteratorAccess(
                     propertyAccessExpression.receiver(),
                     propertyAccessExpression.propertyName())) {

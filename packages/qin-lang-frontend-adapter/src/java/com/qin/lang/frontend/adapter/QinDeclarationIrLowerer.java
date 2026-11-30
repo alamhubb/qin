@@ -5829,7 +5829,9 @@ final class QinDeclarationIrLowerer {
                     propertyAccessExpression.receiver(),
                     parameters,
                     classContext);
-            return resolveDeclarationPropertyType(ownerType, propertyAccessExpression.propertyName(), classContext);
+            QinIrTypeRef propertyType = resolveDeclarationPropertyType(
+                    ownerType, propertyAccessExpression.propertyName(), classContext);
+            return propertyAccessExpression.optional() ? boxForObjectStorage(propertyType) : propertyType;
         }
         if (returnExpression instanceof QinIrElementAccessExpression) {
             return QinIrTypeRef.classType("java.lang.Object");
@@ -7349,6 +7351,12 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             DeclarationClassContext classContext,
             Map<String, QinIrExpression> locals) {
+        if (memberExpressionAst.optional() && !memberExpressionAst.computed()) {
+            return new QinIrPropertyAccessExpression(
+                    lowerDeclarationReceiver(memberExpressionAst.object(), javaImportLookup, classContext, locals),
+                    adapter.extractMemberPropertyName(memberExpressionAst.property()),
+                    true);
+        }
         if (isThisConstructorNameAccess(memberExpressionAst)) {
             return new QinIrStringLiteral(classContext.className());
         }
@@ -7399,6 +7407,14 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             DeclarationClassContext classContext,
             Map<String, QinIrExpression> locals) {
+        if (Boolean.TRUE.equals(QinSlimeFrontendAdapter.invokeByName(memberExpressionAst, "optional"))
+                && !Boolean.TRUE.equals(QinSlimeFrontendAdapter.invokeByName(memberExpressionAst, "computed"))) {
+            return new QinIrPropertyAccessExpression(
+                    lowerDeclarationReceiver(QinSlimeFrontendAdapter.invokeByName(memberExpressionAst, "object"),
+                            javaImportLookup, classContext, locals),
+                    adapter.extractMemberPropertyName(QinSlimeFrontendAdapter.invokeByName(memberExpressionAst, "property")),
+                    true);
+        }
         if (isThisConstructorNameAccess(memberExpressionAst)) {
             return new QinIrStringLiteral(classContext.className());
         }

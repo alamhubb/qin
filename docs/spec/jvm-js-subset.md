@@ -21,6 +21,27 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 
 验收入口为 `QinSynchronousSyntaxSmokeTestMain`，覆盖 JVM 构建、浏览器 Qin 编译和同步执行结果。
 
+## 当前目标验收账本
+
+目标为附件建议中的同步、JS/TS 风格 Qin JVM 语言能力。每个支持项需要通过正常构建入口生成 `.class`，加载执行并断言结果。拒绝项需要验证编译期诊断。浏览器宿主 API、Node 宿主和完整 ECMAScript 动态运行语义位于本目标范围之外。
+
+总进度按已完整验收的里程碑权重求和。单个样例通过记录为证据，里程碑所有门槛通过后计入权重。当前总进度为 **10%**，更新时间为 2026-12-01。
+
+| 里程碑 | 权重 | 完成门槛 | 当前证据及状态 |
+| --- | --- | --- | --- |
+| 同步及 null-only 源码边界 | 10% | JVM 与浏览器 Qin 入口拒绝 async/await/undefined，保留普通同名属性和 void 返回类型 | 已验收，`QinSynchronousSyntaxSmokeTestMain`、`QinNullOnlySyntaxSmokeTestMain` |
+| 基础语法与控制流 | 15% | 附件常用语法逐项覆盖，函数模型和声明方法的可选访问、控制流均实际执行 | 51 项核心样例通过，声明属性可选链 9 项通过，computed/call 可选链待补 |
+| 类型及 JVM 类结构 | 15% | 类型标注、别名、泛型、继承、真实接口及实现、可空服务样例通过 | 接口参数类型退化待修复 |
+| 静态模块 | 10% | 命名、默认、别名、跨模块类型、再导出及 JSON 导入覆盖同行和分行声明 | 分行 JSON 属性导入通过，同行声明及 JSON 再导出待补 |
+| 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 核心样例、Set 七方法、Map null entries、JSON 组合调用通过，边界账本待补 |
+| Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | 已有探针，整体验收待补 |
+| 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM null 样例通过，前端语义及数值规则待补 |
+| 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 常用匹配及替换通过，同名捕获组与 escape 边界待补 |
+| 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | 各拒绝入口待统一验收 |
+| 文档及最终回归 | 5% | 规范、支持矩阵和旧说明一致，全部登记验收串行通过，修改提交推送 | 进行中 |
+
+后续顺序为声明方法的空值访问、真实接口、静态模块、内置方法边界、Java 互操作、跨目标空值与数字规则、正则与拒绝诊断、最终回归。此表是该目标的进度依据。
+
 ## Null-only source values
 
 Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑定和 `undefined` 类型在编译期报告 `QIN_UNSUPPORTED_UNDEFINED`。`void` 表达式报告 `QIN_UNSUPPORTED_VOID_EXPRESSION`。无返回值方法的 `void` 类型标注继续用于声明方法签名。
@@ -28,6 +49,8 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 普通属性名和方法名可以写为 `undefined`，例如 `{ undefined: 42 }`、`object.undefined`。字符串、注释和正则中的同名文本按字面量处理。检查使用 `QinSourceSyntaxValidator` 访问原始 AST。
 
 `QinNullOnlySyntaxSmokeTestMain` 验证 JVM 构建输出的 `.class` 中，缺参、缺失对象属性、数组越界、`Array.find` 未命中和 `Map.get` 未命中返回 `null`，可选链与 `??` 使用 `null`，JSON 保留显式 `null` 字段。该测试同时覆盖浏览器 `.qin` 编译入口的源码诊断。
+
+`QinDeclaredOptionalPropertySmokeTestMain` 验证声明类的方法中 `receiver?.property` 在空值时返回 `null`，对接收者仅求值一次，并保留数字零和布尔 false。数值和布尔字段的可选访问使用 JVM 包装类型承载空值。嵌套可选属性访问及字符串 length 已有执行证据。
 
 默认参数当前在 JVM 中以 `null` 触发默认值。其与前端输出的统一、集合全部方法及 Java 互操作的空值验收仍需逐项完成。
 

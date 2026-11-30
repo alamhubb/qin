@@ -8973,8 +8973,15 @@ public class QinJsBackend implements QinIrCodeBackend {
             return;
         }
         if (expression instanceof QinIrPropertyAccessExpression propertyAccessExpression) {
+            if (propertyAccessExpression.optional()) {
+                js.append("(");
+            }
             emitExpression(js, propertyAccessExpression.receiver());
-            js.append(".").append(javaFieldAwarePropertyName(propertyAccessExpression));
+            js.append(propertyAccessExpression.optional() ? "?." : ".")
+                    .append(javaFieldAwarePropertyName(propertyAccessExpression));
+            if (propertyAccessExpression.optional()) {
+                js.append(" ?? null)");
+            }
             return;
         }
         if (expression instanceof QinIrElementAccessExpression elementAccessExpression) {
