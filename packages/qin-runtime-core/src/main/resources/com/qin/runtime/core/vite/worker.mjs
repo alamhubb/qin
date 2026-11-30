@@ -162,6 +162,7 @@ function compilerPlugin(entry, options) {
             if (!/\.(qin|ovs|cssts)$/.test(id)) return;
             const result = await compile(source, id);
             compiled.set(id, result);
+            for (const dependency of result.qinDependencies ?? []) this.addWatchFile(dependency);
             return { code: result.code, map: result.map };
         },
         async handleHotUpdate(context) {
@@ -190,10 +191,18 @@ function compilerPlugin(entry, options) {
         enforce: 'post',
         handleHotUpdate(context) {
             const modules = new Set(context.modules);
-            for (const key of compiled.keys()) {
+            const graph = context.server.moduleGraph;
+            for (const [key, result] of compiled) {
+                if (result.qinDependencies?.includes(context.file)) {
+                    for (const importer of graph.getModulesByFile(key) ?? []) {
+                        // An imported Qin function can gain or lose its implicit await contract.
+                        graph.invalidateModule(importer);
+                        modules.add(importer);
+                    }
+                }
                 if (key !== context.file && !key.startsWith(context.file + '.script')) continue;
                 for (const suffix of [styleSuffix, atomSuffix]) {
-                    const module = context.server.moduleGraph.getModuleById('\0' + key + suffix);
+                    const module = graph.getModuleById('\0' + key + suffix);
                     if (module) modules.add(module);
                 }
             }

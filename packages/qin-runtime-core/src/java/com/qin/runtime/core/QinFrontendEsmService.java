@@ -20,6 +20,8 @@ import com.qin.lang.sema.esm.QinEsmRuntimeFeatureValidator;
 import com.qin.lang.sema.esm.QinEsmSemanticAnalyzer;
 import com.qin.lang.sema.esm.QinEsmSemanticModel;
 import com.qin.parser.QinParserFacade;
+import com.slime.ast.nodes.misc.Decorator;
+import com.slime.ast.nodes.misc.MethodDefinition;
 import com.slime.generator.SlimeGenerator.MappedCode;
 import com.slime.ast.nodes.declarations.ClassDeclaration;
 import com.slime.ast.nodes.expressions.CallExpression;
@@ -462,7 +464,7 @@ public final class QinFrontendEsmService {
                 || !isBackendSourceFile(root, resolvedFile)) {
             return null;
         }
-        List<String> springControllers = springControllerExports(resolvedSource);
+        Set<String> springControllers = springControllerEndpoints(resolvedSource).keySet();
         if (!springControllers.isEmpty()) {
             return String.join("\n", springControllers.stream().map(name -> "export const " + name + " = null;").toList());
         }
@@ -510,8 +512,7 @@ public final class QinFrontendEsmService {
     }
 
     static String springControllerClient(Path root, Path file, String source) {
-        if (!isBackendSourceFile(root.toAbsolutePath().normalize(), file.toAbsolutePath().normalize())) return null;
-        List<String> names = springControllerExports(source);
+        Set<String> names = browserControllerEndpoints(root, file, source).keySet();
         if (names.isEmpty()) return null;
         StringBuilder module = new StringBuilder("""
                 function __qinCreateControllerClient(name) {
@@ -533,30 +534,51 @@ public final class QinFrontendEsmService {
         return module.toString();
     }
 
-    private static List<String> springControllerExports(String source) {
-        String springAnnotations = "java:org.springframework.web.bind.annotation";
-        if (source == null || !source.contains(springAnnotations) || !source.contains("RestController")) return List.of();
+    static Map<String, Set<String>> browserControllerEndpoints(Path root, Path file, String source) {
+        return isBackendSourceFile(root.toAbsolutePath().normalize(), file.toAbsolutePath().normalize())
+                ? springControllerEndpoints(source) : Map.of();
+    }
+
+    private static final String SPRING_WEB_ANNOTATION_PACKAGE = "org.springframework.web.bind.annotation.";
+    private static final Set<String> SPRING_METHOD_MAPPINGS = Set.of(
+            "RequestMapping", "GetMapping", "PostMapping", "PutMapping", "PatchMapping", "DeleteMapping");
+
+    private static Map<String, Set<String>> springControllerEndpoints(String source) {
+        if (source == null || !source.contains("java:org.springframework.web.bind.annotation")
+                || !source.contains("RestController")) return Map.of();
         var program = new QinParserFacade().parseProgram(source);
-        Set<String> decorators = new LinkedHashSet<>();
+        Map<String, String> decorators = new LinkedHashMap<>();
         for (var binding : QinJavaImportSupport.lowerJavaImports(program)) {
-            if ("org.springframework.web.bind.annotation.RestController".equals(binding.ownerBinaryName())) {
-                decorators.add(binding.localName());
+            String owner = binding.ownerBinaryName();
+            if (owner.startsWith(SPRING_WEB_ANNOTATION_PACKAGE)) {
+                decorators.put(binding.localName(), owner.substring(SPRING_WEB_ANNOTATION_PACKAGE.length()));
             }
         }
-        List<String> names = new ArrayList<>();
+        Map<String, Set<String>> endpoints = new LinkedHashMap<>();
         for (var statement : program.body()) {
             if (!(statement instanceof ExportNamedDeclaration exported)
                     || !(exported.declaration() instanceof ClassDeclaration type) || type.id() == null) continue;
-            for (var decorator : type.decorators()) {
-                var expression = decorator.expression();
-                var target = expression instanceof CallExpression call ? call.callee() : expression;
-                if (target instanceof Identifier identifier && decorators.contains(identifier.name())) {
-                    names.add(type.id().name());
-                    break;
+            if (type.decorators().stream().noneMatch(decorator -> "RestController".equals(springAnnotation(decorator, decorators)))) continue;
+            Set<String> methods = new LinkedHashSet<>();
+            for (var element : type.body().body()) {
+                if (element instanceof MethodDefinition method && !method.computed()
+                        && method.key() instanceof Identifier name && "method".equals(method.kind())
+                        && method.decorators().stream().anyMatch(decorator -> {
+                            String annotation = springAnnotation(decorator, decorators);
+                            return annotation != null && SPRING_METHOD_MAPPINGS.contains(annotation);
+                        })) {
+                    methods.add(name.name());
                 }
             }
+            endpoints.put(type.id().name(), Set.copyOf(methods));
         }
-        return names;
+        return endpoints;
+    }
+
+    private static String springAnnotation(Decorator decorator, Map<String, String> decorators) {
+        var expression = decorator.expression();
+        var target = expression instanceof CallExpression call ? call.callee() : expression;
+        return target instanceof Identifier identifier ? decorators.get(identifier.name()) : null;
     }
 
     private static boolean isServerControllerSource(String source) {

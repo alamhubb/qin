@@ -42,8 +42,10 @@ public final class QinViteFrontendSmokeTestMain {
                 import data from './data.json';
                 import text from './text.txt?raw';
                 import { UserController } from '../main/UserController.qin';
+                import { readUsers } from './readUsers.qin';
                 const value: number = data.value;
                 console.log(value, text, import.meta.env.VITE_QIN_CHECK, __QIN_CONFIG_CHECK__, typeof UserController.getAll);
+                window.qinReadUsers = () => readUsers();
                 createApp(Panel).mount('#app');
                 """);
         Files.writeString(app.resolve("Panel.vue"), """
@@ -82,6 +84,12 @@ public final class QinViteFrontendSmokeTestMain {
                     getAll() { throw new Error('server-runtime-only'); }
                 }
                 """);
+        Path readUsers = app.resolve("readUsers.qin");
+        String directStyle = """
+                import { UserController } from '../main/UserController.qin';
+                export function readUsers() { return UserController.getAll(); }
+                """;
+        Files.writeString(readUsers, directStyle);
         Files.writeString(app.resolve("features.ts"), """
                 export const values = import.meta.glob('./lazy/*.ts');
                 export const load = () => import('./lazy/value.ts');
@@ -115,6 +123,9 @@ public final class QinViteFrontendSmokeTestMain {
                             "Vite HTML transform upgrades the legacy bootstrap to a module");
                     String qin = get(client, base, "/main.qin?import");
                     require(!qin.contains(": number") && qin.contains("environment-ok"), "Qin type erasure and Vite environment transform");
+                    require(qin.contains("await readUsers()"), "Vite dev emits implicit await across Qin modules");
+                    require(get(client, base, "/readUsers.qin?import").contains("await UserController.getAll()"),
+                            "Vite dev awaits an annotated controller method");
                     require(get(client, base, "/probe.qin?import").contains("browser-runtime-only"), "Compile frontend without evaluating it");
                     require(get(client, base, "/Widget.ovs?import").contains("__qinDefaultComponent"), "OVS Java compiler");
                     require(get(client, base, "/theme.cssts?import").contains("cssts"), "CSSTS Java compiler");
@@ -139,6 +150,16 @@ public final class QinViteFrontendSmokeTestMain {
                         String atomUrl = "/@id/__x00__" + app.resolve("Styled.vue.script1.cssts").toString().replace('\\', '/')
                                 + "?import&qin-atoms.js";
                         require(get(client, base, atomUrl).contains("colorGreen"), "Vue CSSTS HMR refreshes atom bindings");
+                        Thread.sleep(300);
+                        Files.writeString(readUsers, "export function readUsers() { return []; }\n");
+                        awaitFrame(frames, "\"type\":\"full-reload\"");
+                        require(!get(client, base, "/main.qin?import").contains("await readUsers()"),
+                                "Vite recompiles a caller when a dependency stops suspending");
+                        Thread.sleep(300);
+                        Files.writeString(readUsers, directStyle);
+                        awaitFrame(frames, "\"type\":\"full-reload\"");
+                        require(get(client, base, "/main.qin?import").contains("await readUsers()"),
+                                "Vite recompiles a caller when a dependency starts suspending");
                         Thread.sleep(300);
                         Files.writeString(root.resolve(".env"), "VITE_QIN_CHECK=environment-updated\n");
                         awaitFrame(frames, "\"type\":\"full-reload\"");

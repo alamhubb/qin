@@ -7,6 +7,7 @@ import com.qin.lang.module.policy.QinImportParser;
 import com.qin.lang.module.policy.QinImportPolicyChecker;
 import com.qin.lang.sema.esm.QinEsmModuleBindings;
 import com.qin.parser.QinParserFacade;
+import com.slime.ast.nodes.misc.Program;
 import com.slime.generator.SlimeGenerator;
 import com.slime.generator.SlimeGenerator.MappedCode;
 
@@ -14,12 +15,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /** Source-to-ESM compiler boundary used by Vite. Application modules are never evaluated here. */
 final class QinViteCompiler {
     private static final Gson JSON = new Gson();
     private static final Pattern ATOM_ARGUMENTS = Pattern.compile("cssts\\.merge\\(([^)]*)\\)");
+
+    record QinModule(MappedCode code, QinEsmModuleBindings bindings, List<Path> dependencies) {}
+
+    static QinModule compileQinModule(Path projectRoot, Path file, String source, SlimeGenerator.OutputLanguage target)
+            throws java.io.IOException {
+        Program program = new QinParserFacade().parseProgram(source);
+        var lowered = QinFrontendSuspension.lower(projectRoot, file, program);
+        return new QinModule(new SlimeGenerator(target).generateWithMappings(lowered.program()),
+                QinEsmModuleBindings.fromProgram(program), lowered.dependencies());
+    }
 
     static JsonObject compile(Path projectRoot, Path file, String source) throws Exception {
         String controllerClient = QinFrontendEsmService.springControllerClient(projectRoot, file, source);
@@ -39,6 +51,7 @@ final class QinViteCompiler {
         String name = file.getFileName().toString();
         MappedCode generated;
         QinEsmModuleBindings bindings;
+        List<Path> dependencies = List.of();
         String css = "";
         String atoms = "export const csstsAtom = {}; export default csstsAtom;";
         if (name.endsWith(".ovs")) {
@@ -70,9 +83,10 @@ final class QinViteCompiler {
             css = result.css();
             atoms = result.atomModule();
         } else {
-            var ast = new QinParserFacade().parseProgram(source);
-            generated = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generateWithMappings(ast);
-            bindings = QinEsmModuleBindings.fromProgram(ast);
+            var result = compileQinModule(projectRoot, file, source, SlimeGenerator.OutputLanguage.JAVASCRIPT);
+            generated = result.code();
+            bindings = result.bindings();
+            dependencies = result.dependencies();
         }
         StringBuilder prelude = new StringBuilder();
         if (name.endsWith(".ovs") || name.endsWith(".cssts")) {
@@ -110,6 +124,8 @@ final class QinViteCompiler {
         result.add("map", JsonParser.parseString(QinEsmSourceMap.encode(generated, file.toString(), source)));
         result.addProperty("css", css);
         result.addProperty("atoms", atoms);
+        result.add("qinDependencies", JSON.toJsonTree(dependencies.stream()
+                .map(path -> path.toString().replace('\\', '/')).toList()));
         return result;
     }
 

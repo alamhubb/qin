@@ -209,27 +209,27 @@ Subsequent statements in that execution run in source order. A request failure
 throws at the call site, and `catch` and `finally` retain their ordinary semantics.
 The browser can render and process events while a request is pending.
 
-Implementation target:
+The frontend compiler recognizes an imported Spring `@RestController` and
+checks the called method for a Spring request-mapping annotation. The compiler
+resolves aliases for controller imports, method references, and statically
+bound functions across local `.qin` modules. Calling a controller member
+without a known mapping produces a compile-time diagnostic. Spring MVC supplies
+the concrete HTTP method, URL and parameter bindings to QinWeb at runtime.
 
-- Qin's semantic analysis resolves the controller binding and records that
-  a call can suspend. This fact follows the resolved import binding, including
-  aliases, and propagates through calls between Qin functions and modules.
-  The Qin-level return type stays the declared result type.
-- Browser code generation lowers suspension to asynchronous JavaScript. Startup
-  and event handlers enter the generated code through the frontend runtime.
-  An ordinary Qin wrapper around a controller call requires no `async` or
-  `await` in its source or in its Qin callers.
-- QinWeb keeps its existing asynchronous HTTP transport and obtains routes from
-  Spring MVC at runtime. Explicit JavaScript interop retains its real Promise
-  types. Passing a suspending Qin function to a host callback that requires
-  an immediate value, such as a sort comparator, is a compile-time error.
-- IDEA should show the Qin method's result type. Vite development and production
-  builds share the lowering. Acceptance should cover the balance page's first
-  load and refresh click, ordered HTTP calls, error handling, and a cross-module
-  wrapper that returns the resolved value to another Qin caller.
+The shared JS and TS emitter adds `await` at resolved calls and `async` to
+their enclosing Qin functions. A top-level Qin call uses top-level `await`.
+TS emission wraps a declared return type in `Promise<T>` for an inferred async
+function. Both Vite development and production builds use this lowering for
+`.qin` modules. An expressly declared `async` function and a JavaScript Promise
+API retain their asynchronous interface. Direct-style callbacks to Vue's
+`computed` getter or to `sort` on a statically known array produce a compile-time
+error.
 
-The current QinWeb browser proxy returns a JavaScript Promise. The compile-time
-behavior above is a design target.
+Current inference covers statically bound function declarations and function
+values, including constant aliases, named and namespace imports, and re-exports.
+Higher-order dispatch through arbitrary function parameters and object or class
+methods needs effect information beyond these bindings. IDEA presentation of
+inferred call types is a separate integration point.
 
 ## 8. Spring Direction
 
