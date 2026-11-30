@@ -9894,8 +9894,8 @@ public final class JavaEsmGlobal {
                     + ")";
         }
         if (value instanceof Map<?, ?> map) {
-            Object name = map.get("name");
-            Object message = map.get("message");
+            Object name = safeMapLookup(map, "name");
+            Object message = safeMapLookup(map, "message");
             if (name != null || message != null) {
                 return "MapError(name="
                         + summarizeRuntimeValue(name, depth + 1, seen)
@@ -9914,6 +9914,14 @@ public final class JavaEsmGlobal {
         String text = String.valueOf(value);
         text = truncateRuntimeSummary(text);
         return type + "(" + text + ")";
+    }
+
+    private static Object safeMapLookup(Map<?, ?> map, Object key) {
+        try {
+            return map.get(key);
+        } catch (ClassCastException ex) {
+            return null;
+        }
     }
 
     private static String summarizeRuntimeMap(
@@ -15127,7 +15135,7 @@ public final class JavaEsmGlobal {
             if (lexicalValue != UNRESOLVED_MODULE_REF) {
                 Object value = lexicalValue;
                 if (value instanceof Map<?, ?> descriptorMap) {
-                    Object refName = descriptorMap.get("__qin_ref_name");
+                    Object refName = safeMapLookup(descriptorMap, "__qin_ref_name");
                     if (refName != null) {
                         return resolveRuntimeReference(refName, value);
                     }
@@ -15152,7 +15160,7 @@ public final class JavaEsmGlobal {
                 return null;
             }
             if (value instanceof Map<?, ?> descriptorMap) {
-                Object refName = descriptorMap.get("__qin_ref_name");
+                Object refName = safeMapLookup(descriptorMap, "__qin_ref_name");
                 if (refName != null) {
                     return resolveRuntimeReference(refName, value);
                 }
