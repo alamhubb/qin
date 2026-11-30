@@ -58,7 +58,16 @@ public final class QinEsmLinkValidator {
             Set<Path> deferredModules,
             List<QinEsmDiagnostic> diagnostics) {
         Map<String, Boolean> typeDeclarationCache = new HashMap<>();
-        for (QinEsmImportBinding importBinding : module.imports()) {
+        List<QinEsmImportBinding> bindings = new ArrayList<>(module.imports());
+        for (QinEsmExportBinding exportBinding : module.exports()) {
+            if (exportBinding.kind() == QinEsmExportKind.RE_EXPORT_NAMED && !exportBinding.typeOnly()) {
+                bindings.add(new QinEsmImportBinding(
+                        exportBinding.sourceFile(), exportBinding.moduleSpecifier(), QinEsmImportKind.NAMED,
+                        exportBinding.localName(), exportBinding.exportName(), exportBinding.line(),
+                        exportBinding.column(), exportBinding.resolvedModule()));
+            }
+        }
+        for (QinEsmImportBinding importBinding : bindings) {
             if (QinEsmImportKind.SIDE_EFFECT.equals(importBinding.kind())) {
                 continue;
             }

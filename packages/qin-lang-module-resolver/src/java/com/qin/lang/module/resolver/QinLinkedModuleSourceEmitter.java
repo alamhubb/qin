@@ -21,19 +21,19 @@ import java.util.regex.Pattern;
 public final class QinLinkedModuleSourceEmitter {
     private final QinEsmSpecifierResolver specifierResolver;
     private static final Pattern IMPORT_FROM_PATTERN = Pattern.compile(
-            "(?m)^\\s*import\\s+(?!type\\b)([\\s\\S]*?)\\s+from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$");
+            "(?m)(?:^|(?<=[;}]))\\s*import\\s+(?!type\\b)([^;]*?)\\s+from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern IMPORT_TYPE_FROM_PATTERN = Pattern.compile(
-            "(?m)^\\s*import\\s+type\\s+([\\s\\S]*?)\\s+from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$");
+            "(?m)(?:^|(?<=[;}]))\\s*import\\s+type\\s+([^;]*?)\\s+from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
-            "(?m)^\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$");
+            "(?m)(?:^|(?<=[;}]))\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern EXPORT_CALLABLE_DECLARATION_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+(function|(?:abstract\\s+)?class|object)\\s+([A-Za-z_$][\\w$]*)\\b");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(function|(?:abstract\\s+)?class|object)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern EXPORT_VARIABLE_PREFIX_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+(const|let|var)\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(const|let|var)\\s+");
     private static final Pattern VARIABLE_DECLARATION_PREFIX_PATTERN = Pattern.compile(
-            "(?m)^\\s*(const|let|var)\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*(const|let|var)\\s+");
     private static final Pattern EXPORT_DEFAULT_PREFIX_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+default\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+default\\s+");
     private static final Pattern EXPORT_DEFAULT_DECLARATION_PATTERN = Pattern.compile(
             "\\bexport\\s+default\\s+(?:abstract\\s+)?(function|class)\\b");
     private static final Pattern DEFAULT_EXPR_FUNCTION_NAMED_PATTERN = Pattern.compile(
@@ -41,17 +41,17 @@ public final class QinLinkedModuleSourceEmitter {
     private static final Pattern DEFAULT_EXPR_CLASS_NAMED_PATTERN = Pattern.compile(
             "^(?:abstract\\s+)?class\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern EXPORT_NAMED_PATTERN = Pattern.compile(
-            "(^|;|\\R)\\s*export\\s*\\{([^}]*)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?\\s*;?",
+            "(^|(?<=[;}])|\\R)\\s*export\\s*\\{([^}]*)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?(?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_TYPE_NAMED_PATTERN = Pattern.compile(
-            "(^|;|\\R)\\s*export\\s+type\\s*\\{([^}]*)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?\\s*;?",
+            "(^|(?<=[;}])|\\R)\\s*export\\s+type\\s*\\{([^}]*)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?(?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_ALL_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s*\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s*\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern TOP_LEVEL_TYPE_ALIAS_DECL_PATTERN = Pattern.compile(
-            "(?m)^\\s*(?:export\\s+)?type\\s+[A-Za-z_$][\\w$]*\\b");
+            "(?m)(?:^|(?<=[;}]))\\s*(?:export\\s+)?type\\s+[A-Za-z_$][\\w$]*\\b");
     private static final Pattern TOP_LEVEL_DECLARE_DECL_PATTERN = Pattern.compile(
-            "(?m)^\\s*(?:export\\s+)?declare\\b");
+            "(?m)(?:^|(?<=[;}]))\\s*(?:export\\s+)?declare\\b");
     private static final Pattern LEADING_BLOCK_COMMENT_PATTERN = Pattern.compile(
             "\\A\\s*/\\*[\\s\\S]*?\\*/\\s*",
             Pattern.MULTILINE);
@@ -60,26 +60,26 @@ public final class QinLinkedModuleSourceEmitter {
             Pattern.MULTILINE);
 
     private static final Pattern EXPORT_NAMED_LOCAL_PATTERN = Pattern.compile(
-            "(^|;|\\R)\\s*export\\s*\\{[^}\\n]*}\\s*;?",
+            "(^|(?<=[;}])|\\R)\\s*export\\s*\\{[^}\\n]*}\\s*;?",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_TYPE_NAMED_LOCAL_PATTERN = Pattern.compile(
-            "(^|;|\\R)\\s*export\\s+type\\s*\\{[^}\\n]*}\\s*;?",
+            "(^|(?<=[;}])|\\R)\\s*export\\s+type\\s*\\{[^}\\n]*}\\s*;?",
             Pattern.MULTILINE);
     private static final Pattern IMPORT_TYPE_LOCAL_PATTERN = Pattern.compile(
-            "^\\s*import\\s+type\\s+[\\s\\S]*?\\s+from\\s*[\"'][^\"']+[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*import\\s+type\\s+[^;]*?\\s+from\\s*[\"'][^\"']+[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_CONST_REWRITE_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+const\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+const\\s+");
     private static final Pattern EXPORT_LET_REWRITE_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+let\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+let\\s+");
     private static final Pattern EXPORT_VAR_REWRITE_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+var\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+var\\s+");
     private static final Pattern EXPORT_FUNCTION_REWRITE_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+function\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+function\\s+");
     private static final Pattern EXPORT_CLASS_REWRITE_PATTERN = Pattern.compile(
-            "(?m)^\\s*export\\s+(?:abstract\\s+)?class\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(?:abstract\\s+)?class\\s+");
     private static final Pattern ABSTRACT_CLASS_REWRITE_PATTERN = Pattern.compile(
-            "(?m)^\\s*abstract\\s+class\\s+");
+            "(?m)(?:^|(?<=[;}]))\\s*abstract\\s+class\\s+");
     private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z_$][\\w$]*$");
     private static final int MAX_EXPORT_RESOLUTION_DEPTH = 128;
     private static final Set<String> TOP_LEVEL_ASI_BOUNDARY_KEYWORDS = Set.of(
@@ -184,12 +184,12 @@ public final class QinLinkedModuleSourceEmitter {
     }
 
     private String stripModuleLinkageStatements(String source) {
-        String stripped = IMPORT_TYPE_FROM_PATTERN.matcher(source).replaceAll("");
-        stripped = IMPORT_FROM_PATTERN.matcher(stripped).replaceAll("");
-        stripped = IMPORT_SIDE_EFFECT_PATTERN.matcher(stripped).replaceAll("");
+        String stripped = replaceModuleStatements(IMPORT_TYPE_FROM_PATTERN, source, "");
+        stripped = replaceModuleStatements(IMPORT_FROM_PATTERN, stripped, "");
+        stripped = replaceModuleStatements(IMPORT_SIDE_EFFECT_PATTERN, stripped, "");
         stripped = stripBoundaryPrefixedStatement(EXPORT_TYPE_NAMED_PATTERN, stripped);
         stripped = stripBoundaryPrefixedStatement(EXPORT_NAMED_PATTERN, stripped);
-        stripped = EXPORT_ALL_PATTERN.matcher(stripped).replaceAll("");
+        stripped = replaceModuleStatements(EXPORT_ALL_PATTERN, stripped, "");
         stripped = stripLeadingModuleComments(stripped);
         return stripTopLevelTypeOnlyDeclarations(stripped);
     }
@@ -221,17 +221,17 @@ public final class QinLinkedModuleSourceEmitter {
             Path moduleFile,
             Map<Path, Integer> moduleIndex,
             List<ParsedExport> parsedExports) {
-        String rewritten = EXPORT_CONST_REWRITE_PATTERN.matcher(source).replaceAll("const ");
-        rewritten = EXPORT_LET_REWRITE_PATTERN.matcher(rewritten).replaceAll("let ");
-        rewritten = EXPORT_VAR_REWRITE_PATTERN.matcher(rewritten).replaceAll("var ");
-        rewritten = EXPORT_FUNCTION_REWRITE_PATTERN.matcher(rewritten).replaceAll("function ");
-        rewritten = EXPORT_CLASS_REWRITE_PATTERN.matcher(rewritten).replaceAll("class ");
-        rewritten = ABSTRACT_CLASS_REWRITE_PATTERN.matcher(rewritten).replaceAll("class ");
+        String rewritten = replaceModuleStatements(EXPORT_CONST_REWRITE_PATTERN, source, "const ");
+        rewritten = replaceModuleStatements(EXPORT_LET_REWRITE_PATTERN, rewritten, "let ");
+        rewritten = replaceModuleStatements(EXPORT_VAR_REWRITE_PATTERN, rewritten, "var ");
+        rewritten = replaceModuleStatements(EXPORT_FUNCTION_REWRITE_PATTERN, rewritten, "function ");
+        rewritten = replaceModuleStatements(EXPORT_CLASS_REWRITE_PATTERN, rewritten, "class ");
+        rewritten = replaceModuleStatements(ABSTRACT_CLASS_REWRITE_PATTERN, rewritten, "class ");
         rewritten = stripTypeOnlyAbstractClassMembers(rewritten);
         rewritten = rewriteDefaultExports(rewritten, moduleFile, moduleIndex);
         rewritten = appendInlineExportInitializers(rewritten, moduleFile, moduleIndex, parsedExports);
         // Local `export { ... }` has no runtime effect for flattened source.
-        rewritten = IMPORT_TYPE_LOCAL_PATTERN.matcher(rewritten).replaceAll("");
+        rewritten = replaceModuleStatements(IMPORT_TYPE_LOCAL_PATTERN, rewritten, "");
         rewritten = stripBoundaryPrefixedStatement(EXPORT_TYPE_NAMED_LOCAL_PATTERN, rewritten);
         return stripBoundaryPrefixedStatement(EXPORT_NAMED_LOCAL_PATTERN, rewritten);
     }
@@ -240,7 +240,27 @@ public final class QinLinkedModuleSourceEmitter {
         if (source == null || source.isEmpty()) {
             return source;
         }
-        return pattern.matcher(source).replaceAll("$1");
+        return replaceModuleStatements(pattern, source, "$1");
+    }
+
+    private String replaceModuleStatements(Pattern pattern, String source, String replacement) {
+        Matcher matcher = pattern.matcher(source);
+        StringBuilder out = new StringBuilder(source.length());
+        while (matcher.find()) {
+            if (isModuleStatementMatch(source, matcher)) {
+                matcher.appendReplacement(out, replacement);
+            }
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    private boolean isModuleStatementMatch(String source, Matcher matcher) {
+        int keyword = matcher.start();
+        while (keyword < matcher.end() && Character.isWhitespace(source.charAt(keyword))) {
+            keyword++;
+        }
+        return isTopLevelCodePosition(source, keyword);
     }
 
     private String stripTypeOnlyAbstractClassMembers(String source) {
@@ -334,6 +354,9 @@ public final class QinLinkedModuleSourceEmitter {
         int cursor = 0;
         Matcher matcher = VARIABLE_DECLARATION_PREFIX_PATTERN.matcher(source);
         while (matcher.find()) {
+            if (!isModuleStatementMatch(source, matcher)) {
+                continue;
+            }
             int declarationStart = matcher.start();
             int declarationListStart = matcher.end();
             int declarationEnd = findDefaultExpressionStatementEnd(source, declarationListStart);
@@ -808,7 +831,7 @@ public final class QinLinkedModuleSourceEmitter {
         StringBuilder out = new StringBuilder();
         int cursor = 0;
         while (matcher.find()) {
-            if (isInsideSkippedSourceRegion(rewritten, matcher.start())) {
+            if (!isModuleStatementMatch(rewritten, matcher)) {
                 continue;
             }
             int start = matcher.start();
@@ -994,7 +1017,10 @@ public final class QinLinkedModuleSourceEmitter {
         return index;
     }
 
-    private boolean isInsideSkippedSourceRegion(String source, int index) {
+    private boolean isTopLevelCodePosition(String source, int index) {
+        int braceDepth = 0;
+        int parenDepth = 0;
+        int bracketDepth = 0;
         boolean inSingle = false;
         boolean inDouble = false;
         boolean inTemplate = false;
@@ -1073,7 +1099,11 @@ public final class QinLinkedModuleSourceEmitter {
                 continue;
             }
             if (ch == '/' && startsRegexLiteral(source, i)) {
-                i = skipRegexLiteral(source, i);
+                int regexEnd = skipRegexLiteral(source, i);
+                if (regexEnd >= index) {
+                    return false;
+                }
+                i = regexEnd;
                 continue;
             }
             if (ch == '\'') {
@@ -1086,9 +1116,22 @@ public final class QinLinkedModuleSourceEmitter {
             }
             if (ch == '`') {
                 inTemplate = true;
+            } else if (ch == '{') {
+                braceDepth++;
+            } else if (ch == '}') {
+                braceDepth--;
+            } else if (ch == '(') {
+                parenDepth++;
+            } else if (ch == ')') {
+                parenDepth--;
+            } else if (ch == '[') {
+                bracketDepth++;
+            } else if (ch == ']') {
+                bracketDepth--;
             }
         }
-        return inSingle || inDouble || inTemplate || inLineComment || inBlockComment;
+        return !inSingle && !inDouble && !inTemplate && !inLineComment && !inBlockComment
+                && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0;
     }
 
     private boolean startsRegexLiteral(String source, int slashIndex) {
@@ -1164,6 +1207,9 @@ public final class QinLinkedModuleSourceEmitter {
         StringBuilder out = new StringBuilder();
         int cursor = 0;
         do {
+            if (!isModuleStatementMatch(source, matcher)) {
+                continue;
+            }
             int start = matcher.start();
             out.append(source, cursor, start);
 
@@ -2498,6 +2544,9 @@ public final class QinLinkedModuleSourceEmitter {
         List<ParsedImport> bindings = new ArrayList<>();
         Matcher typeMatcher = IMPORT_TYPE_FROM_PATTERN.matcher(module.source());
         while (typeMatcher.find()) {
+            if (!isModuleStatementMatch(module.source(), typeMatcher)) {
+                continue;
+            }
             String clause = typeMatcher.group(1).trim();
             String moduleSpecifier = typeMatcher.group(2).trim();
             Path resolved = resolveTargetModule(module, moduleSpecifier);
@@ -2506,6 +2555,9 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher matcher = IMPORT_FROM_PATTERN.matcher(module.source());
         while (matcher.find()) {
+            if (!isModuleStatementMatch(module.source(), matcher)) {
+                continue;
+            }
             String clause = matcher.group(1).trim();
             String moduleSpecifier = matcher.group(2).trim();
             Path resolved = resolveTargetModule(module, moduleSpecifier);
@@ -2514,6 +2566,9 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher sideEffect = IMPORT_SIDE_EFFECT_PATTERN.matcher(module.source());
         while (sideEffect.find()) {
+            if (!isModuleStatementMatch(module.source(), sideEffect)) {
+                continue;
+            }
             String moduleSpecifier = sideEffect.group(1).trim();
             Path resolved = resolveTargetModule(module, moduleSpecifier);
             bindings.add(new ParsedImport(ImportKind.SIDE_EFFECT, "", "", moduleSpecifier, resolved, false));
@@ -2623,6 +2678,9 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher declarationMatcher = EXPORT_CALLABLE_DECLARATION_PATTERN.matcher(source);
         while (declarationMatcher.find()) {
+            if (!isModuleStatementMatch(source, declarationMatcher)) {
+                continue;
+            }
             String name = declarationMatcher.group(2).trim();
             exports.add(new ParsedExport(ExportKind.LOCAL_NAMED, name, name, null, false, false));
         }
@@ -2630,7 +2688,7 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher defaultMatcher = EXPORT_DEFAULT_PREFIX_PATTERN.matcher(source);
         while (defaultMatcher.find()) {
-            if (isInsideSkippedSourceRegion(source, defaultMatcher.start())) {
+            if (!isModuleStatementMatch(source, defaultMatcher)) {
                 continue;
             }
             int exprStart = defaultMatcher.end();
@@ -2652,6 +2710,9 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher namedMatcher = EXPORT_NAMED_PATTERN.matcher(source);
         while (namedMatcher.find()) {
+            if (!isModuleStatementMatch(source, namedMatcher)) {
+                continue;
+            }
             String block = namedMatcher.group(2);
             String moduleSpecifier = namedMatcher.group(3) == null ? null : namedMatcher.group(3).trim();
             Path resolvedModule = moduleSpecifier == null ? null : resolveTargetModule(module, moduleSpecifier);
@@ -2660,6 +2721,9 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher typeNamedMatcher = EXPORT_TYPE_NAMED_PATTERN.matcher(source);
         while (typeNamedMatcher.find()) {
+            if (!isModuleStatementMatch(source, typeNamedMatcher)) {
+                continue;
+            }
             String block = typeNamedMatcher.group(2);
             String moduleSpecifier = typeNamedMatcher.group(3) == null ? null : typeNamedMatcher.group(3).trim();
             Path resolvedModule = moduleSpecifier == null ? null : resolveTargetModule(module, moduleSpecifier);
@@ -2668,6 +2732,9 @@ public final class QinLinkedModuleSourceEmitter {
 
         Matcher exportAllMatcher = EXPORT_ALL_PATTERN.matcher(source);
         while (exportAllMatcher.find()) {
+            if (!isModuleStatementMatch(source, exportAllMatcher)) {
+                continue;
+            }
             String namespace = exportAllMatcher.group(1);
             String moduleSpecifier = exportAllMatcher.group(2).trim();
             Path resolvedModule = resolveTargetModule(module, moduleSpecifier);
@@ -2683,6 +2750,9 @@ public final class QinLinkedModuleSourceEmitter {
     private void parseVariableExportDeclarations(String source, List<ParsedExport> exports) {
         Matcher matcher = EXPORT_VARIABLE_PREFIX_PATTERN.matcher(source);
         while (matcher.find()) {
+            if (!isModuleStatementMatch(source, matcher)) {
+                continue;
+            }
             int declarationStart = matcher.end();
             int declarationEnd = findDefaultExpressionStatementEnd(source, declarationStart);
             String declarationList = trimTrailingSemicolon(source.substring(declarationStart, declarationEnd));

@@ -17,36 +17,36 @@ import java.util.regex.Pattern;
  */
 final class QinEsmStaticBindingCollector {
     private static final Pattern IMPORT_FROM_PATTERN = Pattern.compile(
-            "^\\s*import\\s+(?!type\\b)([^;]*?)\\s+from\\s+[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*import\\s+(?!type\\b)([^;]*?)\\s+from\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
-            "^\\s*import\\s+[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_NAMED_PATTERN = Pattern.compile(
-            "^\\s*export\\s+(?!type\\b)\\{([\\s\\S]*?)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+(?!type\\b)\\{([\\s\\S]*?)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?(?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_TYPE_NAMED_PATTERN = Pattern.compile(
-            "^\\s*export\\s+type\\s*\\{([\\s\\S]*?)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+type\\s*\\{([\\s\\S]*?)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?(?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_ALL_PATTERN = Pattern.compile(
-            "^\\s*export\\s+(?!type\\b)\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+(?!type\\b)\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_TYPE_ALL_PATTERN = Pattern.compile(
-            "^\\s*export\\s+type\\s*\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+type\\s*\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_VARIABLE_PATTERN = Pattern.compile(
-            "^\\s*export\\s+(?:declare\\s+)?(?:const|let|var)\\s+([^;\\n]+)",
+            "(?:^|(?<=[;}]))\\s*export\\s+(?:declare\\s+)?(?:const|let|var)\\s+([^;\\n]+)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_DECLARATION_PATTERN = Pattern.compile(
-            "^\\s*export\\s+(?:declare\\s+)?(?:abstract\\s+)?(?:async\\s+)?"
+            "(?:^|(?<=[;}]))\\s*export\\s+(?:declare\\s+)?(?:abstract\\s+)?(?:async\\s+)?"
                     + "(function|class|interface|type|enum|object)\\s+([A-Za-z_$][\\w$]*)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_DEFAULT_DECLARATION_PATTERN = Pattern.compile(
-            "^\\s*export\\s+default\\s+(?:abstract\\s+)?(?:async\\s+)?"
+            "(?:^|(?<=[;}]))\\s*export\\s+default\\s+(?:abstract\\s+)?(?:async\\s+)?"
                     + "(function|class)\\s+([A-Za-z_$][\\w$]*)?",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_DEFAULT_PATTERN = Pattern.compile(
-            "^\\s*export\\s+default\\b",
+            "(?:^|(?<=[;}]))\\s*export\\s+default\\b",
             Pattern.MULTILINE);
     private static final Pattern MODULE_EXPORT_PATTERN = Pattern.compile(
             "\\bmodule\\s*\\.\\s*exports\\b|\\bexports\\s*\\.");

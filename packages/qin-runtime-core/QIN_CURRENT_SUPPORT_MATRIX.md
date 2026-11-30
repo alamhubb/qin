@@ -23,7 +23,7 @@ Related documents:
 - ESM-first imports and exports.
 - Named import/export.
 - Default export/import.
-- Static JSON default import, including a separate-line `with { type: "json" }` declaration, is verified through emitted `.class` execution by `QinJsonImportAttributeSmokeTestMain`. Same-line module declarations and JSON re-exports require further verification.
+- Static JSON default import attributes are verified by `QinJsonImportAttributeSmokeTestMain`. `QinStaticModuleFormsSmokeTestMain` adds 18 checks for same-line imports/exports, aliases, adjacent functions, side-effect execution, JSON default/named/namespace imports and named/default/star/namespace re-exports with attributes. Successful cases execute emitted `.class` output. Missing imports and named re-exports fail with ESM2003. Template/string/regex/comment text survives linkage scanning and rewriting. Cross-module types remain pending.
 - Re-export and export-all smoke coverage.
 - Alias import/export patterns.
 - Bare npm package import for Qin-compatible packages.

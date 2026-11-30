@@ -12,25 +12,25 @@ import java.util.regex.Pattern;
  */
 public final class QinImportParser {
     private static final Pattern IMPORT_FROM_PATTERN = Pattern.compile(
-            "^\\s*import\\s+(?!type\\b)[\\s\\S]*?\\s+from\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*import\\s+(?!type\\b)[^;]*?\\s+from\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
-            "^\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_FROM_NAMED_PATTERN = Pattern.compile(
-            "^\\s*export\\s+(?!type\\b)\\{[\\s\\S]*?}\\s*from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+(?!type\\b)\\{[\\s\\S]*?}\\s*from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_FROM_ALL_PATTERN = Pattern.compile(
-            "^\\s*export\\s+(?!type\\b)\\*\\s*(?:as\\s+[A-Za-z_$][\\w$]*\\s*)?from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+(?!type\\b)\\*\\s*(?:as\\s+[A-Za-z_$][\\w$]*\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern TYPE_ONLY_IMPORT_PATTERN = Pattern.compile(
-            "^\\s*import\\s+type\\b[\\s\\S]*?\\s+from\\s+[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*import\\s+type\\b[^;]*?\\s+from\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern TYPE_ONLY_NAMED_EXPORT_PATTERN = Pattern.compile(
-            "^\\s*export\\s+type\\s*\\{[\\s\\S]*?}\\s*from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+type\\s*\\{[\\s\\S]*?}\\s*from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
     private static final Pattern TYPE_ONLY_EXPORT_ALL_PATTERN = Pattern.compile(
-            "^\\s*export\\s+type\\s*\\*\\s*(?:as\\s+[A-Za-z_$][\\w$]*\\s*)?from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$",
+            "(?:^|(?<=[;}]))\\s*export\\s+type\\s*\\*\\s*(?:as\\s+[A-Za-z_$][\\w$]*\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)",
             Pattern.MULTILINE);
 
     public List<QinImportDescriptor> parse(Path sourceFile, String source) {
