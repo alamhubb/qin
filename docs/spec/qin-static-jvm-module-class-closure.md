@@ -294,3 +294,13 @@ QinEsmRuntimeFeatureParserScanSmokeTestMain covers the admission boundary and
 QinExplicitArgumentsBindingSmokeTestMain compiles and runs typed ArrayList and
 local string bindings through module classes. Mutable top-level bindings,
 direct class imports and Qin L1 test/objects.qin pass with this correction.
+
+### Reflected collection copy constructors
+
+Constructor overload resolution collects the highest-scoring applicable
+constructors before checking reference-parameter specificity. A SortedMap
+parameter dominates Map for a TreeMap argument, and SortedSet dominates
+Collection for TreeSet. Unrelated maximal signatures remain ambiguous.
+QinJavaCopyConstructorSmokeTestMain compiles and executes both collection
+copies and checks their isolation after source mutation. Explicit arguments,
+generic list element access and typed factory constructors also pass.

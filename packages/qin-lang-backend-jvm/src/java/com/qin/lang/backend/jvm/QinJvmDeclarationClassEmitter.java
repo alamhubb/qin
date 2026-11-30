@@ -16806,7 +16806,7 @@ public final class QinJvmDeclarationClassEmitter {
         try {
             Class<?> ownerClass = loadJavaClass(ownerBinaryName);
             List<Constructor<?>> constructorCandidates = reflectedConstructorCandidates(ownerClass, superCallContext);
-            Constructor<?> matched = null;
+            List<Constructor<?>> bestCandidates = new ArrayList<>();
             int matchedScore = Integer.MIN_VALUE;
             for (Constructor<?> candidate : constructorCandidates) {
                 if (candidate.getParameterCount() != argumentTypes.size()
@@ -16821,15 +16821,21 @@ public final class QinJvmDeclarationClassEmitter {
                     continue;
                 }
                 int score = executableMatchScore(candidate.getParameterTypes(), candidate.isVarArgs(), argumentTypes);
-                if (matched != null && score == matchedScore) {
-                    throw new IllegalArgumentException(
-                            "Ambiguous reflected constructor overload: " + ownerBinaryName + "/" + argumentTypes.size());
-                }
-                if (matched == null || score > matchedScore) {
-                    matched = candidate;
+                if (score > matchedScore) {
+                    bestCandidates.clear();
                     matchedScore = score;
                 }
+                if (score == matchedScore) bestCandidates.add(candidate);
             }
+            List<Constructor<?>> maximalCandidates = bestCandidates.stream()
+                    .filter(candidate -> bestCandidates.stream().noneMatch(other ->
+                            hasMoreSpecificReferenceParameters(other.getParameterTypes(), candidate.getParameterTypes())))
+                    .toList();
+            if (maximalCandidates.size() > 1) {
+                throw new IllegalArgumentException(
+                        "Ambiguous reflected constructor overload: " + ownerBinaryName + "/" + argumentTypes.size());
+            }
+            Constructor<?> matched = maximalCandidates.isEmpty() ? null : maximalCandidates.get(0);
             if (matched == null) {
                 matched = findUniqueReferenceConstructorForDynamicArguments(constructorCandidates, argumentTypes);
             }
@@ -18147,6 +18153,18 @@ public final class QinJvmDeclarationClassEmitter {
             score -= 1;
         }
         return score;
+    }
+
+    private boolean hasMoreSpecificReferenceParameters(Class<?>[] candidate, Class<?>[] incumbent) {
+        if (candidate.length != incumbent.length) return false;
+        boolean strictlyMoreSpecific = false;
+        for (int index = 0; index < candidate.length; index++) {
+            if (candidate[index].equals(incumbent[index])) continue;
+            if (candidate[index].isPrimitive() || incumbent[index].isPrimitive()
+                    || !incumbent[index].isAssignableFrom(candidate[index])) return false;
+            strictlyMoreSpecific = true;
+        }
+        return strictlyMoreSpecific;
     }
 
     private boolean isArgumentApplicable(Class<?> parameterType, QinIrTypeRef argumentType) {
