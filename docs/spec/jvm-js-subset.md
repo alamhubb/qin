@@ -108,7 +108,7 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 普通属性名和方法名可以写为 `undefined`，例如 `{ undefined: 42 }`、`object.undefined`。字符串、注释和正则中的同名文本按字面量处理。检查使用 `QinSourceSyntaxValidator` 访问原始 AST。
 
-`QinNullOnlySyntaxSmokeTestMain` 验证 JVM 构建输出的 `.class` 中，缺参、缺失对象属性、数组越界、`Array.find` 未命中和 `Map.get` 未命中返回 `null`，可选链与 `??` 使用 `null`，JSON 保留显式 `null` 字段。该测试同时覆盖浏览器 `.qin` 编译入口的源码诊断。
+`QinNullOnlySyntaxSmokeTestMain` 验证 JVM 构建输出的 `.class` 中，缺参、缺失对象属性、数组越界、`Array.find` 未命中和 `Map.get` 未命中返回 `null`，可选链与 `??` 使用 `null`，JSON 保留显式 `null` 字段。该测试同时执行浏览器 `.qin` 生成的 JavaScript，确认缺失属性、越界、`Array.find`、`Map.get` 与连续可选链的结果归一到 `null`，并验证索引表达式的惰性及成员调用的接收者。
 
 `QinDeclaredOptionalPropertySmokeTestMain` 验证声明类的方法中 `receiver?.property` 在空值时返回 `null`，对接收者仅求值一次，并保留数字零和布尔 false。数值和布尔字段的可选访问使用 JVM 包装类型承载空值。嵌套可选属性访问及字符串 length 已有执行证据。
 

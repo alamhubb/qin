@@ -72,7 +72,23 @@ public final class QinNullOnlySyntaxSmokeTestMain {
             result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
         }
         if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected null semantics: " + result);
-        QinViteCompiler.compileQinModule(root, entry, source, SlimeGenerator.OutputLanguage.JAVASCRIPT);
+        Path browser = root.resolve("supported.mjs");
+        String browserSource = source.replace("missing() && ", "") + """
+                const counter = { total: 1, add(value) { this.total += value; return this.total; } };
+                let evaluated = 0;
+                function key() { evaluated += 1; return "missing"; }
+                list[0] += 2;
+                const one = { member: { count: 2 } };
+                export const browserChecks = list[0] === 3 && counter.add(2) === 3 && counter.total === 3
+                    && empty?.[key()].value === null && evaluated === 0 && one?.member.count === 2
+                    && object[key()] === null && evaluated === 1;
+                """;
+        var generated = QinViteCompiler.compileQinModule(root, entry, browserSource, SlimeGenerator.OutputLanguage.JAVASCRIPT);
+        Files.writeString(browser, generated.code().code()
+                + "\nif (!result || !browserChecks) throw new Error('Qin browser null check failed');\n");
+        int browserExit = new ProcessBuilder(System.getenv().getOrDefault("QIN_NODE", "node"), browser.toString())
+                .inheritIO().start().waitFor();
+        if (browserExit != 0) throw new IllegalStateException("Browser output exited " + browserExit);
         System.out.println("QinNullOnlySyntaxSmokeTestMain passed.");
     }
 

@@ -79,7 +79,7 @@ public final class QinFrontendSuspensionSmokeTestMain {
         require(entryJs.contains("async function run()"), entryJs);
         require(entryJs.contains("await run()"), entryJs);
         require(entryJs.contains("function local(Controller)"), entryJs);
-        require(entryJs.contains("let result = remote();"), entryJs);
+        require(entryJs.contains("let result = (remote() ?? null);"), entryJs);
         require(entryJs.contains("await Controller.read(6)") && !entryJs.contains("await (await Controller.read(6))"), entryJs);
         String helperJs = emit(root, entry, "import { Api } from '../main/Api.qin'; export const helper = () => typeof Api.helper;");
         require(!helperJs.contains("await"), helperJs);
@@ -111,7 +111,7 @@ public final class QinFrontendSuspensionSmokeTestMain {
                 const taskSink = { map(fn) { return Promise.resolve().then(fn); } };
                 taskSink.map(() => Api.read(1));
                 """);
-        require(hostInterop.contains("=> (await Api.read(1))"), hostInterop);
+        require(hostInterop.contains("await Api.read(1) ?? null"), hostInterop);
 
         Files.writeString(backend.resolveSibling("Api.mjs"), """
                 globalThis.requests = [];

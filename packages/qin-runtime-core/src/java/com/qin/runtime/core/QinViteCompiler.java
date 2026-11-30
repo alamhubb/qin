@@ -31,7 +31,9 @@ final class QinViteCompiler {
         Program program = new QinParserFacade().parseProgram(source);
         new QinSourceSyntaxValidator().validate(file, program);
         var lowered = QinFrontendSuspension.lower(projectRoot, file, program);
-        return new QinModule(new SlimeGenerator(target).generateWithMappings(lowered.program()),
+        Program emitted = target == SlimeGenerator.OutputLanguage.JAVASCRIPT
+                ? QinFrontendNullValues.lower(lowered.program()) : lowered.program();
+        return new QinModule(new SlimeGenerator(target).generateWithMappings(emitted),
                 QinEsmModuleBindings.fromProgram(program), lowered.dependencies());
     }
 
