@@ -178,7 +178,8 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                 linkedSource,
                 semanticStageResult.semanticModel(),
                 initializerClass,
-                moduleClasses);
+                moduleClasses,
+                declarationIndex);
     }
 
     private List<LoweredModuleClassSource> lowerModuleSections(
@@ -447,7 +448,9 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
                 source == null ? "" : source,
                 "",
                 originalLinkedSource.modules(),
-                List.of(),
+                originalLinkedSource.moduleSections().stream()
+                        .filter(section -> section.file().equals(sourceFile) && section.index() == moduleIndex)
+                        .toList(),
                 originalLinkedSource.imports(),
                 originalLinkedSource.moduleGraph());
         QinCfaIrStageResult irStageResult = new QinCfaIrStage().execute(

@@ -50,10 +50,13 @@ public final class QinCfaIrStage {
         Objects.requireNonNull(semanticStageResult, "semanticStageResult cannot be null");
 
         String linkedSource = semanticStageResult.linkedSource().source();
+        Map<String, String> importedTypeNames = semanticStageResult.linkedSource().moduleSections().size() == 1
+                ? semanticStageResult.linkedSource().moduleSections().getFirst().importedTypeNames() : Map.of();
         QinIrProgram irBeforeLowering = frontendLowerer.lowerSource(
                 linkedSource,
                 declarationClassExportSlots == null ? Map.of() : declarationClassExportSlots,
-                staticExportSlotValues == null ? Map.of() : staticExportSlotValues);
+                staticExportSlotValues == null ? Map.of() : staticExportSlotValues,
+                importedTypeNames);
         String astText = renderAstTextForSnapshot(linkedSource);
 
         QinIrProgram loweredProgram = lowerer.lower(

@@ -4,6 +4,7 @@ import com.qin.lang.backend.js.QinJsBackend;
 import com.qin.lang.backend.jvm.QinClassFileWriter;
 import com.qin.lang.backend.jvm.QinJvmDeclarationClassEmitter;
 import com.qin.lang.ir.QinIrProgram;
+import com.qin.lang.ir.QinIrClassDeclaration;
 import com.qin.lang.pipeline.cfa.QinCfaCompileRequest;
 import com.qin.lang.pipeline.cfa.QinCfaCompileResult;
 import com.qin.lang.pipeline.cfa.QinCfaModuleClassCompileResult;
@@ -155,10 +156,10 @@ public final class QinBuildCoordinator {
 
         QinCfaModuleClassFile initializerClass = compileResult.initializerClass();
         if (initializerClass != null) {
-            writeModuleClassFile(request.classOutputDir(), initializerClass);
+            writeModuleClassFile(request.classOutputDir(), initializerClass, compileResult.declarationIndex());
         }
         for (QinCfaModuleClassFile moduleClass : compileResult.moduleClasses()) {
-            writeModuleClassFile(request.classOutputDir(), moduleClass);
+            writeModuleClassFile(request.classOutputDir(), moduleClass, compileResult.declarationIndex());
         }
         profile.checkpoint("write module classes", "modules=" + compileResult.moduleClasses().size());
         Path classFile = writeModuleLauncherClass(request.classOutputDir(), request.className(), compileResult);
@@ -187,14 +188,17 @@ public final class QinBuildCoordinator {
         }
     }
 
-    private void writeModuleClassFile(Path classOutputDir, QinCfaModuleClassFile classFile) throws Exception {
+    private void writeModuleClassFile(
+            Path classOutputDir,
+            QinCfaModuleClassFile classFile,
+            Map<String, QinIrClassDeclaration> declarationIndex) throws Exception {
         if (classFile.classBytes() == null || classFile.classBytes().length == 0) {
             throw new IllegalStateException("CFA module compiler returned empty class bytes: " + classFile.className());
         }
         Map<String, byte[]> declarationClassBytes = classFile.loweredProgram().classDeclarations().isEmpty()
                 ? Map.of()
                 : new QinJvmDeclarationClassEmitter().compileAllClassesWithResolvedIndex(
-                        classFile.loweredProgram(), Map.of(),
+                        classFile.loweredProgram(), declarationIndex,
                         classFile.moduleIndex() < 0 ? "" : "__qesm_m" + classFile.moduleIndex() + "_e_");
         for (var entry : declarationClassBytes.entrySet()) {
             QinClassFileWriter.writeClassFile(classOutputDir, entry.getKey(), entry.getValue());
@@ -276,6 +280,9 @@ public final class QinBuildCoordinator {
                     .append(System.lineSeparator());
         }
         for (QinCfaModuleClassFile moduleClass : compileResult.moduleClasses()) {
+            if (!compileResult.isRuntimeModule(moduleClass)) {
+                continue;
+            }
             source.append("        result = ").append(moduleClass.className()).append(".run();")
                     .append(System.lineSeparator());
         }

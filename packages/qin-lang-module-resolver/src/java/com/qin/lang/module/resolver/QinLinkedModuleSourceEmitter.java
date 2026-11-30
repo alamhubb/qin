@@ -27,7 +27,9 @@ public final class QinLinkedModuleSourceEmitter {
     private static final Pattern IMPORT_SIDE_EFFECT_PATTERN = Pattern.compile(
             "(?m)(?:^|(?<=[;}]))\\s*import\\s+[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern EXPORT_CALLABLE_DECLARATION_PATTERN = Pattern.compile(
-            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(function|(?:abstract\\s+)?class|object)\\s+([A-Za-z_$][\\w$]*)\\b");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s+(function|(?:abstract\\s+)?class|interface|object)\\s+([A-Za-z_$][\\w$]*)\\b");
+    private static final Pattern TYPE_DECLARATION_PATTERN = Pattern.compile(
+            "(?m)(?:^|(?<=[;}]))\\s*(?:export\\s+(?:default\\s+)?)?(?:abstract\\s+)?(class|interface)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern EXPORT_VARIABLE_PREFIX_PATTERN = Pattern.compile(
             "(?m)(?:^|(?<=[;}]))\\s*export\\s+(const|let|var)\\s+");
     private static final Pattern VARIABLE_DECLARATION_PREFIX_PATTERN = Pattern.compile(
@@ -137,10 +139,12 @@ public final class QinLinkedModuleSourceEmitter {
             }
 
             ModuleParsed parsed = parsedModules.get(module.file());
+            Map<String, String> importedTypeNames = collectImportedTypeNames(parsed, parsedModules);
             List<String> importAliases = emitImportAliases(
                     parsed,
                     parsedModules,
-                    moduleIndex);
+                    moduleIndex,
+                    importedTypeNames);
             String rewrittenBody = rewriteExports(
                     stripModuleLinkageStatements(module.source()),
                     module.file(),
@@ -161,7 +165,8 @@ public final class QinLinkedModuleSourceEmitter {
                     module.file(),
                     moduleIndex.get(module.file()),
                     rewritten,
-                    classSource));
+                    classSource,
+                    importedTypeNames));
             if (!rewritten.isEmpty()) {
                 if (output.length() > 0) {
                     output.append(System.lineSeparator()).append(System.lineSeparator());
@@ -1835,10 +1840,46 @@ public final class QinLinkedModuleSourceEmitter {
         return "__qesm_bind_" + slotExpr.replaceAll("[^A-Za-z0-9_$]", "_");
     }
 
+    private Map<String, String> collectImportedTypeNames(
+            ModuleParsed module,
+            Map<Path, ModuleParsed> parsedModules) {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (ParsedImport binding : module.imports()) {
+            if (binding.kind() != ImportKind.NAMED || binding.resolvedModule() == null) {
+                continue;
+            }
+            ExportResolution resolution = resolveExportName(binding.resolvedModule(), binding.importedName(),
+                    parsedModules, new HashSet<>(), 0, true);
+            if (!resolution.exists() || resolution.isAmbiguous()) {
+                continue;
+            }
+            ModuleParsed owner = parsedModules.get(resolution.owner());
+            for (ParsedExport exported : owner.exports()) {
+                if (exported.exportName().equals(resolution.exportName())
+                        && owner.declaredTypes().containsKey(exported.localName())) {
+                    names.put(binding.localName(), exported.localName());
+                }
+            }
+        }
+        return names;
+    }
+
+    private boolean isImportedInterface(ParsedImport binding, Map<Path, ModuleParsed> parsedModules) {
+        ExportResolution resolution = resolveExportName(binding.resolvedModule(), binding.importedName(),
+                parsedModules, new HashSet<>(), 0, true);
+        if (!resolution.exists() || resolution.isAmbiguous()) {
+            return false;
+        }
+        ModuleParsed owner = parsedModules.get(resolution.owner());
+        return owner.exports().stream().anyMatch(exported -> exported.exportName().equals(resolution.exportName())
+                && Boolean.TRUE.equals(owner.declaredTypes().get(exported.localName())));
+    }
+
     private List<String> emitImportAliases(
             ModuleParsed parsed,
             Map<Path, ModuleParsed> parsedModules,
-            Map<Path, Integer> moduleIndex) {
+            Map<Path, Integer> moduleIndex,
+            Map<String, String> importedTypeNames) {
         List<String> lines = new ArrayList<>();
         for (ParsedImport parsedImport : parsed.imports()) {
             if (isJavaModuleSpecifier(parsedImport.moduleSpecifier())) {
@@ -1853,7 +1894,9 @@ public final class QinLinkedModuleSourceEmitter {
                 lines.add(javaImportDeclaration(parsedImport));
                 continue;
             }
-            if (parsedImport.kind() == ImportKind.SIDE_EFFECT || isRuntimeTypeOnlyImport(parsedImport)) {
+            if (parsedImport.kind() == ImportKind.SIDE_EFFECT || isRuntimeTypeOnlyImport(parsedImport)
+                    || importedTypeNames.containsKey(parsedImport.localName())
+                    && isImportedInterface(parsedImport, parsedModules)) {
                 continue;
             }
             if (parsedImport.resolvedModule() == null) {
@@ -2154,6 +2197,16 @@ public final class QinLinkedModuleSourceEmitter {
             Map<Path, ModuleParsed> parsedModules,
             Set<String> visiting,
             int depth) {
+        return resolveExportName(moduleFile, exportName, parsedModules, visiting, depth, false);
+    }
+
+    private ExportResolution resolveExportName(
+            Path moduleFile,
+            String exportName,
+            Map<Path, ModuleParsed> parsedModules,
+            Set<String> visiting,
+            int depth,
+            boolean includeTypes) {
         if (moduleFile == null || exportName == null || exportName.isBlank() || depth > MAX_EXPORT_RESOLUTION_DEPTH) {
             return ExportResolution.notResolvedResult();
         }
@@ -2171,7 +2224,7 @@ public final class QinLinkedModuleSourceEmitter {
             List<ParsedExport> direct = new ArrayList<>();
             List<ParsedExport> stars = new ArrayList<>();
             for (ParsedExport parsedExport : module.exports()) {
-                if (parsedExport.typeOnly()) {
+                if (parsedExport.typeOnly() && !includeTypes) {
                     continue;
                 }
                 if (parsedExport.kind() == ExportKind.RE_EXPORT_ALL) {
@@ -2194,7 +2247,7 @@ public final class QinLinkedModuleSourceEmitter {
                             parsedExport.localName(),
                             parsedModules,
                             visiting,
-                            depth + 1);
+                            depth + 1, includeTypes);
                 }
                 return ExportResolution.found(moduleFile, exportName);
             }
@@ -2209,7 +2262,7 @@ public final class QinLinkedModuleSourceEmitter {
                         exportName,
                         parsedModules,
                         visiting,
-                        depth + 1);
+                        depth + 1, includeTypes);
                 if (sub.isAmbiguous()) {
                     return ExportResolution.ambiguousResult();
                 }
@@ -2435,7 +2488,14 @@ public final class QinLinkedModuleSourceEmitter {
     private ModuleParsed parseModule(QinModuleSource module) {
         List<ParsedImport> imports = parseImports(module);
         List<ParsedExport> exports = parseExports(module);
-        return new ModuleParsed(module.file(), imports, exports);
+        Map<String, Boolean> declaredTypes = new LinkedHashMap<>();
+        Matcher matcher = TYPE_DECLARATION_PATTERN.matcher(module.source());
+        while (matcher.find()) {
+            if (isModuleStatementMatch(module.source(), matcher)) {
+                declaredTypes.put(matcher.group(2), "interface".equals(matcher.group(1)));
+            }
+        }
+        return new ModuleParsed(module.file(), imports, exports, declaredTypes);
     }
 
     private List<ParsedImport> parseImports(QinModuleSource module) {
@@ -2580,7 +2640,8 @@ public final class QinLinkedModuleSourceEmitter {
                 continue;
             }
             String name = declarationMatcher.group(2).trim();
-            exports.add(new ParsedExport(ExportKind.LOCAL_NAMED, name, name, null, false, false));
+            exports.add(new ParsedExport(ExportKind.LOCAL_NAMED, name, name, null,
+                    "interface".equals(declarationMatcher.group(1)), false));
         }
         parseVariableExportDeclarations(source, exports);
 
@@ -3075,10 +3136,12 @@ public final class QinLinkedModuleSourceEmitter {
     private record ModuleParsed(
             Path sourceFile,
             List<ParsedImport> imports,
-            List<ParsedExport> exports) {
+            List<ParsedExport> exports,
+            Map<String, Boolean> declaredTypes) {
         private ModuleParsed {
             imports = imports == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(imports));
             exports = exports == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(exports));
+            declaredTypes = Map.copyOf(declaredTypes);
         }
     }
 

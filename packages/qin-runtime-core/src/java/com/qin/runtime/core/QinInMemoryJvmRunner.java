@@ -55,7 +55,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class QinInMemoryJvmRunner {
     private static final long DEFAULT_JS_RUN_STACK_BYTES = 32L * 1024L * 1024L;
     private static final long DEFAULT_JS_RUN_TIMEOUT_MS = 30_000L;
-    private static final int MODULE_CLASS_DISK_CACHE_VERSION = 13;
+    private static final int MODULE_CLASS_DISK_CACHE_VERSION = 14;
     private static final String MODULE_CLASS_TOOLCHAIN_FINGERPRINT = moduleClassToolchainFingerprint();
 
     private final QinCfaPipeline cfaPipeline;
@@ -268,7 +268,8 @@ public final class QinInMemoryJvmRunner {
                 : toCachedModuleClassFile(compileResult.initializerClass(), declarationIndex);
         List<CachedModuleClassFile> moduleClasses = new ArrayList<>();
         for (QinCfaModuleClassFile moduleClassFile : compileResult.moduleClasses()) {
-            moduleClasses.add(toCachedModuleClassFile(moduleClassFile, declarationIndex));
+            moduleClasses.add(toCachedModuleClassFile(moduleClassFile, declarationIndex,
+                    !compileResult.isRuntimeModule(moduleClassFile)));
         }
         return new CachedModuleClassCompileResult(
                 MODULE_CLASS_DISK_CACHE_VERSION,
@@ -284,13 +285,21 @@ public final class QinInMemoryJvmRunner {
     private CachedModuleClassFile toCachedModuleClassFile(
             QinCfaModuleClassFile moduleClassFile,
             Map<String, QinIrClassDeclaration> declarationIndex) {
+        return toCachedModuleClassFile(moduleClassFile, declarationIndex, false);
+    }
+
+    private CachedModuleClassFile toCachedModuleClassFile(
+            QinCfaModuleClassFile moduleClassFile,
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            boolean typeOnly) {
         return new CachedModuleClassFile(
                 moduleClassFile.sourceFile(),
                 moduleClassFile.moduleIndex(),
                 moduleClassFile.className(),
                 moduleClassFile.classBytes(),
                 compileDeclarationClassBytes(moduleClassFile, declarationIndex),
-                functionModelArtifacts(moduleClassFile.loweredProgram().functionModelArtifacts()));
+                functionModelArtifacts(moduleClassFile.loweredProgram().functionModelArtifacts()),
+                typeOnly);
     }
 
     private Map<String, Map<String, Object>> functionModelArtifacts(List<QinIrFunctionModelArtifact> artifacts) {
@@ -629,7 +638,7 @@ public final class QinInMemoryJvmRunner {
 
     private String moduleGraphFingerprint(Path entry, Path projectRoot) throws IOException {
         StringBuilder fingerprint = new StringBuilder("qin-module-graph-v1\n");
-        for (var module : new QinModuleGraphBuilder(projectRoot).build(entry).modules()) {
+        for (var module : new QinModuleGraphBuilder(projectRoot, true).build(entry).modules()) {
             Path file = module.file().toAbsolutePath().normalize();
             String identity = file.equals(entry.toAbsolutePath().normalize()) ? "<entry>"
                     : file.startsWith(projectRoot) ? projectRoot.relativize(file).toString() : file.toString();
@@ -893,7 +902,7 @@ public final class QinInMemoryJvmRunner {
                     result = runCachedModuleClass(classLoader, compileResult.initializerClass, startNanos, traceModules);
                 }
                 for (CachedModuleClassFile moduleClassFile : compileResult.moduleClasses) {
-                    if (moduleClassFile == entryModuleClass) {
+                    if (moduleClassFile == entryModuleClass || moduleClassFile.typeOnly) {
                         continue;
                     }
                     result = runCachedModuleClass(classLoader, moduleClassFile, startNanos, traceModules);
@@ -926,7 +935,7 @@ public final class QinInMemoryJvmRunner {
         private int dependencyModuleCount(CachedModuleClassFile entryModuleClass) {
             int count = compileResult.initializerClass == null ? 0 : 1;
             for (CachedModuleClassFile moduleClassFile : compileResult.moduleClasses) {
-                if (moduleClassFile != entryModuleClass) {
+                if (moduleClassFile != entryModuleClass && !moduleClassFile.typeOnly) {
                     count++;
                 }
             }
@@ -956,6 +965,7 @@ public final class QinInMemoryJvmRunner {
         private final byte[] classBytes;
         private final Map<String, byte[]> declarationClassBytes;
         private final Map<String, Map<String, Object>> functionModels;
+        private final boolean typeOnly;
 
         private CachedModuleClassFile(
                 Path sourceFile,
@@ -963,13 +973,15 @@ public final class QinInMemoryJvmRunner {
                 String className,
                 byte[] classBytes,
                 Map<String, byte[]> declarationClassBytes,
-                Map<String, Map<String, Object>> functionModels) {
+                Map<String, Map<String, Object>> functionModels,
+                boolean typeOnly) {
             this.sourceFile = sourceFile == null ? "" : sourceFile.toAbsolutePath().normalize().toString();
             this.moduleIndex = moduleIndex;
             this.className = className;
             this.classBytes = classBytes == null ? null : classBytes.clone();
             this.declarationClassBytes = Map.copyOf(declarationClassBytes);
             this.functionModels = Map.copyOf(functionModels);
+            this.typeOnly = typeOnly;
         }
     }
 }

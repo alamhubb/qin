@@ -33,6 +33,7 @@ public final class QinModuleGraphBuilder {
     private final QinEsmSpecifierResolver specifierResolver;
     private static final char UTF8_BOM = '\uFEFF';
     private final ImportVirtualizer importVirtualizer;
+    private final boolean includeTypeDependencies;
 
     public QinModuleGraphBuilder() {
         this((ImportVirtualizer) null);
@@ -46,13 +47,25 @@ public final class QinModuleGraphBuilder {
         this(new QinEsmSpecifierResolver(projectOverrideRoot), null);
     }
 
+    public QinModuleGraphBuilder(Path projectOverrideRoot, boolean includeTypeDependencies) {
+        this(new QinEsmSpecifierResolver(projectOverrideRoot), null, includeTypeDependencies);
+    }
+
     public QinModuleGraphBuilder(Path projectOverrideRoot, ImportVirtualizer importVirtualizer) {
         this(new QinEsmSpecifierResolver(projectOverrideRoot), importVirtualizer);
     }
 
     private QinModuleGraphBuilder(QinEsmSpecifierResolver specifierResolver, ImportVirtualizer importVirtualizer) {
+        this(specifierResolver, importVirtualizer, false);
+    }
+
+    private QinModuleGraphBuilder(
+            QinEsmSpecifierResolver specifierResolver,
+            ImportVirtualizer importVirtualizer,
+            boolean includeTypeDependencies) {
         this.specifierResolver = specifierResolver;
         this.importVirtualizer = importVirtualizer;
+        this.includeTypeDependencies = includeTypeDependencies;
     }
 
     public QinModuleGraph build(Path entryFile) throws IOException {
@@ -60,7 +73,20 @@ public final class QinModuleGraphBuilder {
         Map<Path, QinModuleSource> ordered = new LinkedHashMap<>();
         Set<Path> visiting = new HashSet<>();
         visit(entry, ordered, visiting);
-        return new QinModuleGraph(entry, new ArrayList<>(ordered.values()));
+        Set<Path> runtimeModules = new HashSet<>();
+        collectRuntimeModules(entry, ordered, runtimeModules);
+        return new QinModuleGraph(entry, new ArrayList<>(ordered.values()), runtimeModules);
+    }
+
+    private void collectRuntimeModules(Path file, Map<Path, QinModuleSource> modules, Set<Path> runtimeModules) {
+        if (file == null || !runtimeModules.add(file)) {
+            return;
+        }
+        for (QinResolvedImport binding : modules.get(file).imports()) {
+            if (!binding.descriptor().typeOnly() && binding.resolvedModule() != null) {
+                collectRuntimeModules(binding.resolvedModule(), modules, runtimeModules);
+            }
+        }
     }
 
     private void visit(
@@ -83,7 +109,7 @@ public final class QinModuleGraphBuilder {
         List<QinResolvedImport> resolvedImports = new ArrayList<>();
         for (QinImportDescriptor descriptor : imports) {
             Path resolvedModule = null;
-            if (!descriptor.typeOnly()
+            if ((!descriptor.typeOnly() || includeTypeDependencies)
                     && (descriptor.kind() == QinImportKind.LOCAL || descriptor.kind() == QinImportKind.JS)) {
                 resolvedModule = specifierResolver.resolveModule(
                         currentFile,

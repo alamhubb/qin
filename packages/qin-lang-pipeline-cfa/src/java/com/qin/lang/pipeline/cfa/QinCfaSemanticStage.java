@@ -81,7 +81,7 @@ public final class QinCfaSemanticStage {
 
         long startNanos = System.nanoTime();
         logPhase("module graph start", startNanos, sourceFile.toString());
-        QinModuleGraph moduleGraph = new QinModuleGraphBuilder(projectRoot).build(sourceFile);
+        QinModuleGraph moduleGraph = new QinModuleGraphBuilder(projectRoot, true).build(sourceFile);
         logPhase("module graph done", startNanos, "modules=" + moduleGraph.modules().size());
         logPhase("linked source start", startNanos, sourceFile.toString());
         QinLinkedModuleSource linkedSource = new QinLinkedModuleSourceEmitter(projectRoot).emit(moduleGraph);

@@ -35,6 +35,15 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
         return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues, Set.of());
     }
 
+    public QinIrProgram lowerParsedSource(
+            QinParsedSource parsed,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Map<String, String> importedTypeNames) {
+        return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues,
+                Set.of(), importedTypeNames);
+    }
+
     public List<QinIrProgram> lowerCompilationUnit(List<QinParsedSource> sources) {
         Set<String> compilationClassNames = new LinkedHashSet<>();
         for (QinParsedSource source : sources) {
@@ -52,6 +61,16 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues,
             Set<String> compilationClassNames) {
+        return lowerParsedSource(parsed, declarationClassExportSlots, staticExportSlotValues,
+                compilationClassNames, Map.of());
+    }
+
+    private QinIrProgram lowerParsedSource(
+            QinParsedSource parsed,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Set<String> compilationClassNames,
+            Map<String, String> importedTypeNames) {
         Objects.requireNonNull(parsed, "parsed cannot be null");
         long startNanos = System.nanoTime();
         if (!parsed.hasProgram()) {
@@ -68,7 +87,8 @@ public final class QinIrLowerer extends QinSlimeIrLoweringSupport {
                 staticExportSlotValues,
                 currentSourceLength,
                 currentSourceText,
-                compilationClassNames);
+                compilationClassNames,
+                importedTypeNames);
         return program;
     }
 

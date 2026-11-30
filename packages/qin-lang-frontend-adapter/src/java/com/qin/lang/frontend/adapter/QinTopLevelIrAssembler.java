@@ -76,7 +76,8 @@ final class QinTopLevelIrAssembler {
             Map<String, QinIrExpression> staticExportSlotValues,
             int sourceLength,
             String sourceText,
-            Set<String> compilationClassNames) {
+            Set<String> compilationClassNames,
+            Map<String, String> importedTypeNames) {
         int functionModelBudget = legacyLowerer.computeFunctionModelBudget(sourceLength);
         legacyLowerer.resetFunctionModelArtifacts();
         legacyLowerer.setFunctionModelBudget(functionModelBudget);
@@ -88,7 +89,7 @@ final class QinTopLevelIrAssembler {
         }
 
         MutableProgramAssembly assembly = new MutableProgramAssembly();
-        Map<String, String> javaImportLookup = new HashMap<>();
+        Map<String, String> javaImportLookup = new HashMap<>(importedTypeNames);
         Map<String, QinIrExpression> declarationLookup = new HashMap<>();
         Set<String> localDeclarationNames = new LinkedHashSet<>(legacyLowerer.collectTopLevelClassNames(body));
         localDeclarationNames.addAll(compilationClassNames);
@@ -368,7 +369,8 @@ final class QinTopLevelIrAssembler {
                 && assembly.consoleLogs().isEmpty()
                 && assembly.javaStaticConsoleLogs().isEmpty()
                 && assembly.javaInstanceMethodCalls().isEmpty()
-                && assembly.javaInstanceConsoleLogs().isEmpty()) {
+                && assembly.javaInstanceConsoleLogs().isEmpty()
+                && assembly.classDeclarations().isEmpty()) {
             throw new IllegalArgumentException("Program must contain at least one supported statement");
         }
 

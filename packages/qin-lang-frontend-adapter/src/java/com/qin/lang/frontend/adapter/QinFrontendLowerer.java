@@ -29,6 +29,14 @@ public final class QinFrontendLowerer {
             String source,
             Map<String, String> declarationClassExportSlots,
             Map<String, QinIrExpression> staticExportSlotValues) {
+        return lowerSource(source, declarationClassExportSlots, staticExportSlotValues, Map.of());
+    }
+
+    public QinIrProgram lowerSource(
+            String source,
+            Map<String, String> declarationClassExportSlots,
+            Map<String, QinIrExpression> staticExportSlotValues,
+            Map<String, String> importedTypeNames) {
         long startNanos = System.nanoTime();
         logPhase("parse start", startNanos, "chars=" + (source == null ? 0 : source.length()));
         QinParsedSource parsed = parserFacade.parseSource(source);
@@ -37,7 +45,8 @@ public final class QinFrontendLowerer {
         QinIrProgram program = irLowerer.lowerParsedSource(
                 parsed,
                 declarationClassExportSlots,
-                staticExportSlotValues);
+                staticExportSlotValues,
+                importedTypeNames);
         logPhase("ir lower done", startNanos, "chars=" + (source == null ? 0 : source.length()));
         return program;
     }
