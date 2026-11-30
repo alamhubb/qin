@@ -1,6 +1,7 @@
 package com.qin.lang.runtime;
 
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -9,7 +10,8 @@ import java.util.regex.PatternSyntaxException;
 /**
  * Phase-1 RegExp runtime backed by java.util.regex.
  */
-final class JavaEsmRegExp {
+public final class JavaEsmRegExp {
+    private static final HexFormat HEX = HexFormat.of();
     private final String source;
     private final String flags;
     private final Pattern pattern;
@@ -27,6 +29,52 @@ final class JavaEsmRegExp {
 
     static JavaEsmRegExp fromJavaPattern(Object source, Object flags) {
         return new JavaEsmRegExp(source, flags, true);
+    }
+
+    public static String escape(Object input) {
+        if (!(input instanceof String text)) {
+            throw new IllegalArgumentException("RegExp.escape requires a string");
+        }
+        StringBuilder escaped = new StringBuilder(text.length());
+        for (int index = 0; index < text.length(); index++) {
+            char ch = text.charAt(index);
+            if (index == 0 && isAsciiLetterOrDigit(ch)) {
+                // A leading hex escape cannot extend a preceding backreference or escape.
+                appendHexEscape(escaped, ch);
+            } else if ("^$\\.*+?()[]{}|/".indexOf(ch) >= 0) {
+                escaped.append('\\').append(ch);
+            } else if (",- =<>#&!%:;@~'\"".indexOf(ch) >= 0 || ch == 0x60) {
+                appendHexEscape(escaped, ch);
+            } else {
+                switch (ch) {
+                    case '\t' -> escaped.append("\\t");
+                    case '\n' -> escaped.append("\\n");
+                    case '\r' -> escaped.append("\\r");
+                    case '\f' -> escaped.append("\\f");
+                    case 0x0b -> escaped.append("\\v");
+                    default -> {
+                        if (Character.isHighSurrogate(ch) && index + 1 < text.length()
+                                && Character.isLowSurrogate(text.charAt(index + 1))) {
+                            escaped.append(ch).append(text.charAt(++index));
+                        } else if (Character.isSurrogate(ch) || Character.getType(ch) == Character.SPACE_SEPARATOR
+                                || ch == 0x2028 || ch == 0x2029 || ch == 0xfeff) {
+                            escaped.append("\\u").append(HEX.toHexDigits(ch));
+                        } else {
+                            escaped.append(ch);
+                        }
+                    }
+                }
+            }
+        }
+        return escaped.toString();
+    }
+
+    private static boolean isAsciiLetterOrDigit(char ch) {
+        return ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9';
+    }
+
+    private static void appendHexEscape(StringBuilder escaped, char ch) {
+        escaped.append("\\x").append(HEX.toHexDigits((byte) ch));
     }
 
     Object memberGet(Object property) {
@@ -68,16 +116,30 @@ final class JavaEsmRegExp {
     }
 
     Object match(String text) {
+        if (flags.indexOf('g') < 0) {
+            Matcher matcher = find(text);
+            return matcher == null ? null : matchResult(matcher);
+        }
+        lastIndex = 0;
         Matcher matcher = pattern.matcher(text);
-        if (!matcher.find()) {
-            return null;
-        }
         List<Object> result = new ArrayList<>();
-        result.add(matcher.group());
-        for (int i = 1; i <= matcher.groupCount(); i++) {
-            result.add(matcher.group(i));
+        if (flags.indexOf('y') < 0) {
+            while (matcher.find()) {
+                result.add(matcher.group());
+            }
+        } else {
+            for (int start = 0; lookingAt(matcher, start, text.length());) {
+                result.add(matcher.group());
+                if (matcher.end() > start) {
+                    start = matcher.end();
+                } else if (start == text.length()) {
+                    break;
+                } else {
+                    start += flags.indexOf('u') >= 0 ? Character.charCount(text.codePointAt(start)) : 1;
+                }
+            }
         }
-        return result;
+        return result.isEmpty() ? null : result;
     }
 
     int searchIndex(String text) {
@@ -199,12 +261,16 @@ final class JavaEsmRegExp {
 
     private Object test(Object[] args) {
         requireArgRange("RegExp.test", args, 1, 1);
-        return pattern.matcher(String.valueOf(args[0])).find();
+        return find(String.valueOf(args[0])) != null;
     }
 
     private Object exec(Object[] args) {
         requireArgRange("RegExp.exec", args, 1, 1);
-        String text = String.valueOf(args[0]);
+        Matcher matcher = find(String.valueOf(args[0]));
+        return matcher == null ? null : matchResult(matcher);
+    }
+
+    private Matcher find(String text) {
         boolean globalOrSticky = flags.indexOf('g') >= 0 || flags.indexOf('y') >= 0;
         int start = globalOrSticky ? lastIndex : 0;
         if (start < 0 || start > text.length()) {
@@ -215,7 +281,7 @@ final class JavaEsmRegExp {
         }
         Matcher matcher = pattern.matcher(text);
         boolean found = flags.indexOf('y') >= 0
-                ? matcher.region(start, text.length()).lookingAt()
+                ? lookingAt(matcher, start, text.length())
                 : matcher.find(start);
         if (!found) {
             if (globalOrSticky) {
@@ -226,7 +292,11 @@ final class JavaEsmRegExp {
         if (globalOrSticky) {
             lastIndex = matcher.end();
         }
-        return matchResult(matcher);
+        return matcher;
+    }
+
+    private static boolean lookingAt(Matcher matcher, int start, int end) {
+        return matcher.region(start, end).useAnchoringBounds(false).useTransparentBounds(true).lookingAt();
     }
 
     private Object matchResult(Matcher matcher) {
@@ -334,7 +404,9 @@ final class JavaEsmRegExp {
                     escaped = false;
                     continue;
                 }
-                if (ch == '/' || (inClass && ch == ']')) {
+                if (ch == 'v') {
+                    out.append("\\x0b");
+                } else if (ch == '/' || (inClass && ch == ']')) {
                     out.append(ch);
                 } else {
                     out.append('\\').append(ch);

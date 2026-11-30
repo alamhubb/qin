@@ -1,0 +1,95 @@
+package com.qin.runtime.core;
+
+import com.qin.lang.runtime.JavaEsmRegExp;
+
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+public final class QinRegExpJvmSmokeTestMain {
+    private QinRegExpJvmSmokeTestMain() {}
+
+    public static void main(String[] args) throws Exception {
+        checkEscapes();
+        Path root = Files.createTempDirectory("qin-regexp-jvm-");
+        Path entry = Files.writeString(root.resolve("main.qin"), """
+                const input = 'a.b';
+                const literal = new RegExp('^' + RegExp.escape(input) + '$');
+                const global = /a/g;
+                const first = global.test('aa') && global.lastIndex === 1;
+                const second = global.exec('aa')[0] === 'a' && global.lastIndex === 2;
+                const reset = global.exec('aa') === null && global.lastIndex === 0;
+                const sticky = /a/y;
+                sticky.lastIndex = 1;
+                const stickyMatch = sticky.test('ba') && sticky.lastIndex === 2;
+                const stickyMiss = !sticky.test('ba') && sticky.lastIndex === 0;
+                const anchored = /^a/y;
+                anchored.lastIndex = 1;
+                const lookbehind = /(?<=b)a/y;
+                lookbehind.lastIndex = 1;
+                const replaced = 'abc'.replace(/(b)/, '<$1>');
+                function invalidEscape() {
+                    try { RegExp.escape(null); return false; }
+                    catch (error) { return error.message.includes('RegExp.escape'); }
+                }
+                export const result = [
+                    RegExp.escape(input) === String.fromCharCode(92) + 'x61' + String.fromCharCode(92) + '.b',
+                    literal.test('a.b'), !literal.test('axb'),
+                    RegExp.escape('') === '', invalidEscape(),
+                    first, second, reset, stickyMatch, stickyMiss,
+                    !anchored.test('ba') && anchored.lastIndex === 0,
+                    lookbehind.test('ba') && lookbehind.lastIndex === 2,
+                    /(?i:a)b/.test('Ab') && !/(?i:a)b/.test('AB'),
+                    /^b/m.test('a\\nb'), /a.b/s.test('a\\nb'),
+                    /a(b)?/.exec('a')[1] === null,
+                    'x'.match(/a/) === null, 'aab'.match(/(a)/g).length === 2,
+                    'aab'.match(/(a)/g)[1] === 'a',
+                    'aa'.match(/a/gy).length === 2, 'ab'.match(/(?:)/gy).length === 3,
+                    replaced === 'a<b>c', 'aba'.replace(/a/g, 'x') === 'xbx',
+                    new RegExp(RegExp.escape('\\u000b')).test('\\u000b'),
+                    !new RegExp(RegExp.escape('\\u000b')).test('\\n')
+                ];
+                """);
+        QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM,
+                "probe.QinRegExp", root.resolve("classes"), root.resolve("app.js"), false);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        require(Files.isRegularFile(build.classFile()), "Expected class output");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinRegExpJvmSmokeTestMain.class.getClassLoader())) {
+            Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
+            require(result instanceof List<?> && ((List<?>) result).size() == 25, "Unexpected result " + result);
+            List<?> assertions = (List<?>) result;
+            for (int index = 0; index < assertions.size(); index++) {
+                require(Boolean.TRUE.equals(assertions.get(index)), "RegExp case " + (index + 1) + " failed: " + assertions);
+            }
+        }
+        System.out.println("QinRegExpJvmSmokeTestMain passed 25 .class execution checks and 9 escape checks.");
+    }
+
+    private static void checkEscapes() {
+        require(JavaEsmRegExp.escape("abc").equals("\\x61bc"), "Leading letter");
+        require(JavaEsmRegExp.escape("0x").equals("\\x30x"), "Leading digit");
+        require(JavaEsmRegExp.escape("^a/[b]\\").equals("\\^a\\/\\[b\\]\\\\"), "Regex metacharacters");
+        require(JavaEsmRegExp.escape("- ;" + (char) 96).equals("\\x2d\\x20\\x3b\\x60"), "Punctuation and space");
+        require(JavaEsmRegExp.escape("\t\n\r\f" + (char) 11).equals("\\t\\n\\r\\f\\v"), "Control whitespace");
+        require(JavaEsmRegExp.escape("\u00a0\u2028\u2029\ufeff").equals("\\u00a0\\u2028\\u2029\\ufeff"),
+                "Unicode whitespace");
+        require(JavaEsmRegExp.escape(String.valueOf((char) 0xd800)).equals("\\ud800"), "Lone surrogate");
+        require(JavaEsmRegExp.escape("😀").equals("😀"), "Supplementary character");
+        try {
+            JavaEsmRegExp.escape(null);
+        } catch (IllegalArgumentException failure) {
+            require(failure.getMessage().contains("requires a string"), "Non-string diagnostic");
+            return;
+        }
+        throw new IllegalStateException("Expected non-string RegExp.escape input to fail");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) {
+            throw new IllegalStateException(message);
+        }
+    }
+}

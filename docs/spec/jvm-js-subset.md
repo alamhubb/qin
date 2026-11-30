@@ -36,7 +36,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 核心样例、Set 七方法、Map null entries、JSON 组合调用通过，边界账本待补 |
 | Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | Java 泛型的字段、构造器、方法与接口访问器签名通过反射和执行验收，整体验收待补 |
 | 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM null 样例通过，前端语义及数值规则待补 |
-| 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 常用匹配及替换通过，同名捕获组与 escape 边界待补 |
+| 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | RegExp.escape、匹配游标、可空捕获和替换已通过 25 项 .class 验收及 9 项转义验收，同名捕获组及不支持旗标诊断待补 |
 | 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 16 例逐一复测，15 例得到预期诊断，Object.defineProperty 样例编译成功，Promise 和宿主诊断待验收 |
 | 文档及最终回归 | 5% | 规范、支持矩阵和旧说明一致，全部登记验收串行通过，修改提交推送 | 进行中 |
 
@@ -127,6 +127,12 @@ Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects
 扩展 Java-to-JS 回归仍有独立缺口。`QinJavaAstJsBackendMethodCallSmokeTestMain` 在补充 Subhuti 运行时依赖后暴露生成 record 字段声明丢失，`QinJsBackendJavaArraysSmokeTestMain` 暴露 Arrays.stream 重载歧义，StringBuilder 测试的构造输出断言也待核对。这些入口尚未计入完整验收。
 
 ## Core Rules
+
+### Regular expressions on the JVM
+
+`QinRegExpJvmSmokeTestMain` 通过正常构建产物验证 `RegExp.escape(string)`、空字符串、动态构造、拒绝 null 输入、常用捕获、替换、`g/y` 匹配游标、局部修饰符与部分 `i/m/s` 用法。未匹配的 `exec` 和未参与匹配的数字捕获返回 null。全局 `String.match` 返回全部匹配文本。转义通过单独的 UTF-16 边界检查，包括标点、空白、孤立代理项和补充字符。测试覆盖匹配中 JS 垂直制表符的精确语义。
+
+2026-12-01 正则执行专项和八个正则及核心回归通过，验收总进度为 10%。同名捕获组、普通命名组结果、不支持旗标的编译期诊断和其余正则边界继续逐项验收。
 
 ### ESM-first, `.class`-feasible subset
 

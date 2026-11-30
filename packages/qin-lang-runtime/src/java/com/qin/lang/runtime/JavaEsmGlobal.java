@@ -9989,6 +9989,7 @@ public final class JavaEsmGlobal {
             case "Object" -> invokeBuiltinNamespace(builtinName, methodName, args);
             case "Map" -> invokeJavaUtilMapNamespace(methodName, args);
             case "String" -> invokeBuiltinNamespace(builtinName, methodName, args);
+            case "RegExp" -> invokeBuiltinNamespace(builtinName, methodName, args);
             case "Date" -> invokeBuiltinNamespace(builtinName, methodName, args);
             case "Symbol" -> invokeSymbolNamespace(methodName, args);
             case "Promise" -> invokePromiseNamespace(methodName, args);
@@ -10046,6 +10047,7 @@ public final class JavaEsmGlobal {
             case "Number" -> JavaEsmNumber.class;
             case "Array" -> JavaEsmArray.class;
             case "Object" -> JavaEsmObject.class;
+            case "RegExp" -> JavaEsmRegExp.class;
             case "Date" -> JavaEsmDate.class;
             default -> null;
         };
@@ -10287,6 +10289,7 @@ public final class JavaEsmGlobal {
                 case "Array" -> JavaEsmArray.class;
                 case "Object" -> JavaEsmObject.class;
                 case "String" -> JavaEsmString.class;
+                case "RegExp" -> JavaEsmRegExp.class;
                 case "Date" -> JavaEsmDate.class;
                 default -> null;
             };

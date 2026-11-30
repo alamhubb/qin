@@ -97,7 +97,7 @@ final class LoggingUserService implements UserService {
 | 自定义 JS iterator protocol 的完整行为 | `[Symbol.iterator]`、`next()` 返回形状、异常退出时 `return()` 都涉及 JS 的对象协议。Qin 的常用容器迭代可独立稳定支持。 | `Iterable<T>` 配合 `Iterator<T>` 和增强 for。需要拆分或流式处理时用 `Spliterator<T>` 或 `Stream<T>`。 |
 | `Intl.*` | JVM 有相应本地化 API。完整 ECMA-402 需要定义 locale 回退、选项、数据版本与各方法的精确输出。 | 时间格式用 `DateTimeFormatter` 与 `Locale`，数值与货币用 `NumberFormat`，排序用 `Collator`，语言资源用 `ResourceBundle`。需要特定 ICU 能力时引入匹配版本的 ICU4J。 |
 | 完整 `Date` 解析、隐式时区及历史行为 | JS Date 的输入解析、环境时区和可变状态有隐含规则。Qin 可以独立支持 `Date.now` 等固定 API。 | 时间点用 `Instant`，本地日期用 `LocalDate`，含时区日程用 `ZonedDateTime` 配合显式 `ZoneId`，注入 `Clock` 便于测试。 |
-| 全部 ECMAScript RegExp 语义，包括不兼容 flags、同名捕获和 ES2025 新方法 | JVM `Pattern` 有自身模式语言。Unicode 集合、命名组、替换和转义的行为需要逐项验收。已知同名捕获组及 `RegExp.escape` 仍有缺口，常用正则是单独计划中的能力。 | 使用 `Pattern.compile`、`Matcher`，重复组取不同名称并选择匹配到的组。把文本作为 Java 正则字面量时用 `Pattern.quote(text)`。替换文本转义用 `Matcher.quoteReplacement(text)`。 |
+| 全部 ECMAScript RegExp 语义，包括不兼容 flags、同名捕获组 | JVM `Pattern` 有自身模式语言。常用匹配、捕获和 `RegExp.escape` 已分项验收。Unicode 集合、同名捕获组和更多边界仍待验证。 | 使用 `Pattern.compile`、`Matcher`，重复组取不同名称并选择匹配到的组。把文本作为 Java 正则字面量时用 `Pattern.quote(text)`。替换文本转义用 `Matcher.quoteReplacement(text)`。 |
 
 ## 6. 模块、浏览器宿主和工具链
 

@@ -147,6 +147,14 @@ public final class QinBuiltinRegistry {
                             "stringify",
                             MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)Ljava/lang/String;"),
                             List.of(BuiltinArgKind.ANY))),
+            Map.entry(key("RegExp", "escape", 1),
+                    new BuiltinMethod(
+                            "RegExp",
+                            "escape",
+                            "com.qin.lang.runtime.JavaEsmRegExp",
+                            "escape",
+                            MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)Ljava/lang/String;"),
+                            List.of(BuiltinArgKind.ANY))),
             Map.entry(key("JSON", "parse", 1),
                     new BuiltinMethod(
                             "JSON",
