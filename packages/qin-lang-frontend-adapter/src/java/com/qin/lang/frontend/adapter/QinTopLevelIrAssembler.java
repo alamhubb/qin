@@ -132,6 +132,26 @@ final class QinTopLevelIrAssembler {
                     javaImportLookup);
             registerJsImportNames(preJsImports, localDeclarationNames);
         }
+        for (AstNode statement : body) {
+            if (statement instanceof ImportDeclaration importDeclaration) {
+                LoweredImports loweredImports = legacyLowerer.lowerImportDeclaration(importDeclaration);
+                assembly.javaImports().addAll(loweredImports.javaImports());
+                assembly.jsImports().addAll(loweredImports.jsImports());
+                for (QinIrJavaImport javaImport : loweredImports.javaImports()) {
+                    legacyLowerer.registerJavaImportLookup(javaImportLookup, javaImport);
+                }
+                registerJsImportBindings(loweredImports.jsImports(), declarationLookup);
+                registerJavaSdkAliasJsImports(loweredImports.jsImports(), javaImportLookup);
+                registerQinWebAnnotationImports(loweredImports.jsImports(), javaImportLookup);
+                registerJsDeclarationClassLookup(
+                        loweredImports.jsImports(),
+                        jsDeclarationClassLookup,
+                        declarationClassExportSlots,
+                        declarationLookup,
+                        javaImportLookup);
+                registerJsImportNames(loweredImports.jsImports(), localDeclarationNames);
+            }
+        }
         registerModuleClassExportSlotImports(
                 body,
                 declarationClassExportSlots == null ? Map.of() : declarationClassExportSlots,
@@ -168,23 +188,7 @@ final class QinTopLevelIrAssembler {
             if (hoistedFunctionDeclarations.contains(statement)) {
                 continue;
             }
-            if (statement instanceof ImportDeclaration importDeclaration) {
-                LoweredImports loweredImports = legacyLowerer.lowerImportDeclaration(importDeclaration);
-                assembly.javaImports().addAll(loweredImports.javaImports());
-                assembly.jsImports().addAll(loweredImports.jsImports());
-                for (QinIrJavaImport javaImport : loweredImports.javaImports()) {
-                    legacyLowerer.registerJavaImportLookup(javaImportLookup, javaImport);
-                }
-                registerJsImportBindings(loweredImports.jsImports(), declarationLookup);
-                registerJavaSdkAliasJsImports(loweredImports.jsImports(), javaImportLookup);
-                registerQinWebAnnotationImports(loweredImports.jsImports(), javaImportLookup);
-                registerJsDeclarationClassLookup(
-                        loweredImports.jsImports(),
-                        jsDeclarationClassLookup,
-                        declarationClassExportSlots,
-                        declarationLookup,
-                        javaImportLookup);
-                registerJsImportNames(loweredImports.jsImports(), localDeclarationNames);
+            if (statement instanceof ImportDeclaration) {
                 continue;
             }
             if (statement instanceof VariableDeclaration variableDeclaration) {

@@ -67,11 +67,15 @@ import java.lang.classfile.AnnotationElement;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassHierarchyResolver;
+import java.lang.classfile.MethodBuilder;
+import java.lang.classfile.MethodSignature;
+import java.lang.classfile.Signature;
 import java.lang.classfile.TypeKind;
 import java.lang.classfile.attribute.MethodParameterInfo;
 import java.lang.classfile.attribute.MethodParametersAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute;
+import java.lang.classfile.attribute.SignatureAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.Constructor;
@@ -1202,12 +1206,15 @@ public final class QinJvmDeclarationClassEmitter {
                 if (interfaceClass && !field.staticField()) {
                     if (!hasDeclarationMethod(declaration, getterName(field), 0)) {
                         builder.withMethod(getterName(field), MethodTypeDesc.of(toClassDesc(field.type())),
-                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, methodBuilder -> {});
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT,
+                                methodBuilder -> emitGenericMethodSignature(methodBuilder, field.type(), List.of()));
                     }
                     if (!hasDeclarationMethod(declaration, setterName(field), 1)) {
                         builder.withMethod(setterName(field),
                                 MethodTypeDesc.ofDescriptor("(" + toClassDesc(field.type()).descriptorString() + ")V"),
-                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, methodBuilder -> {});
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT,
+                                methodBuilder -> emitGenericMethodSignature(methodBuilder, QinIrTypeRef.voidType(),
+                                        List.of(field.type())));
                     }
                     continue;
                 }
@@ -1220,20 +1227,30 @@ public final class QinJvmDeclarationClassEmitter {
                     if (fieldAnnotations != null) {
                         fieldBuilder.with(fieldAnnotations);
                     }
+                    Signature genericType = genericTypeSignature(field.type());
+                    if (genericType != null) {
+                        fieldBuilder.with(SignatureAttribute.of(genericType));
+                    }
                 });
                 if (!interfaceClass && !hasDeclarationMethod(declaration, getterName(field), 0)) {
-                    builder.withMethodBody(
+                    builder.withMethod(
                             getterName(field),
                             MethodTypeDesc.of(toClassDesc(field.type())),
                             ClassFile.ACC_PUBLIC | (field.staticField() ? ClassFile.ACC_STATIC : 0),
-                            code -> emitFieldGetterBody(code, binaryClassName, field));
+                            methodBuilder -> {
+                                emitGenericMethodSignature(methodBuilder, field.type(), List.of());
+                                methodBuilder.withCode(code -> emitFieldGetterBody(code, binaryClassName, field));
+                            });
                 }
                 if (!interfaceClass && !hasDeclarationMethod(declaration, setterName(field), 1)) {
-                    builder.withMethodBody(
+                    builder.withMethod(
                             setterName(field),
                             MethodTypeDesc.ofDescriptor("(" + toClassDesc(field.type()).descriptorString() + ")V"),
                             ClassFile.ACC_PUBLIC | (field.staticField() ? ClassFile.ACC_STATIC : 0),
-                            code -> emitFieldSetterBody(code, binaryClassName, field));
+                            methodBuilder -> {
+                                emitGenericMethodSignature(methodBuilder, QinIrTypeRef.voidType(), List.of(field.type()));
+                                methodBuilder.withCode(code -> emitFieldSetterBody(code, binaryClassName, field));
+                            });
                 }
             }
 
@@ -1270,6 +1287,8 @@ public final class QinJvmDeclarationClassEmitter {
                         constructorDescriptor,
                         declarationMethodFlags(constructor, false),
                         methodBuilder -> {
+                            emitGenericMethodSignature(methodBuilder, QinIrTypeRef.voidType(),
+                                    constructor.parameters().stream().map(QinIrParameter::type).toList());
                             MethodParametersAttribute constructorParameters =
                                     createMethodParametersAttribute(constructor);
                             if (constructorParameters != null) {
@@ -1341,6 +1360,8 @@ public final class QinJvmDeclarationClassEmitter {
                         toConstructorDescriptor(instanceFields),
                         ClassFile.ACC_PUBLIC,
                         methodBuilder -> {
+                            emitGenericMethodSignature(methodBuilder, QinIrTypeRef.voidType(),
+                                    instanceFields.stream().map(QinIrFieldDeclaration::type).toList());
                             MethodParametersAttribute constructorParameters =
                                     createFieldConstructorParametersAttribute(instanceFields);
                             if (constructorParameters != null) {
@@ -1396,6 +1417,8 @@ public final class QinJvmDeclarationClassEmitter {
                             toMethodDescriptor(method),
                             declarationMethodFlags(method, interfaceClass),
                             methodBuilder -> {
+                                emitGenericMethodSignature(methodBuilder, method.returnType(),
+                                        method.parameters().stream().map(QinIrParameter::type).toList());
                                 MethodParametersAttribute methodParameters = createMethodParametersAttribute(method);
                                 if (methodParameters != null) {
                                     methodBuilder.with(methodParameters);
@@ -1420,6 +1443,8 @@ public final class QinJvmDeclarationClassEmitter {
                         toMethodDescriptor(method),
                         declarationMethodFlags(method, interfaceClass),
                         methodBuilder -> {
+                            emitGenericMethodSignature(methodBuilder, method.returnType(),
+                                    method.parameters().stream().map(QinIrParameter::type).toList());
                             MethodParametersAttribute methodParameters = createMethodParametersAttribute(method);
                             if (methodParameters != null) {
                                 methodBuilder.with(methodParameters);
@@ -2411,6 +2436,58 @@ public final class QinJvmDeclarationClassEmitter {
         }
         return MethodTypeDesc.ofDescriptor(
                 MethodTypeDesc.of(ClassDesc.ofDescriptor("V"), parameterDescs).descriptorString());
+    }
+
+    private void emitGenericMethodSignature(MethodBuilder builder, QinIrTypeRef returnType,
+            List<QinIrTypeRef> parameterTypes) {
+        Signature result = genericTypeSignature(returnType);
+        boolean hasGenericType = result != null;
+        Signature[] parameters = new Signature[parameterTypes.size()];
+        for (int i = 0; i < parameterTypes.size(); i++) {
+            QinIrTypeRef type = parameterTypes.get(i);
+            Signature genericParameter = genericTypeSignature(type);
+            hasGenericType |= genericParameter != null;
+            parameters[i] = genericParameter == null ? Signature.of(toClassDesc(type)) : genericParameter;
+        }
+        if (hasGenericType) {
+            builder.with(SignatureAttribute.of(MethodSignature.of(
+                    result == null ? Signature.of(toClassDesc(returnType)) : result, parameters)));
+        }
+    }
+
+    private Signature genericTypeSignature(QinIrTypeRef type) {
+        if (type.typeArguments().isEmpty() || type.kind() != QinIrTypeKind.CLASS) {
+            return null;
+        }
+        ClassDesc raw = toClassDesc(type);
+        if (!raw.isClassOrInterface()) {
+            return null;
+        }
+        String binaryName = raw.descriptorString().substring(1, raw.descriptorString().length() - 1).replace('/', '.');
+        try {
+            if (loadJavaClass(binaryName).getTypeParameters().length != type.typeArguments().size()) {
+                return null;
+            }
+        } catch (ClassNotFoundException | LinkageError missingJavaClass) {
+            return null;
+        }
+        Signature.TypeArg[] arguments = new Signature.TypeArg[type.typeArguments().size()];
+        for (int i = 0; i < arguments.length; i++) {
+            QinIrTypeRef argument = type.typeArguments().get(i);
+            if (argument.kind() == QinIrTypeKind.VOID || (argument.binaryName() != null
+                    && argument.binaryName().startsWith(STRUCTURAL_SLIME_AST_TYPE_PREFIX))) {
+                return null;
+            }
+            Signature nested = genericTypeSignature(argument);
+            ClassDesc boxed = switch (argument.kind()) {
+                case BOOLEAN -> BOOLEAN_DESC;
+                case INT -> ClassDesc.of("java.lang.Integer");
+                case DOUBLE -> ClassDesc.of("java.lang.Double");
+                default -> toClassDesc(argument);
+            };
+            arguments[i] = Signature.TypeArg.of((Signature.RefTypeSig) (nested == null ? Signature.of(boxed) : nested));
+        }
+        return Signature.ClassTypeSig.of(raw, arguments);
     }
 
     private ClassDesc toClassDesc(QinIrTypeRef type) {

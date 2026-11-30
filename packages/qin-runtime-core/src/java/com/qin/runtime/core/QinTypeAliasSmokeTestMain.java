@@ -102,6 +102,8 @@ public final class QinTypeAliasSmokeTestMain {
                 "Alias environment reset");
         cases++;
         cases += assertImportedAliases(root);
+        assertJavaGenericSignatures(root);
+        cases++;
         System.out.println("QinTypeAliasSmokeTestMain passed " + cases + " cases with JVM signature checks.");
     }
 
@@ -184,6 +186,47 @@ public final class QinTypeAliasSmokeTestMain {
             require(System.getProperty(sideEffectKey) == null, "Type-only alias dependency executed");
         } finally {
             System.clearProperty(sideEffectKey);
+        }
+    }
+
+    private static void assertJavaGenericSignatures(Path root) throws Exception {
+        QinBuildRequest request = request(root, "javaGenericSignature", """
+                import { ArrayList, HashMap } from 'java:java.util';
+                type Rows = HashMap<string, ArrayList<number>>;
+                interface Source {
+                    rows: Rows;
+                    read(rows: Rows): Rows;
+                }
+                class Table implements Source {
+                    constructor(public rows: Rows) {}
+                    read(rows: Rows): Rows { return rows; }
+                }
+                const table = new Table(new HashMap());
+                export const result = table.read(table.rows).size() === 0;
+                """);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        require(Files.isRegularFile(build.classFile()), "Generic signature class output");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinTypeAliasSmokeTestMain.class.getClassLoader())) {
+            Class<?> table = Class.forName("Table", true, loader);
+            Class<?> source = Class.forName("Source", true, loader);
+            Class<?> raw = java.util.HashMap.class;
+            String expected = "java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.Double>>";
+            require(expected.equals(table.getField("rows").getGenericType().getTypeName()), "Generic field signature");
+            require(expected.equals(table.getConstructor(raw).getGenericParameterTypes()[0].getTypeName()),
+                    "Generic constructor signature");
+            for (Class<?> owner : List.of(table, source)) {
+                var read = owner.getMethod("read", raw);
+                require(expected.equals(read.getGenericReturnType().getTypeName()), "Generic method return " + owner);
+                require(expected.equals(read.getGenericParameterTypes()[0].getTypeName()),
+                        "Generic method parameter " + owner);
+                require(expected.equals(owner.getMethod("getRows").getGenericReturnType().getTypeName()),
+                        "Generic property getter " + owner);
+                require(expected.equals(owner.getMethod("setRows", raw).getGenericParameterTypes()[0].getTypeName()),
+                        "Generic property setter " + owner);
+            }
+            require(Boolean.TRUE.equals(Class.forName(request.className(), true, loader).getMethod("run").invoke(null)),
+                    "Generic signature class execution");
         }
     }
 

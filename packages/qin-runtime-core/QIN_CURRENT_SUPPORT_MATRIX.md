@@ -62,6 +62,7 @@ Related documents:
 - `new` expressions and constructor dispatch.
 - Decorator-adjacent syntax for Qin/JVM metadata flows, including Spring-style annotation lowering.
 - Type annotations, typed fields and JVM interfaces. `QinTypeAliasSmokeTestMain` verifies local and cross-module aliases, including scalar, nullable, array, callable and Java types, generic aliases with default type arguments, and imported aliases for interface inheritance. Its classfile checks cover fields, constructors and methods.
+- Java generic member signatures preserve concrete type arguments for fields, constructors, methods and generated property accessors. `QinTypeAliasSmokeTestMain` verifies nested generics on classes and interfaces through reflection and execution.
 
 ### Partial
 
