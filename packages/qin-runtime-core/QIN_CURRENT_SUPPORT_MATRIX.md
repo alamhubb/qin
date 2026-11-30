@@ -116,7 +116,7 @@ Related documents:
 - Full ECMAScript object-model edge-case parity.
 - Full property descriptor / Reflect surface.
 - Full Symbol-heavy metaprogramming parity.
-- Exact Promise/microtask/event-loop behavior.
+- Exact Promise/microtask/event-loop behavior. An unshadowed `Promise` reference in JVM source reports `QIN_JS_UNSUPPORTED_PROMISE`. Selected browser globals and JavaScript timers report `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`. These JVM checks leave browser output and ordinary local bindings available.
 - `eval`.
 - `new Function`.
 

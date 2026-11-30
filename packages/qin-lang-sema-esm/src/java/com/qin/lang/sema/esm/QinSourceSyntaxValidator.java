@@ -24,10 +24,24 @@ import com.slime.ast.nodes.typescript.TSMethodSignature;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
-/** Validates synchronous execution and null-only values on original source ASTs. */
+/** Validates Qin source rules and JVM-only restrictions on the original AST. */
 public final class QinSourceSyntaxValidator {
+    private static final Set<String> BROWSER_GLOBALS = Set.of(
+            "window", "document", "navigator", "localStorage", "sessionStorage", "indexedDB",
+            "fetch", "Request", "Response", "AbortController", "WebSocket",
+            "Worker", "SharedWorker", "OffscreenCanvas", "HTMLCanvasElement",
+            "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout",
+            "setInterval", "clearInterval", "queueMicrotask");
+
+    static boolean hasJvmGlobalCandidate(String source) {
+        return source.contains("RegExp") || source.contains("Promise") || source.contains("globalThis")
+                || source.contains("\\u") || BROWSER_GLOBALS.stream().anyMatch(source::contains);
+    }
+
     public void validate(Path file, AstNode program) {
         List<QinEsmDiagnostic> diagnostics = diagnostics(file, program);
         if (!diagnostics.isEmpty()) {
@@ -36,27 +50,27 @@ public final class QinSourceSyntaxValidator {
     }
 
     public List<QinEsmDiagnostic> diagnostics(Path file, AstNode program) {
-        return diagnostics(file, program, false, false);
+        return diagnostics(file, program, false);
     }
 
-    List<QinEsmDiagnostic> diagnostics(Path file, AstNode program, boolean validateJvmRegExp,
-            boolean validateJvmRegExpConstructor) {
+    List<QinEsmDiagnostic> diagnostics(Path file, AstNode program, boolean jvm) {
         List<QinEsmDiagnostic> diagnostics = new ArrayList<>();
-        visit(file, program, diagnostics, validateJvmRegExp);
-        if (validateJvmRegExpConstructor) {
-            QinLexicalBindingScanner.forEachUnbound(program, "RegExp", node -> {
-                if (node instanceof NewExpression expression
-                        && expression.callee() instanceof Identifier callee
-                        && "RegExp".equals(callee.name())) {
-                    validateRegExpConstructor(file, expression, diagnostics);
-                }
-            });
+        Set<String> jvmGlobals = jvm ? new LinkedHashSet<>() : null;
+        visit(file, program, diagnostics, jvmGlobals);
+        if (jvm) {
+            for (String name : jvmGlobals) {
+                QinLexicalBindingScanner.forEachUnbound(program, name,
+                        node -> validateJvmGlobalUse(file, name, node, diagnostics));
+            }
         }
         return diagnostics.stream().distinct().toList();
     }
 
-    private void visit(Path file, AstNode node, List<QinEsmDiagnostic> diagnostics, boolean validateJvmRegExp) {
+    private void visit(Path file, AstNode node, List<QinEsmDiagnostic> diagnostics, Set<String> jvmGlobals) {
         if (node == null) return;
+        if (jvmGlobals != null && node instanceof Identifier identifier && isJvmGlobalCandidate(identifier.name())) {
+            jvmGlobals.add(identifier.name());
+        }
         boolean async = node instanceof FunctionDeclaration declaration && declaration.async()
                 || node instanceof FunctionExpression expression && expression.async()
                 || node instanceof ArrowFunctionExpression arrow && arrow.async();
@@ -70,7 +84,7 @@ public final class QinSourceSyntaxValidator {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_ASYNC", "async functions are not supported in Qin", diagnostics);
         } else if (node instanceof AwaitExpression || node instanceof ForOfStatement loop && loop.await()) {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_AWAIT", "await is not supported in Qin", diagnostics);
-        } else if (validateJvmRegExp && node instanceof Literal literal && literal.regex() != null) {
+        } else if (jvmGlobals != null && node instanceof Literal literal && literal.regex() != null) {
             validateRegExpLiteral(file, literal, diagnostics);
         }
         if (!node.getClass().isRecord()) return;
@@ -86,15 +100,44 @@ public final class QinSourceSyntaxValidator {
             try {
                 Object value = component.getAccessor().invoke(node);
                 if (value instanceof AstNode child) {
-                    visit(file, child, diagnostics, validateJvmRegExp);
+                    visit(file, child, diagnostics, jvmGlobals);
                 } else if (value instanceof List<?> values) {
                     for (Object item : values) {
-                        if (item instanceof AstNode child) visit(file, child, diagnostics, validateJvmRegExp);
+                        if (item instanceof AstNode child) visit(file, child, diagnostics, jvmGlobals);
                     }
                 }
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("Cannot inspect Qin syntax in " + node.type(), error);
             }
+        }
+    }
+
+    private boolean isJvmGlobalCandidate(String name) {
+        return name != null && ("RegExp".equals(name) || "Promise".equals(name) || "globalThis".equals(name)
+                || BROWSER_GLOBALS.contains(name));
+    }
+
+    private void validateJvmGlobalUse(Path file, String name, AstNode node, List<QinEsmDiagnostic> diagnostics) {
+        if ("RegExp".equals(name) && node instanceof NewExpression expression
+                && expression.callee() instanceof Identifier callee && name.equals(callee.name())) {
+            validateRegExpConstructor(file, expression, diagnostics);
+        } else if ("globalThis".equals(name) && node instanceof MemberExpression member
+                && member.object() instanceof Identifier receiver && name.equals(receiver.name())) {
+            String property = member.computed() ? unescapedString(member.property())
+                    : member.property() instanceof Identifier identifier ? identifier.name() : null;
+            addUnsupportedGlobalDiagnostic(file, member.property(), property, diagnostics);
+        } else if (node instanceof Identifier identifier && name.equals(identifier.name())) {
+            addUnsupportedGlobalDiagnostic(file, identifier, name, diagnostics);
+        }
+    }
+
+    private void addUnsupportedGlobalDiagnostic(Path file, AstNode node, String name, List<QinEsmDiagnostic> diagnostics) {
+        if ("Promise".equals(name)) {
+            addDiagnostic(file, node, "QIN_JS_UNSUPPORTED_PROMISE",
+                    "Qin JVM source uses synchronous calls; use an explicit Java concurrency API for tasks", diagnostics);
+        } else if (name != null && BROWSER_GLOBALS.contains(name)) {
+            addDiagnostic(file, node, "QIN_JS_UNSUPPORTED_BROWSER_GLOBAL",
+                    name + " is a browser or JavaScript host API; use it in the browser or choose a Java API", diagnostics);
         }
     }
 

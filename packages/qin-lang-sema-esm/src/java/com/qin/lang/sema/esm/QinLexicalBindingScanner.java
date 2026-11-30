@@ -10,6 +10,9 @@ import com.slime.ast.nodes.misc.*;
 import com.slime.ast.nodes.modules.*;
 import com.slime.ast.nodes.patterns.*;
 import com.slime.ast.nodes.statements.BlockStatement;
+import com.slime.ast.nodes.statements.BreakStatement;
+import com.slime.ast.nodes.statements.ContinueStatement;
+import com.slime.ast.nodes.statements.LabeledStatement;
 import com.slime.ast.nodes.statements.StaticBlock;
 import com.slime.ast.nodes.statements.SwitchStatement;
 
@@ -50,7 +53,11 @@ final class QinLexicalBindingScanner {
             match = node;
             return;
         }
-        if (node instanceof Identifier) return;
+        if (node instanceof Identifier || node instanceof BreakStatement || node instanceof ContinueStatement) return;
+        if (node instanceof LabeledStatement statement) {
+            visit(statement.body(), bound);
+            return;
+        }
         if (node instanceof FunctionDeclaration function) {
             visitFunction(function.params(), function.body(), inheritedByNormalFunction(bound) || binds(function.id()));
             return;

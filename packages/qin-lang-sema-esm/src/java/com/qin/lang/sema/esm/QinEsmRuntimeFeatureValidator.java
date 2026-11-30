@@ -152,13 +152,12 @@ public final class QinEsmRuntimeFeatureValidator {
             }
         }
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
-            boolean regexpConstructorCandidate = module.source().contains("RegExp") || module.source().contains("\\u");
             if (module.source().contains("async") || module.source().contains("await")
                     || module.source().contains("undefined") || module.source().contains("void")
-                    || regexpConstructorCandidate
+                    || QinSourceSyntaxValidator.hasJvmGlobalCandidate(module.source())
                     || (runtimeSyntaxFeatures != null && runtimeSyntaxFeatures.hasRegExpCandidate())) {
                 diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(),
-                        new QinParserFacade().parseSource(module.source()).requireProgram(), true, regexpConstructorCandidate));
+                        new QinParserFacade().parseSource(module.source()).requireProgram(), true));
             }
             if (runtimeSyntaxFeatures == null) {
                 runtimeSyntaxFeatures = inspectRuntimeSyntax(module);

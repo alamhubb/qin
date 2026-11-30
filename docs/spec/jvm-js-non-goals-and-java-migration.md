@@ -170,7 +170,7 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 
 | ES2025 特性 | Qin JVM 当前结论与原因 | Java 中完成同类需求 |
 | --- | --- | --- |
-| `Promise.try(fn, ...args)` | 随 Promise 执行模型排除。它同步调用回调，以 Promise 吸收返回结果、thenable 和同步异常。实测样例生成了 `.class`，调用时报告未知方法。 | 同步调用 `Callable.call()`，通过 `try/catch` 传播或处理异常。调用方确实需要异步句柄时，用 `ExecutorService.submit` 或 `CompletableFuture.supplyAsync`，明确调度和异常契约。 |
+| `Promise.try(fn, ...args)` | 随 Promise 执行模型排除。它同步调用回调，以 Promise 吸收返回结果、thenable 和同步异常。早期样例生成了 `.class`，调用时报告未知方法。当前源码使用会得到 `QIN_JS_UNSUPPORTED_PROMISE`。 | 同步调用 `Callable.call()`，通过 `try/catch` 传播或处理异常。调用方确实需要异步句柄时，用 `ExecutorService.submit` 或 `CompletableFuture.supplyAsync`，明确调度和异常契约。 |
 | `Iterator.from` 和 Iterator helpers | `Iterator.from(...).map(...)` 样例出类后运行失败。现阶段维持普通集合迭代，完整 helper 协议还涉及惰性回调、提前退出时关闭迭代器，以及一次性消费。 | 对 Java 集合用 `stream().map(...).filter(...).limit(...)`。自定义惰性游标用 `Iterator` 或 `Spliterator`。使用资源型流时在 try-with-resources 内消费。 |
 | `Float16Array`、`DataView.getFloat16/setFloat16`、`Math.f16round` | 已测的构造和调用样例生成 `.class` 后失败。二进制半精度是一项可独立实现的能力，仍需定义舍入、负零、NaN、字节序、视图偏移和共享缓冲区语义。 | Java 20 起可用 `Float.floatToFloat16` 和 `Float.float16ToFloat` 转换位表示。连续存储用 `short[]` 或指定 `ByteOrder` 的 `ByteBuffer`。若要从任意 double 严格一次舍入到 binary16，应使用直接转换实现，避免先转 float 产生双重舍入。 |
 | 静态 JSON 导入及 import attributes | `with { type: "json" }` 的已登记形式能生成并执行 `.class`。任意宿主自定义属性的全部解释规则位于该验收之外。 | 使用类型化配置对象，或从 classpath 读取资源并用项目选定的 JSON 库解析，在应用初始化时处理错误。 |
@@ -191,7 +191,7 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 | 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、`new WeakMap`、`function*`、进阶 Symbol 和 `Intl.*`。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` | 范围外政策与当前实现有差异。2026-12-01 重新运行 JVM 拒绝专项时，`invalid-object-define-property.js` 编译成功，测试期待的 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY` 缺失。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
-| Promise 与浏览器宿主 | 在已运行的 JVM 探针中，普通 Promise 样例返回内部 `ImmediatePromise`，`Promise.try` 运行失败，读取 `window` 的样例返回 `null`。这些形态仍缺统一的编译期诊断验收。 |
+| Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断也覆盖直接 `globalThis.name` 和 `globalThis['name']` 引用。12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。动态计算的全局属性键未纳入此项验证。 |
 | 其余隐式转换和历史对象行为 | 以规范边界与逐项验收记录为准。完整语义属于非目标，当前仍可能接受其中部分写法。 |
 
 已登记的源码和测试见 [通用语法校验器](../../packages/qin-lang-sema-esm/src/java/com/qin/lang/sema/esm/QinSourceSyntaxValidator.java)、[JVM 特性校验器](../../packages/qin-lang-sema-esm/src/java/com/qin/lang/sema/esm/QinEsmRuntimeFeatureValidator.java)、[JVM 拒绝专项](../../packages/qin-runtime-core/src/java/com/qin/runtime/core/QinEsmRuntimeFeatureCompileErrorTestMain.java)、[当前验收账本](jvm-js-subset.md#当前目标验收账本)。
