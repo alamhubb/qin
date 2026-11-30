@@ -3392,7 +3392,7 @@ public final class QinJvmDeclarationClassEmitter {
             QinIrWhileStatementNode whileStatement) {
         java.lang.classfile.Label startLabel = code.newLabel();
         java.lang.classfile.Label doneLabel = code.newLabel();
-        LocalFrame loopFrame = localFrame.withLoop(new LoopBinding(startLabel, doneLabel));
+        LocalFrame loopFrame = localFrame.withLoop(startLabel, doneLabel);
         code.labelBinding(startLabel);
         emitConditionExpression(
                 code,
@@ -3418,7 +3418,7 @@ public final class QinJvmDeclarationClassEmitter {
         java.lang.classfile.Label startLabel = code.newLabel();
         java.lang.classfile.Label testLabel = code.newLabel();
         java.lang.classfile.Label doneLabel = code.newLabel();
-        LocalFrame loopFrame = localFrame.withLoop(new LoopBinding(testLabel, doneLabel));
+        LocalFrame loopFrame = localFrame.withLoop(testLabel, doneLabel);
         code.labelBinding(startLabel);
         emitStatements(code, ownerDeclaration, method, declarationIndex, loopFrame, doWhileStatement.body());
         code.labelBinding(testLabel);
@@ -3568,7 +3568,7 @@ public final class QinJvmDeclarationClassEmitter {
         java.lang.classfile.Label startLabel = code.newLabel();
         java.lang.classfile.Label updateLabel = code.newLabel();
         java.lang.classfile.Label doneLabel = code.newLabel();
-        LocalFrame loopFrame = forFrame.withLoop(new LoopBinding(updateLabel, doneLabel));
+        LocalFrame loopFrame = forFrame.withLoop(updateLabel, doneLabel);
         code.labelBinding(startLabel);
         if (forStatement.test() != null) {
             emitConditionExpression(
@@ -3656,7 +3656,7 @@ public final class QinJvmDeclarationClassEmitter {
 
         java.lang.classfile.Label testLabel = code.newLabel();
         java.lang.classfile.Label doneLabel = code.newLabel();
-        LocalFrame bodyFrame = forFrame.withLoop(new LoopBinding(testLabel, doneLabel));
+        LocalFrame bodyFrame = forFrame.withLoop(testLabel, doneLabel);
         LocalBinding itemBinding = bodyFrame.declare(forEachStatement.itemName(), itemType);
         code.labelBinding(testLabel);
         loadLocalForType(code, iteratorBinding.type(), iteratorBinding.localSlot(), iteratorBinding.name());
@@ -3693,7 +3693,7 @@ public final class QinJvmDeclarationClassEmitter {
         java.lang.classfile.Label testLabel = code.newLabel();
         java.lang.classfile.Label incrementLabel = code.newLabel();
         java.lang.classfile.Label doneLabel = code.newLabel();
-        LocalFrame bodyFrame = forFrame.withLoop(new LoopBinding(incrementLabel, doneLabel));
+        LocalFrame bodyFrame = forFrame.withLoop(incrementLabel, doneLabel);
         LocalBinding itemBinding = bodyFrame.declare(forEachStatement.itemName(), itemType);
 
         code.labelBinding(testLabel);
@@ -3737,7 +3737,7 @@ public final class QinJvmDeclarationClassEmitter {
         java.lang.classfile.Label testLabel = code.newLabel();
         java.lang.classfile.Label incrementLabel = code.newLabel();
         java.lang.classfile.Label doneLabel = code.newLabel();
-        LocalFrame bodyFrame = forFrame.withLoop(new LoopBinding(incrementLabel, doneLabel));
+        LocalFrame bodyFrame = forFrame.withLoop(incrementLabel, doneLabel);
         LocalBinding itemBinding = bodyFrame.declare(forEachStatement.itemName(), itemType);
 
         code.labelBinding(testLabel);
@@ -3807,11 +3807,11 @@ public final class QinJvmDeclarationClassEmitter {
         if (breakStatement.label() != null && !breakStatement.label().isBlank()) {
             throw new IllegalArgumentException("Declaration labeled break is not supported yet: " + breakStatement.label());
         }
-        java.lang.classfile.Label breakLabel = localFrame.breakLabel();
-        if (breakLabel == null) {
+        BranchTarget target = localFrame.breakTarget();
+        if (target == null) {
             throw new IllegalArgumentException("Declaration break statement must be inside a loop or switch");
         }
-        code.goto_(breakLabel);
+        emitFinallyTransfer(code, localFrame, target.scope(), () -> code.goto_(target.label()));
     }
 
     private void emitContinueStatement(
@@ -3826,7 +3826,8 @@ public final class QinJvmDeclarationClassEmitter {
         if (loopBinding == null) {
             throw new IllegalArgumentException("Declaration continue statement must be inside a loop");
         }
-        code.goto_(loopBinding.continueLabel());
+        BranchTarget target = loopBinding.continueTarget();
+        emitFinallyTransfer(code, localFrame, target.scope(), () -> code.goto_(target.label()));
     }
 
     private void emitLocalDeclarationStatement(
@@ -3954,22 +3955,24 @@ public final class QinJvmDeclarationClassEmitter {
         java.lang.classfile.Label tryStart = code.newLabel();
         java.lang.classfile.Label tryEnd = code.newLabel();
         java.lang.classfile.Label done = code.newLabel();
-        LocalFrame tryFrame = tryStatement.finallyBody().isEmpty()
-                ? localFrame
-                : localFrame.withFinally(tryStatement.finallyBody());
+        FinallyScope scope = tryStatement.finallyBody().isEmpty() ? null
+                : new FinallyScope(localFrame, tryStatement.finallyBody());
+        LocalFrame tryFrame = scope == null ? localFrame.child() : localFrame.withFinally(scope);
         code.labelBinding(tryStart);
         emitStatements(code, ownerDeclaration, method, declarationIndex, tryFrame, tryStatement.tryBody());
         code.labelBinding(tryEnd);
         emitFinallyBody(code, ownerDeclaration, method, declarationIndex, localFrame, tryStatement.finallyBody());
         code.goto_(done);
 
+        java.lang.classfile.Label catchStart = null;
+        java.lang.classfile.Label catchEnd = null;
         if (!tryStatement.catchClauses().isEmpty()) {
             QinIrCatchClause catchClause = tryStatement.catchClauses().get(0);
             java.lang.classfile.Label handler = code.newLabel();
             code.labelBinding(handler);
-            LocalFrame catchFrame = tryStatement.finallyBody().isEmpty()
-                    ? localFrame.child()
-                    : localFrame.withFinally(tryStatement.finallyBody()).child();
+            catchStart = handler;
+            catchEnd = code.newLabel();
+            LocalFrame catchFrame = scope == null ? localFrame.child() : localFrame.withFinally(scope);
             LocalBinding catchBinding = catchFrame.declare(
                     catchClause.parameterName(), catchClause.parameterType(), isJavaLangObjectType(catchClause.parameterType()));
             if (isJavaLangObjectType(catchClause.parameterType())) {
@@ -3978,11 +3981,12 @@ public final class QinJvmDeclarationClassEmitter {
             }
             storeLocalForType(code, catchBinding.type(), catchBinding.localSlot(), catchBinding.name());
             emitStatements(code, ownerDeclaration, method, declarationIndex, catchFrame, catchClause.body());
+            code.labelBinding(catchEnd);
             emitFinallyBody(code, ownerDeclaration, method, declarationIndex, localFrame, tryStatement.finallyBody());
             code.goto_(done);
             code.exceptionCatch(tryStart, tryEnd, handler, toCatchClassDesc(catchClause.parameterType()));
         }
-        if (!tryStatement.finallyBody().isEmpty()) {
+        if (scope != null) {
             java.lang.classfile.Label finallyHandler = code.newLabel();
             code.labelBinding(finallyHandler);
             LocalFrame finallyHandlerFrame = localFrame.child();
@@ -4000,6 +4004,15 @@ public final class QinJvmDeclarationClassEmitter {
             loadLocalForType(code, throwableBinding.type(), throwableBinding.localSlot(), throwableBinding.name());
             code.athrow();
             code.exceptionCatch(tryStart, tryEnd, finallyHandler, ClassDesc.of("java.lang.Throwable"));
+            if (catchStart != null) {
+                code.exceptionCatch(catchStart, catchEnd, finallyHandler, ClassDesc.of("java.lang.Throwable"));
+            }
+            for (FinallyExit exit : scope.exits) {
+                code.labelBinding(exit.label());
+                emitFinallyBody(code, ownerDeclaration, method, declarationIndex,
+                        scope.enclosing.childWithSlotFloor(exit.slotFloor()), scope.body);
+                exit.continuation().run();
+            }
         }
         code.labelBinding(done);
     }
@@ -4012,7 +4025,7 @@ public final class QinJvmDeclarationClassEmitter {
             LocalFrame localFrame,
             QinIrReturnStatement returnStatement) {
         QinIrExpression value = returnStatement.value();
-        if (localFrame.finallyBlocks().isEmpty()) {
+        if (localFrame.finallyScope() == null) {
             if (value == null || value instanceof QinIrNullLiteral) {
                 emitDefaultReturn(code, method.returnType());
                 return;
@@ -4029,8 +4042,7 @@ public final class QinJvmDeclarationClassEmitter {
         }
 
         if (value == null || value instanceof QinIrNullLiteral) {
-            emitActiveFinallyBlocks(code, ownerDeclaration, method, declarationIndex, localFrame);
-            emitDefaultReturn(code, method.returnType());
+            emitFinallyTransfer(code, localFrame, null, () -> emitDefaultReturn(code, method.returnType()));
             return;
         }
         QinIrTypeRef actualType = emitDeclarationExpression(
@@ -4042,8 +4054,7 @@ public final class QinJvmDeclarationClassEmitter {
                 value);
         if (method.returnType().kind() == QinIrTypeKind.VOID) {
             discardExpressionResult(code, actualType);
-            emitActiveFinallyBlocks(code, ownerDeclaration, method, declarationIndex, localFrame);
-            code.return_();
+            emitFinallyTransfer(code, localFrame, null, code::return_);
             return;
         }
         if (actualType.kind() == QinIrTypeKind.VOID) {
@@ -4055,21 +4066,28 @@ public final class QinJvmDeclarationClassEmitter {
                 localFrame.syntheticLocalName("__qin_finally_return"),
                 method.returnType());
         storeLocalForType(code, returnBinding.type(), returnBinding.localSlot(), returnBinding.name());
-        emitActiveFinallyBlocks(code, ownerDeclaration, method, declarationIndex, localFrame);
-        loadLocalForType(code, returnBinding.type(), returnBinding.localSlot(), returnBinding.name());
-        emitRawReturnForType(code, method.returnType());
+        emitFinallyTransfer(code, localFrame, null, () -> {
+            loadLocalForType(code, returnBinding.type(), returnBinding.localSlot(), returnBinding.name());
+            emitRawReturnForType(code, method.returnType());
+        });
     }
 
-    private void emitActiveFinallyBlocks(
+    private void emitFinallyTransfer(
             java.lang.classfile.CodeBuilder code,
-            QinIrClassDeclaration ownerDeclaration,
-            QinIrMethodDeclaration method,
-            Map<String, QinIrClassDeclaration> declarationIndex,
-            LocalFrame localFrame) {
-        List<List<QinIrStatement>> finallyBlocks = localFrame.finallyBlocks();
-        for (int i = finallyBlocks.size() - 1; i >= 0; i--) {
-            emitFinallyBody(code, ownerDeclaration, method, declarationIndex, localFrame, finallyBlocks.get(i));
+            LocalFrame localFrame,
+            FinallyScope targetScope,
+            Runnable continuation) {
+        FinallyScope current = localFrame.finallyScope();
+        if (current == targetScope) {
+            continuation.run();
+            return;
         }
+        // This exit is emitted outside the current exception table's protected ranges.
+        var label = code.newLabel();
+        LocalFrame outside = current.enclosing.childWithSlotFloor(localFrame.nextSlot);
+        current.exits.add(new FinallyExit(label, outside.nextSlot,
+                () -> emitFinallyTransfer(code, outside, targetScope, continuation)));
+        code.goto_(label);
     }
 
     private void emitFinallyBody(
@@ -10478,6 +10496,7 @@ public final class QinJvmDeclarationClassEmitter {
                 case "*" -> code.dmul();
                 case "/" -> code.ddiv();
                 case "%" -> code.drem();
+                case "**" -> code.invokestatic(ClassDesc.of("java.lang.Math"), "pow", MethodTypeDesc.ofDescriptor("(DD)D"));
                 default -> throw new IllegalArgumentException("Unsupported optimized numeric operator: " + operator);
             }
             return QinIrTypeRef.doubleType();
@@ -10789,7 +10808,8 @@ public final class QinJvmDeclarationClassEmitter {
                 || "-".equals(operator)
                 || "*".equals(operator)
                 || "/".equals(operator)
-                || "%".equals(operator);
+                || "%".equals(operator)
+                || "**".equals(operator);
     }
 
     private boolean isNumericComparisonOperator(String operator) {
@@ -19514,9 +19534,24 @@ public final class QinJvmDeclarationClassEmitter {
         }
     }
 
-    private record LoopBinding(
-            java.lang.classfile.Label continueLabel,
-            java.lang.classfile.Label breakLabel) {
+    private record BranchTarget(java.lang.classfile.Label label, FinallyScope scope) {
+    }
+
+    private record LoopBinding(BranchTarget continueTarget) {
+    }
+
+    private record FinallyExit(java.lang.classfile.Label label, int slotFloor, Runnable continuation) {
+    }
+
+    private static final class FinallyScope {
+        private final LocalFrame enclosing;
+        private final List<QinIrStatement> body;
+        private final List<FinallyExit> exits = new ArrayList<>();
+
+        private FinallyScope(LocalFrame enclosing, List<QinIrStatement> body) {
+            this.enclosing = enclosing;
+            this.body = body;
+        }
     }
 
     private record FunctionDefinitionHelper(
@@ -19528,54 +19563,57 @@ public final class QinJvmDeclarationClassEmitter {
         private final Map<String, LocalBinding> bindings = new LinkedHashMap<>();
         private final Set<String> declaredNames = new LinkedHashSet<>();
         private final LoopBinding loop;
-        private final java.lang.classfile.Label breakLabel;
-        private final List<List<QinIrStatement>> finallyBlocks;
+        private final BranchTarget breakTarget;
+        private final FinallyScope finallyScope;
         private int nextSlot;
 
         private LocalFrame(
                 int nextSlot,
                 LoopBinding loop,
-                java.lang.classfile.Label breakLabel,
-                List<List<QinIrStatement>> finallyBlocks) {
+                BranchTarget breakTarget,
+                FinallyScope finallyScope) {
             this.nextSlot = nextSlot;
             this.loop = loop;
-            this.breakLabel = breakLabel;
-            this.finallyBlocks = List.copyOf(finallyBlocks);
+            this.breakTarget = breakTarget;
+            this.finallyScope = finallyScope;
         }
 
         static LocalFrame forMethodParameters(QinIrMethodDeclaration method) {
             int localSlot = method != null && method.staticMethod() ? 0 : 1;
             if (method == null) {
-                return new LocalFrame(localSlot, null, null, List.of());
+                return new LocalFrame(localSlot, null, null, null);
             }
             for (var parameter : method.parameters()) {
                 localSlot += parameter.type().kind() == QinIrTypeKind.DOUBLE ? 2 : 1;
             }
-            return new LocalFrame(localSlot, null, null, List.of());
+            return new LocalFrame(localSlot, null, null, null);
         }
 
         LocalFrame child() {
-            LocalFrame child = new LocalFrame(nextSlot, loop, breakLabel, finallyBlocks);
+            return childWithSlotFloor(nextSlot);
+        }
+
+        LocalFrame childWithSlotFloor(int slotFloor) {
+            LocalFrame child = new LocalFrame(Math.max(slotFloor, nextSlot), loop, breakTarget, finallyScope);
             child.bindings.putAll(bindings);
             return child;
         }
 
-        LocalFrame withLoop(LoopBinding loopBinding) {
-            LocalFrame child = new LocalFrame(nextSlot, loopBinding, loopBinding.breakLabel(), finallyBlocks);
+        LocalFrame withLoop(java.lang.classfile.Label continueLabel, java.lang.classfile.Label breakLabel) {
+            LoopBinding loopBinding = new LoopBinding(new BranchTarget(continueLabel, finallyScope));
+            LocalFrame child = new LocalFrame(nextSlot, loopBinding, new BranchTarget(breakLabel, finallyScope), finallyScope);
             child.bindings.putAll(bindings);
             return child;
         }
 
         LocalFrame withSwitchBreak(java.lang.classfile.Label breakLabel) {
-            LocalFrame child = new LocalFrame(nextSlot, loop, breakLabel, finallyBlocks);
+            LocalFrame child = new LocalFrame(nextSlot, loop, new BranchTarget(breakLabel, finallyScope), finallyScope);
             child.bindings.putAll(bindings);
             return child;
         }
 
-        LocalFrame withFinally(List<QinIrStatement> finallyBody) {
-            List<List<QinIrStatement>> nextFinallyBlocks = new ArrayList<>(finallyBlocks);
-            nextFinallyBlocks.add(List.copyOf(finallyBody));
-            LocalFrame child = new LocalFrame(nextSlot, loop, breakLabel, nextFinallyBlocks);
+        LocalFrame withFinally(FinallyScope scope) {
+            LocalFrame child = new LocalFrame(nextSlot, loop, breakTarget, scope);
             child.bindings.putAll(bindings);
             return child;
         }
@@ -19616,12 +19654,12 @@ public final class QinJvmDeclarationClassEmitter {
             return loop;
         }
 
-        java.lang.classfile.Label breakLabel() {
-            return breakLabel;
+        BranchTarget breakTarget() {
+            return breakTarget;
         }
 
-        List<List<QinIrStatement>> finallyBlocks() {
-            return finallyBlocks;
+        FinallyScope finallyScope() {
+            return finallyScope;
         }
     }
 

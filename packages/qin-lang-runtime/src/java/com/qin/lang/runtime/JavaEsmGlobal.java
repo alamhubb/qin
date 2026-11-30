@@ -1950,6 +1950,7 @@ public final class JavaEsmGlobal {
             case "*" -> jsNumericOperand(left) * jsNumericOperand(right);
             case "/" -> jsNumericOperand(left) / jsNumericOperand(right);
             case "%" -> jsNumericOperand(left) % jsNumericOperand(right);
+            case "**" -> Math.pow(jsNumericOperand(left), jsNumericOperand(right));
             case "|" -> (double) (toInt32(left) | toInt32(right));
             case "&" -> (double) (toInt32(left) & toInt32(right));
             case "^" -> (double) (toInt32(left) ^ toInt32(right));

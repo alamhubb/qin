@@ -62,6 +62,14 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
                 Map.entry("control-while", "(() => { let n=0; while(n<3) n++; return n===3; })()"),
                 Map.entry("control-switch", "(() => { const n=2; switch(n) { case 1: return false; case 2: return true; default: return false; } })()"),
                 Map.entry("control-finally", "(() => { let n=0; try { throw new Error(\"x\"); } catch(e) { n=1; } finally { n+=2; } return n===3; })()"),
+                Map.entry("function-expression-and-hoisting", "(() => { var value=0; if (true) { var value=1; } const f=function named(x=value){return x+2;}; const arrow=x=>x*2; let outer=0; { const outer=4; value+=outer; } return f()===7 && f(null)===7 && arrow(value)===10 && outer===0; })()"),
+                Map.entry("function-declaration-hoisting", "(() => { const value=declared(2); function declared(x){return x+1;} return value===3; })()"),
+                Map.entry("function-loop-closure", "(() => { const fs=[]; for (let i=0;i<3;i++) fs.push(()=>i); return fs.map(f=>f()).join(\",\")===\"0,1,2\"; })()"),
+                Map.entry("control-do-while-once", "(() => { let n=0; do { n++; } while(false); return n===1; })()"),
+                Map.entry("control-switch-fallthrough", "(() => { let n=0; switch(1) { case 1: n++; case 2: n+=2; break; default: n=-1; } return n===3; })()"),
+                Map.entry("control-ternary-short-circuit", "(() => { let n=0; const side=()=>++n; const a=true?42:side(); const b=false&&side(); const c=true||side(); return a===42 && b===false && c===true && n===0; })()"),
+                Map.entry("number-arithmetic", "(10 - 2 * 3) / 2 === 2 && 5 % 2 === 1 && 2 ** 3 === 8 && 2 < 3 && 3 >= 3"),
+                Map.entry("function-no-implicit-result", "(() => { const f=()=>{ [1].push(2); }; return f() === null; })()"),
                 Map.entry("null-coalesce", "(null ?? 42) === 42 && (0 ?? 42) === 0 && (false ?? true) === false"),
                 Map.entry("null-optional-call", "(() => { const x=null; return x?.f() === null; })()"),
                 Map.entry("function-null-chain-index", "(() => { let hits=0; const key=()=>{hits++; return \"x\";}; const empty=null; return empty?.[key()].value === null && hits===0; })()"),
@@ -112,7 +120,14 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
                 Map.entry("math-random-range", "(() => { const x = Math.random(); return x >= 0 && x < 1; })()"),
                 Map.entry("math-invalid-rejected", "(() => { try { Math.sqrt(\"no\"); return false; } catch (error) { return error.message.includes(\"numeric value\"); } })()"),
                 Map.entry("error-kinds", "(() => { try { throw new RangeError(\"bounds\"); } catch (error) { return error.name === \"RangeError\" && error.message === \"bounds\"; } })()"),
+                Map.entry("statement-class-numeric-power", "new Control().power() === 512"),
                 Map.entry("statement-class-control-flow", "new Control().compute() === 28"),
+                Map.entry("statement-class-finally-loops", "new Control().loopFinally() === 23"),
+                Map.entry("statement-class-finally-nested-loop", "new Control().innerLoopFinally() === 11"),
+                Map.entry("statement-class-finally-throw", "new Control().catchRethrowFinally() === 21"),
+                Map.entry("statement-class-finally-return", "new Control().nestedFinallyReturn() === 21"),
+                Map.entry("statement-class-finally-return-override", "new Control().overrideReturn() === 5"),
+                Map.entry("statement-class-finally-throw-once", "new Control().finallyThrowsOnce() === 1"),
                 Map.entry("statement-class-qin-error", "new Control().error() === \"TypeError: bad\""),
                 Map.entry("statement-class-java-error", "new Control().javaError() === \"java-message\""),
                 Map.entry("statement-class-throw-value", "(() => { const control=new Control(); const value={x:1}; return control.thrown(value) === value && control.thrown(null) === null; })()"),
@@ -124,6 +139,10 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
         String declarations = """
                 import { IllegalArgumentException } from "java:java.lang";
                 class Control {
+                    power(): number {
+                        return 2 ** 3 ** 2;
+                    }
+
                     compute(): number {
                         let total: number = 0;
                         for (let i: number = 0; i < 6; i++) {
@@ -144,6 +163,74 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
                         catch (error) { if (error.message === "planned") total += 4; }
                         finally { total += 8; }
                         return total;
+                    }
+
+                    loopFinally(): number {
+                        let total: number = 0;
+                        for (let i: number = 0; i < 5; i++) {
+                            try {
+                                if (i === 1) continue;
+                                if (i === 2) break;
+                                total += 20;
+                            } finally {
+                                total++;
+                            }
+                        }
+                        return total;
+                    }
+
+                    innerLoopFinally(): number {
+                        let total: number = 0;
+                        try {
+                            for (let i: number = 0; i < 3; i++) {
+                                if (i === 1) continue;
+                                if (i === 2) break;
+                                total++;
+                            }
+                        } finally {
+                            total += 10;
+                        }
+                        return total;
+                    }
+
+                    catchRethrowFinally(): number {
+                        let trace: number = 0;
+                        try {
+                            try { throw 1; }
+                            catch (error) { throw 2; }
+                            finally { trace = trace * 10 + 2; }
+                        } catch (error) {
+                            if (error === 2) trace = trace * 10 + 1;
+                        }
+                        return trace;
+                    }
+
+                    nestedFinallyReturn(): number {
+                        let trace: number = 0;
+                        try {
+                            try { return 1; }
+                            finally { trace = trace * 10 + 2; }
+                        } finally {
+                            trace = trace * 10 + 1;
+                            return trace;
+                        }
+                    }
+
+                    overrideReturn(): number {
+                        try { return 2; }
+                        finally { return 5; }
+                    }
+
+                    finallyThrowsOnce(): number {
+                        let count: number = 0;
+                        try {
+                            try { return 2; }
+                            catch (error) { count += 100; }
+                            finally { count++; throw new Error("cleanup"); }
+                        } catch (error) {
+                            if (error.message === "cleanup") return count;
+                        }
+                        return -1;
                     }
 
                     error(): string {
