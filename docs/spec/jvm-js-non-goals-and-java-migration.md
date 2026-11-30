@@ -32,7 +32,7 @@ try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 | `undefined` 值、绑定和类型 | 编译期拒绝。引入第二种空值会要求每个字段、参数、容器、序列化和 Java API 转换点处理额外的值状态。普通成员名中的 `undefined` 保持名称语义。 | 普通空值用 `null`。公开查询接口可用 `Optional<T>` 表示查无结果。需要区分键缺失与显式 `null` 时，使用支持 null 值的 `Map.containsKey` 和 `get`。PATCH 数据可定义包含 `OMITTED`、`CLEAR`、`SET` 的状态。 |
 | `void expression`，如 `void f()`、`void 0` | 当前实现拒绝该表达式，因为 JS 求值后会产生 `undefined`。Qin 的 `void` 返回类型继续表达无返回值。 | 用 `f();` 执行并丢弃结果。一个表达式位置确实需要空值时，在明确的控制流中返回 `null`。 |
 | 缺参、值为 `undefined` 时的默认参数行为 | JS 默认参数区分实参省略、`undefined` 和 `null`。Qin 只使用 null 表示空值。已验收的普通参数中，省略实参得到 `null`，显式 `null` 与省略实参都可触发默认值。解构形参和构造器参数属性仍待跨目标验收。 | 用重载明确区分省略与显式 `null`，例如 `open()` 调用 `open(defaultOptions)`。三态输入可定义参数对象携带状态。 |
-| `==`、`!=` 的完整隐式转换 | 精确兼容位于范围之外。JS 会跨类型转换，可能调用 `valueOf` 或 `toString`，结果依赖对象模型。现有表达式路径和建议最终政策需要单独核对。 | 先显式解析输入，例如 `Integer.parseInt(text)`。原始数值用 Java `==`，字符串和业务值用 `equals` 或 `Objects.equals`，引用身份用 Java 引用 `==`。 |
+| `==`、`!=` 的完整隐式转换 | 精确兼容位于范围之外。JS 会跨类型转换，可能调用 `valueOf` 或 `toString`，结果依赖对象模型。实测 `1 == "1"` 为 true，`1 === "1"` 为 false。普通 Qin 代码用 `===` 和显式转换，现有 `==` 的完整范围仍待核对。 | 先显式解析输入，例如 `Integer.parseInt(text)`。原始数值用 Java `==`，字符串和业务值用 `equals` 或 `Objects.equals`，引用身份用 Java 引用 `==`。 |
 | `NaN`、负零、无穷、混合数字的全部 JS 边界 | 数字运算与 Java 重载的规则需要明确测试。普通浮点运算、键比较、装箱值比较和 JSON 数字各自涉及独立语义。 | 按需求用 `Double.isNaN`、`Double.isFinite`、`Double.compare`，整数用 `Math.addExact` 或 `Math.toIntExact`。精确金额用由十进制文本构造的 `BigDecimal`，并明确舍入与比较规则。 |
 | 字符串、布尔、对象自动参与算术和比较 | 完整 JS 转换会把普通运算变成按值类型分派的协议，并影响 Java 重载选择。 | 用 `Integer.parseInt`、`Double.parseDouble` 或 `BigDecimal` 显式转换。布尔与数值切换用条件表达式。需要文本时使用 `String.valueOf` 或格式化 API。 |
 
@@ -114,7 +114,7 @@ final class LoggingUserService implements UserService {
 
 | JS 特性 | Qin JVM 的取舍与原因 | Java 中完成同类需求 |
 | --- | --- | --- |
-| 稀疏数组和数组空洞 | JS 可以扩张 `length`、跳号写入或删除槽位。不同方法对空洞的跳过、迭代和 JSON 表示有独立规则。Qin 常用数组和集合采用明确的容器语义。 | 稠密序列用 `ArrayList<T>`。允许空值时填入显式 `null`。真正稀疏的序列用 `Map<Integer, T>` 加逻辑长度，按需选有序映射。 |
+| 稀疏数组和数组空洞 | JS 可以扩张 `length`、跳号写入或删除槽位。不同方法对空洞的跳过、迭代和 JSON 表示有独立规则。Qin 数组扩展时用 null 填充槽位，实测 `length` 扩展后的 `map` 会访问这些槽位。 | 稠密序列用 `ArrayList<T>`。允许空值时填入显式 `null`。真正稀疏的序列用 `Map<Integer, T>` 加逻辑长度，按需选有序映射。 |
 | 数组的特殊构造和派生规则，如通过原型或 `Symbol.species` 决定结果对象 | JS 数组的方法可以通过运行时构造器改变派生对象。JVM 编译需要明确定义产物类型、元素类型和构造规则。 | 使用 `List<T>` 和显式工厂，例如 `stream.collect(Collectors.toCollection(ArrayList::new))`。需要专用返回类型时由方法签名公开。 |
 | `WeakMap`、`WeakSet` 的 JS 语义 | 弱键可达性、对象身份和回收后的可观察范围依赖 GC。Java `WeakHashMap` 使用 Java 键比较规则，值还可能强引用该键。 | 用 `WeakHashMap<K,V>` 实现适合 Java 弱键语义的缓存。需要身份比较或不同生命周期策略时，用专门缓存或显式生命周期管理。 |
 | `WeakRef`、`FinalizationRegistry` | 回收时间不可预测，也不适合成为业务资源管理或事务语义。Java 的可达性队列与 JS 的调度契约有差异。 | 使用 `WeakReference<T>`、`ReferenceQueue<T>` 做可达性通知。资源释放用 `AutoCloseable` 与 try-with-resources。 |

@@ -94,6 +94,8 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
                 Map.entry("map-update-order", "(() => { const m=new Map([[\"a\",1],[\"b\",2]]); return m.set(\"a\",3) === m && m.keys().join(\",\") === \"a,b\" && m.values().join(\",\") === \"3,2\"; })()"),
                 Map.entry("map-object-identity", "(() => { const m=new Map(); const a={n:1}; m.set(a,2); return m.get(a) === 2 && m.get({n:1}) === null; })()"),
                 Map.entry("set-empty-and-duplicate", "(() => { const s=new Set(); return s.size===0 && !s.delete(0) && s.add(0)===s && s.add(0)===s && s.has(0) && s.size===1; })()"),
+                Map.entry("set-same-value-zero", "(() => { const nan=Math.sqrt(-1); const s=new Set([nan,nan,-0,0]); return s.size===2 && s.has(nan) && s.has(0) && 1/[...s][1] === 1/0 && s.delete(-0) && !s.has(0); })()"),
+                Map.entry("map-same-value-zero", "(() => { const nan=Math.sqrt(-1); const m=new Map([[-0,1],[0,2],[nan,3],[nan,4]]); return m.size===2 && m.get(-0)===2 && m.get(nan)===4 && 1/m.keys()[0] === 1/0; })()"),
                 Map.entry("set-forof-order", "(() => { const s=new Set([2,1,2]); let text=\"\"; for (const x of s) text+=x; return text===\"21\"; })()"),
                 Map.entry("json-scalars-and-array", "JSON.parse(\"null\") === null && JSON.parse(\"false\") === false && JSON.parse(\"[null,2]\")[0] === null && JSON.stringify([null,2]) === \"[null,2]\""),
                 Map.entry("json-parse-rejected", "(() => { try { JSON.parse(\"[1]x\"); return false; } catch (error) { return error.message.includes(\"trailing\"); } })()"),

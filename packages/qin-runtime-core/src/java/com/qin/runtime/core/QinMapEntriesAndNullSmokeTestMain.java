@@ -1,5 +1,7 @@
 package com.qin.runtime.core;
 
+import com.qin.lang.runtime.JavaEsmMapObject;
+
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -10,6 +12,7 @@ public final class QinMapEntriesAndNullSmokeTestMain {
     }
 
     public static void main(String[] args) throws Exception {
+        verifyJavaNumberKeys();
         Path root = Files.createTempDirectory("qin-map-entries-null-");
         Path entry = root.resolve("main.qin");
         Files.writeString(entry, """
@@ -50,5 +53,18 @@ public final class QinMapEntriesAndNullSmokeTestMain {
         }
         if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected Map result: " + result);
         System.out.println("QinMapEntriesAndNullSmokeTestMain passed.");
+    }
+
+    private static void verifyJavaNumberKeys() {
+        var map = new JavaEsmMapObject();
+        map.set(1, "one");
+        map.set(2.0f, "two");
+        map.set(9_007_199_254_740_992L, "first long");
+        map.set(9_007_199_254_740_993L, "second long");
+        if (!"one".equals(map.get(1.0d)) || !"two".equals(map.get(2L))
+                || !"first long".equals(map.get(9_007_199_254_740_992d))
+                || !"second long".equals(map.get(9_007_199_254_740_993L)) || map.size != 4) {
+            throw new IllegalStateException("Unexpected Map Java numeric keys: " + map.entries());
+        }
     }
 }
