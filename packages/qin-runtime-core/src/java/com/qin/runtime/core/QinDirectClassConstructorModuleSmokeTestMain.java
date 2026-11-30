@@ -77,6 +77,10 @@ public final class QinDirectClassConstructorModuleSmokeTestMain {
     private static void defineDeclarations(Loader loader, QinCfaModuleClassFile result) {
         Map<String, byte[]> declarationBytes = new QinJvmDeclarationClassEmitter()
                 .compileAllClasses(result.loweredProgram());
+        if (!declarationBytes.keySet().stream().toList().equals(java.util.List.of("Base", "Child"))) {
+            throw new IllegalStateException("Expected declaration output order Base, Child, got "
+                    + declarationBytes.keySet());
+        }
         for (Map.Entry<String, byte[]> entry : declarationBytes.entrySet()) {
             Class<?> declarationClass = loader.define(entry.getKey(), entry.getValue());
             JavaEsmGlobal.__qin_bind_global__(declarationClass.getSimpleName(), declarationClass);

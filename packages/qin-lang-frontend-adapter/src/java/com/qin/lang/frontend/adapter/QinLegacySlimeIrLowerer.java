@@ -93,6 +93,13 @@ final class QinLegacySlimeIrLowerer extends QinSlimeIrLoweringSupport {
                 staticExportSlotValues);
     }
 
+    QinIrClassDeclaration lowerInterfaceDeclaration(
+            com.slime.ast.nodes.typescript.TSInterfaceDeclaration declaration,
+            Map<String, String> javaImportLookup,
+            Set<String> localDeclarationNames) {
+        return declarationIrLowerer.lowerInterfaceDeclaration(declaration, javaImportLookup, localDeclarationNames);
+    }
+
     List<QinIrConstDeclaration> lowerVariableDeclaration(
             com.slime.ast.nodes.declarations.VariableDeclaration variableDeclaration,
             Map<String, String> javaImportLookup,

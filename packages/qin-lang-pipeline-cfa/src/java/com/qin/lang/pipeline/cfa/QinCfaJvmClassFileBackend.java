@@ -734,9 +734,13 @@ public final class QinCfaJvmClassFileBackend {
         ClassDesc ownerDesc = ClassDesc.of(ownerBinaryName);
         code.new_(ownerDesc);
         code.dup();
+        List<QinCfaProgram.Expression> arguments = javaNewExpression.arguments();
+        if (lookupStaticDeclaration(ownerBinaryName) != null && !resolvedConstructor.varArgs()) {
+            arguments = padGeneratedConstructorArguments(arguments, resolvedConstructor.parameterTypes());
+        }
         emitArgumentsForParameters(
                 code,
-                javaNewExpression.arguments(),
+                arguments,
                 resolvedConstructor.parameterTypes(),
                 resolvedConstructor.descriptor().parameterArray(),
                 generatedClassDesc,
@@ -1352,7 +1356,7 @@ public final class QinCfaJvmClassFileBackend {
                     MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)[Ljava/lang/Object;"));
             return;
         }
-        code.checkcast(ClassDesc.of(parameterType.getName()));
+        code.checkcast(classDescForRuntimeClass(parameterType));
     }
 
     private void emitStaticMethodCallExpression(
@@ -3418,13 +3422,16 @@ public final class QinCfaJvmClassFileBackend {
             Class<?>[] runtimeParameterTypes = constructor.parameters().stream()
                     .map(parameter -> runtimeClassForType(parameter.type()))
                     .toArray(Class<?>[]::new);
+            List<QinCfaProgram.Expression> matchArguments = hasVarArgsParameter(constructor) ? arguments
+                    : padGeneratedConstructorArguments(arguments, runtimeParameterTypes);
             int score = compatibilityScore(
-                    arguments,
+                    matchArguments,
                     runtimeParameterTypes,
                     hasVarArgsParameter(constructor));
             if (score < 0) {
                 continue;
             }
+            score += 10 * (matchArguments.size() - arguments.size());
             if (score < bestScore) {
                 selected = constructor;
                 bestScore = score;
@@ -3455,6 +3462,23 @@ public final class QinCfaJvmClassFileBackend {
                 runtimeParameterTypes,
                 MethodTypeDesc.of(ClassDesc.ofDescriptor("V"), parameterDescs),
                 hasVarArgsParameter(selected));
+    }
+
+    private List<QinCfaProgram.Expression> padGeneratedConstructorArguments(
+            List<QinCfaProgram.Expression> arguments,
+            Class<?>[] parameterTypes) {
+        if (arguments.size() >= parameterTypes.length
+                || arguments.stream().anyMatch(argument -> argument instanceof QinCfaProgram.SpreadArgumentExpression)) {
+            return arguments;
+        }
+        List<QinCfaProgram.Expression> padded = new ArrayList<>(arguments);
+        for (int index = arguments.size(); index < parameterTypes.length; index++) {
+            if (parameterTypes[index].isPrimitive()) {
+                return arguments;
+            }
+            padded.add(new QinCfaProgram.NullLiteral());
+        }
+        return padded;
     }
 
     private List<QinIrMethodDeclaration> generatedConstructors(QinIrClassDeclaration declaration) {

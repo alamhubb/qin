@@ -47,6 +47,7 @@ import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
 import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 import com.slime.ast.nodes.modules.ImportDeclaration;
 import com.slime.ast.nodes.statements.ExpressionStatement;
+import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
 
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -93,6 +94,14 @@ final class QinTopLevelIrAssembler {
         localDeclarationNames.addAll(compilationClassNames);
         Map<String, String> jsDeclarationClassLookup = new LinkedHashMap<>();
         Map<String, QinIrClassDeclaration> localJvmDeclarations = new LinkedHashMap<>();
+        List<TSInterfaceDeclaration> interfaces = new ArrayList<>();
+        for (AstNode statement : body) {
+            Object declaration = statement instanceof ExportNamedDeclaration exported ? exported.declaration() : statement;
+            if (declaration instanceof TSInterfaceDeclaration interfaceDeclaration) {
+                interfaces.add(interfaceDeclaration);
+                localDeclarationNames.add(interfaceDeclaration.id().name());
+            }
+        }
         boolean enableGlobalBinding = sourceLength <= 200_000;
         legacyLowerer.predeclareTopLevelBindings(body, declarationLookup);
         if (enableGlobalBinding) {
@@ -127,6 +136,12 @@ final class QinTopLevelIrAssembler {
         registerDeclarationClassQualifiedAliases(
                 jsDeclarationClassLookup,
                 declarationClassExportSlots == null ? Map.of() : declarationClassExportSlots);
+        for (TSInterfaceDeclaration interfaceDeclaration : interfaces) {
+            QinIrClassDeclaration lowered = legacyLowerer.lowerInterfaceDeclaration(
+                    interfaceDeclaration, javaImportLookup, localDeclarationNames);
+            assembly.classDeclarations().add(lowered);
+            localJvmDeclarations.put(lowered.simpleName(), lowered);
+        }
         Set<AstNode> hoistedFunctionDeclarations = hoistTopLevelFunctionDeclarations(
                 body,
                 assembly,
@@ -137,6 +152,11 @@ final class QinTopLevelIrAssembler {
 
         for (AstNode statement : body) {
             String nodeType = statement.getClass().getSimpleName();
+            if (statement instanceof TSInterfaceDeclaration
+                    || statement instanceof ExportNamedDeclaration exported
+                    && exported.declaration() instanceof TSInterfaceDeclaration) {
+                continue;
+            }
             if (hoistedFunctionDeclarations.contains(statement)) {
                 continue;
             }
@@ -386,6 +406,10 @@ final class QinTopLevelIrAssembler {
                 declarationLookup,
                 localJvmDeclarations,
                 staticExportSlotValues);
+        if (loweredClass == null && !classDeclaration.implementsTypes().isEmpty()) {
+            throw new IllegalArgumentException("[QJS2031] Classes with implements clauses require JVM declaration lowering "
+                    + classDeclaration.id().name());
+        }
         if (loweredClass != null) {
             assembly.classDeclarations().add(loweredClass);
             localJvmDeclarations.put(loweredClass.simpleName(), loweredClass);

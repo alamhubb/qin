@@ -109,6 +109,9 @@ import com.slime.ast.nodes.typescript.TSTypeParameter;
 import com.slime.ast.nodes.typescript.TSTypeParameterDeclaration;
 import com.slime.ast.nodes.typescript.TSTypeParameterInstantiation;
 import com.slime.ast.nodes.typescript.TSTypeReference;
+import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
+import com.slime.ast.nodes.typescript.TSMethodSignature;
+import com.slime.ast.nodes.typescript.TSPropertySignature;
 
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
@@ -145,6 +148,45 @@ final class QinDeclarationIrLowerer {
 
     QinDeclarationIrLowerer(QinSlimeFrontendAdapter adapter) {
         this.adapter = Objects.requireNonNull(adapter, "adapter cannot be null");
+    }
+
+    QinIrClassDeclaration lowerInterfaceDeclaration(
+            TSInterfaceDeclaration declaration,
+            Map<String, String> javaImportLookup,
+            Set<String> localDeclarationNames) {
+        List<QinIrMethodDeclaration> methods = new ArrayList<>();
+        List<QinIrFieldDeclaration> properties = new ArrayList<>();
+        for (AstNode member : declaration.body().body()) {
+            if (member instanceof TSMethodSignature signature && signature.key() instanceof Identifier name) {
+                if (signature.optional()) {
+                    throw qjsError("QJS2031", "Optional interface methods require an explicit nullable callable field");
+                }
+                FunctionExpression function = new FunctionExpression(null, List.of(), signature.parameters(),
+                        null, false, false, signature.typeAnnotation(), signature.typeParameters(), signature.location());
+                Map<String, QinIrTypeRef> bounds = lowerTypeParameterBounds(function, javaImportLookup, localDeclarationNames);
+                methods.add(new QinIrMethodDeclaration(name.name(),
+                        lowerParameterType(signature.typeAnnotation(), javaImportLookup, localDeclarationNames, bounds),
+                        lowerParameters(function, javaImportLookup, localDeclarationNames, bounds),
+                        List.of(), null, List.of(), List.of(), null, false, true));
+            } else if (member instanceof TSPropertySignature signature && signature.key() instanceof Identifier name) {
+                QinIrTypeRef type = lowerParameterType(signature.typeAnnotation(), javaImportLookup, localDeclarationNames);
+                properties.add(new QinIrFieldDeclaration(name.name(),
+                        signature.optional() ? boxForObjectStorage(type) : type, List.of(), null, false));
+            } else {
+                throw qjsError("QJS2031", "Unsupported JVM interface member " + QinSlimeFrontendAdapter.simpleName(member));
+            }
+        }
+        List<QinIrTypeRef> parents = new ArrayList<>();
+        for (var heritage : declaration.extendsClause()) {
+            String name = typeReferenceName(heritage.expression());
+            String binaryName = javaImportLookup.getOrDefault(name, name);
+            if (binaryName == null || (!localDeclarationNames.contains(name) && !javaImportLookup.containsKey(name))) {
+                throw qjsError("QJS2031", "Unknown interface extends target " + name);
+            }
+            parents.add(QinIrTypeRef.classType(binaryName));
+        }
+        return new QinIrClassDeclaration(null, declaration.id().name(), null, parents, List.of(),
+                properties, methods, List.of(), false, true);
     }
 
     QinIrClassDeclaration lowerClassDeclarationOrNull(
@@ -506,9 +548,29 @@ final class QinDeclarationIrLowerer {
                 null,
                 classDeclaration.id().name(),
                 superType,
+                lowerImplementedInterfaces(classDeclaration, javaImportLookup, jsDeclarationClassLookup, localDeclarationNames),
                 lowerAnnotations(classDeclaration.decorators(), javaImportLookup),
                 fields,
-                methods);
+                methods,
+                List.of(),
+                false);
+    }
+
+    private List<QinIrTypeRef> lowerImplementedInterfaces(
+            ClassDeclaration declaration,
+            Map<String, String> javaImportLookup,
+            Map<String, String> jsDeclarationClassLookup,
+            Set<String> localDeclarationNames) {
+        List<QinIrTypeRef> interfaces = new ArrayList<>();
+        for (AstNode type : declaration.implementsTypes()) {
+            QinIrTypeRef lowered = lowerTypeNodeRef(type, javaImportLookup, localDeclarationNames, Map.of());
+            if (isJavaLangObjectType(lowered)) {
+                throw qjsError("QJS2031", "Unknown interface implements target " + type);
+            }
+            String binaryName = jsDeclarationClassLookup.getOrDefault(lowered.binaryName(), lowered.binaryName());
+            interfaces.add(QinIrTypeRef.classType(binaryName, lowered.typeArguments()));
+        }
+        return List.copyOf(interfaces);
     }
 
     private Map<String, Set<Integer>> collectNullableGeneratedConstructorDelegateParameters(
@@ -1513,8 +1575,7 @@ final class QinDeclarationIrLowerer {
             return false;
         }
         if (classDeclaration.body().body() == null || classDeclaration.body().body().isEmpty()) {
-            traceDeclarationClassReject(classDeclaration, "empty body");
-            return false;
+            return true;
         }
         boolean hasDeclarationSurface = false;
         for (AstNode member : classDeclaration.body().body()) {
@@ -2060,6 +2121,18 @@ final class QinDeclarationIrLowerer {
         }
         Set<String> thisMemberNames = new LinkedHashSet<>();
         collectThisMemberNames(classDeclaration.body().body(), thisMemberNames);
+        if (constructor.value().parameterMetadata() != null) {
+            for (FunctionParameter parameter : constructor.value().parameterMetadata()) {
+                if (parameter.propertyModifiers() == null) {
+                    continue;
+                }
+                Object pattern = parameter.pattern() instanceof AssignmentPattern assignment
+                        ? assignment.left() : parameter.pattern();
+                if (pattern instanceof Identifier name) {
+                    thisMemberNames.add(name.name());
+                }
+            }
+        }
         if (Boolean.getBoolean("qin.declaration.paramField.trace")) {
             System.out.println("[QinDeclarationIrLowerer] constructorParameterFieldScan class="
                     + classDeclaration.id().name()
@@ -2840,11 +2913,6 @@ final class QinDeclarationIrLowerer {
                 javaImportLookup,
                 classContext,
                 parameters);
-        if (!defaultParameterInitializers.isEmpty()) {
-            List<QinIrStatement> mergedBodyStatements = new ArrayList<>(defaultParameterInitializers);
-            mergedBodyStatements.addAll(bodyStatements);
-            bodyStatements = List.copyOf(mergedBodyStatements);
-        }
         if (constructorParameterFieldNames != null && !constructorParameterFieldNames.isEmpty()) {
             List<QinIrStatement> constructorParameterAssignments = new ArrayList<>();
             Set<String> parameterNames = new LinkedHashSet<>();
@@ -2865,6 +2933,11 @@ final class QinDeclarationIrLowerer {
                 mergedBodyStatements.addAll(bodyStatements);
                 bodyStatements = List.copyOf(mergedBodyStatements);
             }
+        }
+        if (!defaultParameterInitializers.isEmpty()) {
+            List<QinIrStatement> mergedBodyStatements = new ArrayList<>(defaultParameterInitializers);
+            mergedBodyStatements.addAll(bodyStatements);
+            bodyStatements = List.copyOf(mergedBodyStatements);
         }
         return new QinIrMethodDeclaration(
                 "constructor",

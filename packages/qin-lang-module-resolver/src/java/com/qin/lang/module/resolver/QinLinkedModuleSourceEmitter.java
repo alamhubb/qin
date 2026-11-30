@@ -50,8 +50,6 @@ public final class QinLinkedModuleSourceEmitter {
             "(?m)^\\s*export\\s*\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"']\\s*;?\\s*$");
     private static final Pattern TOP_LEVEL_TYPE_ALIAS_DECL_PATTERN = Pattern.compile(
             "(?m)^\\s*(?:export\\s+)?type\\s+[A-Za-z_$][\\w$]*\\b");
-    private static final Pattern TOP_LEVEL_INTERFACE_DECL_PATTERN = Pattern.compile(
-            "(?m)^\\s*(?:export\\s+)?interface\\s+[A-Za-z_$][\\w$]*\\b");
     private static final Pattern TOP_LEVEL_DECLARE_DECL_PATTERN = Pattern.compile(
             "(?m)^\\s*(?:export\\s+)?declare\\b");
     private static final Pattern LEADING_BLOCK_COMMENT_PATTERN = Pattern.compile(
@@ -388,7 +386,6 @@ public final class QinLinkedModuleSourceEmitter {
     private TypeOnlyDeclarationMatch findNextTypeOnlyDeclaration(String source, int fromIndex) {
         TypeOnlyDeclarationMatch best = null;
         best = pickEarlier(best, findTypeOnlyDeclaration(source, fromIndex, TOP_LEVEL_TYPE_ALIAS_DECL_PATTERN, TypeOnlyDeclarationKind.TYPE_ALIAS));
-        best = pickEarlier(best, findTypeOnlyDeclaration(source, fromIndex, TOP_LEVEL_INTERFACE_DECL_PATTERN, TypeOnlyDeclarationKind.INTERFACE));
         best = pickEarlier(best, findTypeOnlyDeclaration(source, fromIndex, TOP_LEVEL_DECLARE_DECL_PATTERN, TypeOnlyDeclarationKind.DECLARE));
         return best;
     }
@@ -417,7 +414,6 @@ public final class QinLinkedModuleSourceEmitter {
             }
             int end = switch (kind) {
                 case TYPE_ALIAS -> findTypeAliasDeclarationEnd(source, matcher.end());
-                case INTERFACE -> findInterfaceDeclarationEnd(source, matcher.end());
                 case DECLARE -> findDeclareDeclarationEnd(source, matcher.end());
             };
             if (end <= start) {
@@ -528,18 +524,6 @@ public final class QinLinkedModuleSourceEmitter {
             }
         }
         return braceDepth == 0;
-    }
-
-    private int findInterfaceDeclarationEnd(String source, int afterHeaderIndex) {
-        int bodyStart = findBodyStartBrace(source, afterHeaderIndex);
-        if (bodyStart < 0) {
-            return findLineEnd(source, afterHeaderIndex);
-        }
-        int bodyEnd = findMatchingBrace(source, bodyStart);
-        if (bodyEnd < 0) {
-            return source.length();
-        }
-        return consumeTrailingDeclarationSuffix(source, bodyEnd + 1);
     }
 
     private int findDeclareDeclarationEnd(String source, int afterDeclareIndex) {
@@ -3090,7 +3074,6 @@ public final class QinLinkedModuleSourceEmitter {
 
     private enum TypeOnlyDeclarationKind {
         TYPE_ALIAS,
-        INTERFACE,
         DECLARE
     }
 

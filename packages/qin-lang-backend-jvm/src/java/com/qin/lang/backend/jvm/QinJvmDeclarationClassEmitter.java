@@ -213,7 +213,7 @@ public final class QinJvmDeclarationClassEmitter {
                 }
                 compiled.put(binaryName, compileClass(declaration, binaryName, declarationIndex));
             }
-            return Map.copyOf(compiled);
+            return java.util.Collections.unmodifiableMap(compiled);
         } finally {
             activeModuleConstantInitializers = previousModuleConstants;
             activeModuleReferencePrefix = previousModuleReferencePrefix;
@@ -1071,6 +1071,71 @@ public final class QinJvmDeclarationClassEmitter {
                 && !descriptor.startsWith("Lsun_");
     }
 
+    private void validateInterfaceHierarchy(
+            QinIrClassDeclaration declaration,
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            java.util.Set<String> visiting) {
+        if (!visiting.add(declaration.binaryName())) {
+            throw new IllegalArgumentException("[QJS2031] Cyclic interface inheritance " + declaration.binaryName());
+        }
+        for (QinIrTypeRef parentType : declaration.implementsTypes()) {
+            QinIrClassDeclaration parent = resolveIndexedDeclaration(declarationIndex, parentType.binaryName());
+            if (parent != null) {
+                if (!parent.interfaceClass()) {
+                    throw new IllegalArgumentException("[QJS2031] Interface extends target must be an interface " + parentType.binaryName());
+                }
+                validateInterfaceHierarchy(parent, declarationIndex, visiting);
+            }
+        }
+        visiting.remove(declaration.binaryName());
+    }
+
+    private void validateInterfaceContract(
+            QinIrClassDeclaration implementation,
+            QinIrTypeRef interfaceType,
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            java.util.Set<String> visited) {
+        QinIrClassDeclaration contract = resolveIndexedDeclaration(declarationIndex, interfaceType.binaryName());
+        if (contract == null || !visited.add(contract.binaryName())) {
+            return;
+        }
+        if (!contract.interfaceClass()) {
+            throw new IllegalArgumentException("[QJS2031] implements target must be an interface " + interfaceType.binaryName());
+        }
+        QinIrTypeRef implementationType = QinIrTypeRef.classType(implementation.binaryName());
+        for (QinIrMethodDeclaration required : contract.methods()) {
+            if (!required.abstractMethod() || required.staticMethod()) {
+                continue;
+            }
+            List<QinIrTypeRef> parameters = required.parameters().stream().map(parameter -> parameter.type()).toList();
+            ResolvedInstanceMethodCall actual = resolveInstanceMethodCall(
+                    implementationType, required.name(), parameters, declarationIndex);
+            if (actual == null || actual.ownerInterface()
+                    || !actual.parameterTypes().equals(parameters)
+                    || !actual.returnType().equals(required.returnType())) {
+                throw new IllegalArgumentException("[QJS2031] " + implementation.binaryName()
+                        + " must implement " + contract.binaryName() + "." + required.name()
+                        + parameters + " returning " + required.returnType());
+            }
+        }
+        for (QinIrFieldDeclaration property : contract.fields()) {
+            if (property.staticField()) {
+                continue;
+            }
+            ResolvedPropertyAccess getter = resolvePropertyAccess(implementationType, property.name(), declarationIndex);
+            ResolvedMutablePropertyAccess setter = resolveMutablePropertyAccess(implementationType, property.name(), declarationIndex);
+            if (getter == null || getter.ownerInterface() || !getter.propertyType().equals(property.type())
+                    || setter == null || setter.ownerInterface() || !setter.propertyType().equals(property.type())) {
+                throw new IllegalArgumentException("[QJS2031] " + implementation.binaryName()
+                        + " must implement property " + contract.binaryName() + "." + property.name()
+                        + " with type " + property.type());
+            }
+        }
+        for (QinIrTypeRef parent : contract.implementsTypes()) {
+            validateInterfaceContract(implementation, parent, declarationIndex, visited);
+        }
+    }
+
     private byte[] compileClass(
             QinIrClassDeclaration declaration,
             String binaryClassName,
@@ -1079,6 +1144,13 @@ public final class QinJvmDeclarationClassEmitter {
         Objects.requireNonNull(binaryClassName, "binaryClassName cannot be null");
         Objects.requireNonNull(declarationIndex, "declarationIndex cannot be null");
 
+        if (declaration.interfaceClass()) {
+            validateInterfaceHierarchy(declaration, declarationIndex, new java.util.LinkedHashSet<>());
+        } else if (!hasAbstractMethod(declaration)) {
+            for (QinIrTypeRef interfaceType : declaration.implementsTypes()) {
+                validateInterfaceContract(declaration, interfaceType, declarationIndex, new java.util.LinkedHashSet<>());
+            }
+        }
         List<FunctionDefinitionHelper> functionDefinitionHelpers =
                 collectFunctionDefinitionHelpers(declaration);
         Map<QinIrObjectLiteral, String> previousFunctionDefinitionHelpers =
@@ -1123,6 +1195,18 @@ public final class QinJvmDeclarationClassEmitter {
                     });
 
             for (QinIrFieldDeclaration field : declaration.fields()) {
+                if (interfaceClass && !field.staticField()) {
+                    if (!hasDeclarationMethod(declaration, getterName(field), 0)) {
+                        builder.withMethod(getterName(field), MethodTypeDesc.of(toClassDesc(field.type())),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, methodBuilder -> {});
+                    }
+                    if (!hasDeclarationMethod(declaration, setterName(field), 1)) {
+                        builder.withMethod(setterName(field),
+                                MethodTypeDesc.ofDescriptor("(" + toClassDesc(field.type()).descriptorString() + ")V"),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, methodBuilder -> {});
+                    }
+                    continue;
+                }
                 builder.withField(field.name(), toClassDesc(field.type()), fieldBuilder -> {
                     fieldBuilder.withFlags(interfaceClass
                             ? ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL
@@ -14517,13 +14601,18 @@ public final class QinJvmDeclarationClassEmitter {
                             localDeclaration.interfaceClass());
                 }
             }
-            return localDeclaration.superType() == null
-                    ? null
-                    : resolvePropertyAccess(
-                            localDeclaration.superType(),
-                            propertyName,
-                            declarationIndex,
-                            visitedLocalTypes);
+            ResolvedPropertyAccess inherited = localDeclaration.superType() == null ? null : resolvePropertyAccess(
+                    localDeclaration.superType(), propertyName, declarationIndex, visitedLocalTypes);
+            if (inherited != null) {
+                return inherited;
+            }
+            for (QinIrTypeRef parent : localDeclaration.implementsTypes()) {
+                inherited = resolvePropertyAccess(parent, propertyName, declarationIndex, visitedLocalTypes);
+                if (inherited != null) {
+                    return inherited;
+                }
+            }
+            return null;
         }
 
         ResolvedPropertyAccess javaLengthAccess = resolveJavaLengthPropertyAccessOrNull(ownerType, propertyName);
@@ -14586,13 +14675,18 @@ public final class QinJvmDeclarationClassEmitter {
                             localDeclaration.interfaceClass());
                 }
             }
-            return localDeclaration.superType() == null
-                    ? null
-                    : resolveMutablePropertyAccess(
-                            localDeclaration.superType(),
-                            propertyName,
-                            declarationIndex,
-                            visitedLocalTypes);
+            ResolvedMutablePropertyAccess inherited = localDeclaration.superType() == null ? null : resolveMutablePropertyAccess(
+                    localDeclaration.superType(), propertyName, declarationIndex, visitedLocalTypes);
+            if (inherited != null) {
+                return inherited;
+            }
+            for (QinIrTypeRef parent : localDeclaration.implementsTypes()) {
+                inherited = resolveMutablePropertyAccess(parent, propertyName, declarationIndex, visitedLocalTypes);
+                if (inherited != null) {
+                    return inherited;
+                }
+            }
+            return null;
         }
 
         try {
@@ -14924,16 +15018,20 @@ public final class QinJvmDeclarationClassEmitter {
                 System.err.println("[QinJvmDeclarationClassEmitter] local instance lookup inherited="
                         + localOwnerBinaryName + " -> " + localDeclaration.superType());
             }
-            return localDeclaration.superType() == null
-                    ? null
-                    : resolveInstanceMethodCall(
-                            localDeclaration.superType(),
-                            methodName,
-                            argumentCount,
-                            argumentTypes,
-                            argumentExpressions,
-                            declarationIndex,
-                            visitedLocalTypes);
+            ResolvedInstanceMethodCall inherited = localDeclaration.superType() == null ? null : resolveInstanceMethodCall(
+                    localDeclaration.superType(), methodName, argumentCount, argumentTypes,
+                    argumentExpressions, declarationIndex, visitedLocalTypes);
+            if (inherited != null) {
+                return inherited;
+            }
+            for (QinIrTypeRef parent : localDeclaration.implementsTypes()) {
+                inherited = resolveInstanceMethodCall(parent, methodName, argumentCount, argumentTypes,
+                        argumentExpressions, declarationIndex, visitedLocalTypes);
+                if (inherited != null) {
+                    return inherited;
+                }
+            }
+            return null;
         }
 
         if (isSubhutiCstType(ownerType)
