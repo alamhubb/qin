@@ -424,27 +424,13 @@ The following are not normative support goals in the current Qin architecture di
 
 These are expensive, high-instability areas that would pull Qin toward "rebuild a JS engine" instead of "build a coherent JVM fullstack language".
 
-## 4. Async Compatibility Rule
+## 4. Synchronous Execution And Empty Values
 
-Qin does not inherit JavaScript's Promise-first execution model as its normative language rule.
+Qin source functions use synchronous calls. The compiler rejects `async` functions and `await` expressions in JVM inputs and browser `.qin` source. Frontend RPC lowering generates the browser transport waits after source validation. Java concurrency APIs provide explicit JVM task execution.
 
-Qin's rule is:
+Qin source uses `null` for empty values. `undefined` values, bindings and types receive a compile-time diagnostic. `void` expressions receive a compile-time diagnostic. Ordinary property names retain their member-name meaning.
 
-- synchronous by default
-- `async` is explicit
-- `Task<T>` is the Qin-facing async abstraction
-
-So compatibility should not be phrased as:
-
-- "any Promise-based JS code is automatically Qin-native"
-
-Instead it should be phrased as:
-
-- Promise-heavy packages may require adaptation
-- Qin-native async semantics remain Qin-owned
-- async does not propagate through Qin call chains unless the Qin surface explicitly exposes `Task<T>` or another async boundary
-
-See `QIN_ASYNC_MODEL.md`.
+The current acceptance boundary and remaining empty-value checks are recorded in `docs/spec/jvm-js-subset.md`, `QinSynchronousSyntaxSmokeTestMain` and `QinNullOnlySyntaxSmokeTestMain`.
 
 ## 5. Compatibility Tiers
 

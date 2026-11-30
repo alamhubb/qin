@@ -1,0 +1,84 @@
+package com.qin.runtime.core;
+
+import com.qin.lang.sema.esm.QinEsmSemanticException;
+import com.slime.generator.SlimeGenerator;
+
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public final class QinNullOnlySyntaxSmokeTestMain {
+    private QinNullOnlySyntaxSmokeTestMain() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Files.createTempDirectory("qin-null-only-");
+        for (String source : new String[] {
+                "const value = undefined;", "const value = undef\\u0069ned;", "let undefined = null;",
+                "function f(undefined) { return null; }",
+                "function f(x: undefined) { return null; }",
+                "class X { value: undefined; }",
+                "const value = { undefined };", "const value = `empty ${undefined}`;",
+                "const value = object[undefined];", "const value: string | undefined = null;",
+                "const value = void 0;" }) {
+            Path entry = root.resolve("rejected.qin");
+            Files.writeString(entry, source);
+            String code = source.contains("void") ? "QIN_UNSUPPORTED_VOID_EXPRESSION" : "QIN_UNSUPPORTED_UNDEFINED";
+            try {
+                new QinBuildCoordinator().build(new QinBuildRequest(root, entry, QinBuildTarget.JVM,
+                        "probe.QinNullRejected", root.resolve("classes"), root.resolve("app.js"), false));
+                throw new IllegalStateException("Expected JVM rejection: " + source);
+            } catch (QinEsmSemanticException error) {
+                requireCode(error, code);
+            }
+            try {
+                QinViteCompiler.compileQinModule(root, entry, source, SlimeGenerator.OutputLanguage.JAVASCRIPT);
+                throw new IllegalStateException("Expected frontend rejection: " + source);
+            } catch (QinEsmSemanticException error) {
+                requireCode(error, code);
+            }
+        }
+        Path entry = root.resolve("supported.qin");
+        String source = """
+                interface Shape { undefined: number; }
+                type WithMethod = { undefined(): number };
+                // undefined is text here
+                const text = "undefined";
+                const object = { undefined: 42 };
+                class Names { undefined() { return null; } }
+                function missing(x) { return x === null; }
+                const list = [1];
+                const empty = null;
+                const map = new Map();
+                const json = JSON.parse('{"n":null}');
+                export const result = missing() && object.undefined === 42
+                    && object.absent === null && list[9] === null
+                    && list.find(x => x === 8) === null && map.get('missing') === null
+                    && empty?.x === null && (empty?.x ?? 42) === 42
+                    && json.n === null && JSON.stringify({ n: null }) === '{"n":null}';
+                """;
+        Files.writeString(entry, source);
+        QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM,
+                "probe.QinNullOnly", root.resolve("supported-classes"), root.resolve("app.js"), false);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        if (build.classFile() == null || !Files.isRegularFile(build.classFile())) {
+            throw new IllegalStateException("Expected null-only JVM class output");
+        }
+        Object result;
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[] {request.classOutputDir().toUri().toURL()},
+                QinNullOnlySyntaxSmokeTestMain.class.getClassLoader())) {
+            result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
+        }
+        if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected null semantics: " + result);
+        QinViteCompiler.compileQinModule(root, entry, source, SlimeGenerator.OutputLanguage.JAVASCRIPT);
+        System.out.println("QinNullOnlySyntaxSmokeTestMain passed.");
+    }
+
+    private static void requireCode(QinEsmSemanticException error, String code) {
+        if (error.diagnostics().stream().noneMatch(diagnostic -> code.equals(diagnostic.code()))) {
+            throw new IllegalStateException("Expected " + code, error);
+        }
+    }
+}

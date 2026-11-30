@@ -152,8 +152,10 @@ public final class QinEsmRuntimeFeatureValidator {
             }
         }
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
-            if (module.source().contains("async") || module.source().contains("await")) {
-                diagnostics.addAll(new QinSynchronousSyntaxValidator().diagnostics(module.file(),
+            if (module.source().contains("async") || module.source().contains("await")
+                    || module.source().contains("undefined") || module.source().contains("void")
+                    || module.source().contains("\\u")) {
+                diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(),
                         new QinParserFacade().parseSource(module.source()).requireProgram()));
             }
             if (runtimeSyntaxFeatures == null) {

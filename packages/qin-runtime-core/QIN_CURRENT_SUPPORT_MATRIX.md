@@ -23,6 +23,7 @@ Related documents:
 - ESM-first imports and exports.
 - Named import/export.
 - Default export/import.
+- Static JSON default import, including a separate-line `with { type: "json" }` declaration, is verified through emitted `.class` execution by `QinJsonImportAttributeSmokeTestMain`. Same-line module declarations and JSON re-exports require further verification.
 - Re-export and export-all smoke coverage.
 - Alias import/export patterns.
 - Bare npm package import for Qin-compatible packages.
@@ -33,7 +34,7 @@ Related documents:
 ### Partial / Target-Specific
 
 - Dynamic `import(...)` is allowed only for browser/frontend module output paths today. The JVM runtime now has a module namespace/registry foundation, but JVM source compilation still rejects `import(...)` with `ESM3001` until module-level/class-cache compilation can register loadable module artifacts.
-- Top-level `await` parses through a Qin shim, but it is currently synchronous passthrough, not JS Promise/microtask semantics.
+- Qin source rejects `async` functions and `await` expressions before JVM and browser Qin lowering. `QinSynchronousSyntaxSmokeTestMain` verifies these diagnostics and synchronous calls.
 - CommonJS `require` is supported only as a selected compatibility shape for package execution, not as Qin's normative module system.
 
 ### Not Current Scope
@@ -101,8 +102,8 @@ Related documents:
 
 - Prototypes, descriptors, accessors, and inherited members are Qin-owned implementations with growing smoke coverage, not V8 identity.
 - `Proxy` exists for selected object get/set/method scenarios, but it is not a promise of full ECMAScript Proxy trap parity.
-- `Promise` is not Qin's normative async abstraction; Qin's design target is explicit `Task<T>`.
-- `undefined` is currently mapped through Qin runtime conventions and is not a full V8-value identity claim.
+- Qin uses synchronous source calls. Explicit Java concurrency APIs provide JVM task execution.
+- Qin source uses `null`. `undefined` values, bindings and types, and `void` expressions are rejected before JVM and browser Qin lowering. `QinNullOnlySyntaxSmokeTestMain` verifies diagnostics and selected JVM empty-value behavior.
 
 ### Not Current Scope
 

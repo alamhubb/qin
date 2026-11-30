@@ -21,6 +21,16 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 
 验收入口为 `QinSynchronousSyntaxSmokeTestMain`，覆盖 JVM 构建、浏览器 Qin 编译和同步执行结果。
 
+## Null-only source values
+
+Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑定和 `undefined` 类型在编译期报告 `QIN_UNSUPPORTED_UNDEFINED`。`void` 表达式报告 `QIN_UNSUPPORTED_VOID_EXPRESSION`。无返回值方法的 `void` 类型标注继续用于声明方法签名。
+
+普通属性名和方法名可以写为 `undefined`，例如 `{ undefined: 42 }`、`object.undefined`。字符串、注释和正则中的同名文本按字面量处理。检查使用 `QinSourceSyntaxValidator` 访问原始 AST。
+
+`QinNullOnlySyntaxSmokeTestMain` 验证 JVM 构建输出的 `.class` 中，缺参、缺失对象属性、数组越界、`Array.find` 未命中和 `Map.get` 未命中返回 `null`，可选链与 `??` 使用 `null`，JSON 保留显式 `null` 字段。该测试同时覆盖浏览器 `.qin` 编译入口的源码诊断。
+
+默认参数当前在 JVM 中以 `null` 触发默认值。其与前端输出的统一、集合全部方法及 Java 互操作的空值验收仍需逐项完成。
+
 ## Core Rules
 
 ### ESM-first, `.class`-feasible subset

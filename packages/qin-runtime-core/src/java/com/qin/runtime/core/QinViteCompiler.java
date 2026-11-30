@@ -6,7 +6,7 @@ import com.google.gson.JsonParser;
 import com.qin.lang.module.policy.QinImportParser;
 import com.qin.lang.module.policy.QinImportPolicyChecker;
 import com.qin.lang.sema.esm.QinEsmModuleBindings;
-import com.qin.lang.sema.esm.QinSynchronousSyntaxValidator;
+import com.qin.lang.sema.esm.QinSourceSyntaxValidator;
 import com.qin.parser.QinParserFacade;
 import com.slime.ast.nodes.misc.Program;
 import com.slime.generator.SlimeGenerator;
@@ -29,7 +29,7 @@ final class QinViteCompiler {
     static QinModule compileQinModule(Path projectRoot, Path file, String source, SlimeGenerator.OutputLanguage target)
             throws java.io.IOException {
         Program program = new QinParserFacade().parseProgram(source);
-        new QinSynchronousSyntaxValidator().validate(file, program);
+        new QinSourceSyntaxValidator().validate(file, program);
         var lowered = QinFrontendSuspension.lower(projectRoot, file, program);
         return new QinModule(new SlimeGenerator(target).generateWithMappings(lowered.program()),
                 QinEsmModuleBindings.fromProgram(program), lowered.dependencies());
