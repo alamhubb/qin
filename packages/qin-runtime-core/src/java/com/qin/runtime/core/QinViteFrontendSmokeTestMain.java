@@ -41,7 +41,7 @@ public final class QinViteFrontendSmokeTestMain {
                 import './styles.module.css';
                 import data from './data.json';
                 import text from './text.txt?raw';
-                import { UserController } from '../main/controllers/UserController.qin';
+                import { UserController } from '../main/UserController.qin';
                 const value: number = data.value;
                 console.log(value, text, import.meta.env.VITE_QIN_CHECK, __QIN_CONFIG_CHECK__, typeof UserController.getAll);
                 createApp(Panel).mount('#app');
@@ -66,7 +66,7 @@ public final class QinViteFrontendSmokeTestMain {
         Files.writeString(app.resolve("data.json"), "{\"value\":1}\n");
         Files.writeString(app.resolve("text.txt"), "raw-ok\n");
         Files.writeString(app.resolve("probe.qin"), "throw new Error('browser-runtime-only');\n");
-        Path controllers = Files.createDirectories(root.resolve("main/controllers"));
+        Path controllers = Files.createDirectories(root.resolve("main"));
         Path unifiedEntry = Files.createDirectories(root.resolve("src")).resolve("app.qin");
         Files.writeString(unifiedEntry, """
                 import { WebRoot } from 'qin';
@@ -75,8 +75,8 @@ public final class QinViteFrontendSmokeTestMain {
                 export const view = 'unified-frontend';
                 """);
         Files.writeString(controllers.resolve("UserController.qin"), """
-                import { RestController, GetMapping } from 'java:org.springframework.web.bind.annotation';
-                @RestController
+                import { RestController as SpringRest, GetMapping } from 'java:org.springframework.web.bind.annotation';
+                @SpringRest
                 export class UserController {
                     @GetMapping('/users')
                     getAll() { throw new Error('server-runtime-only'); }
@@ -145,8 +145,10 @@ public final class QinViteFrontendSmokeTestMain {
                         require(get(client, base, "/main.qin?import").contains("environment-updated"), "Environment restart updates frontend transforms");
                     } finally { socket.abort(); }
                     String rpc = get(client, base, "/@fs/" + controllers.resolve("UserController.qin").toString().replace('\\', '/') + "?import");
-                    require(rpc.contains("/api/rpc/") && !rpc.contains("server-runtime-only") && !rpc.contains("java:"),
-                            "Server controller imports compile to browser RPC clients");
+                    require(rpc.contains("/@qin/web-client.js") && rpc.contains("export const UserController")
+                                    && !rpc.contains("server-runtime-only") && !rpc.contains("java:")
+                                    && !rpc.contains("/users"),
+                            "Spring controller imports compile to browser proxies without route paths");
                     String unified = get(client, base, "/@fs/" + unifiedEntry.toString().replace('\\', '/') + "?import");
                     require(unified.contains("unified-frontend") && !unified.contains("export object App"), "Unified entry emits its frontend side");
                     String changedConfig = Files.readString(root.resolve("qin.config.js")).replace("config-one", "config-two");

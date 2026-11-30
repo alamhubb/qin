@@ -186,6 +186,32 @@ functions. The Spring annotation example imports real Java annotation classes.
 Compilation-unit type resolution also preserves service field types across
 source files, as checked by `QinSpringMultiSourceServiceHttpSmokeTestMain`.
 
+## Browser clients for Spring MVC controllers
+
+Enable the runtime in the Qin HTTP application and register the Spring controller.
+
+```ts
+export const app = QinWeb.controllerClients(QinHttpApp.create())
+    .component(BalanceController)
+```
+
+Import a named `@RestController` class from `main/` in a frontend module.
+
+```ts
+import { BalanceController } from "../main/BalanceController.qin"
+
+const health = await BalanceController.health()
+```
+
+The browser loads the route map from the running Spring MVC application on
+the first call. The client sends the mapped HTTP method and path on the same
+origin. Method arguments follow the Spring method's declaration order.
+Supported bindings include named `@RequestParam`, named `@PathVariable`,
+JSON `@RequestBody`, and a raw `InputStream` receiving UTF-8 JSON. Each method
+needs one unambiguous route and HTTP verb. Controller class names must be unique
+within the application. Controller methods may return synchronous values, and
+browser calls return promises.
+
 ## RPC
 
 ```ts

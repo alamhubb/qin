@@ -22,9 +22,11 @@ final class QinViteCompiler {
     private static final Pattern ATOM_ARGUMENTS = Pattern.compile("cssts\\.merge\\(([^)]*)\\)");
 
     static JsonObject compile(Path projectRoot, Path file, String source) throws Exception {
-        if (QinFrontendEsmService.isServerControllerModule(file, source)) {
+        String controllerClient = QinFrontendEsmService.springControllerClient(projectRoot, file, source);
+        if (controllerClient != null || QinFrontendEsmService.isServerControllerModule(file, source)) {
             JsonObject result = new JsonObject();
-            result.addProperty("code", QinFrontendEsmService.renderQinWebRpcControllerClient(source));
+            result.addProperty("code", controllerClient == null
+                    ? QinFrontendEsmService.renderQinWebRpcControllerClient(source) : controllerClient);
             result.add("map", com.google.gson.JsonNull.INSTANCE);
             return result;
         }

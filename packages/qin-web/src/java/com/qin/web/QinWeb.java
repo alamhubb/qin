@@ -1,6 +1,7 @@
 package com.qin.web;
 
 import com.qin.runtime.core.QinHttpResponse;
+import com.qin.runtime.core.QinHttpApp;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -15,6 +16,11 @@ public final class QinWeb {
 
     public static QinWebApp create() {
         return new QinWebApp();
+    }
+
+    /** Enables same-origin browser clients for this application's Spring REST controllers. */
+    public static QinHttpApp controllerClients(QinHttpApp app) {
+        return app.component(QinWebControllerClients.class);
     }
 
     public static QinWebResult jsonRaw(String json) {

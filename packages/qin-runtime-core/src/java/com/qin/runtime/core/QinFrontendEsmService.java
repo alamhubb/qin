@@ -21,6 +21,11 @@ import com.qin.lang.sema.esm.QinEsmSemanticAnalyzer;
 import com.qin.lang.sema.esm.QinEsmSemanticModel;
 import com.qin.parser.QinParserFacade;
 import com.slime.generator.SlimeGenerator.MappedCode;
+import com.slime.ast.nodes.declarations.ClassDeclaration;
+import com.slime.ast.nodes.expressions.CallExpression;
+import com.slime.ast.nodes.expressions.Identifier;
+import com.slime.ast.nodes.modules.ExportNamedDeclaration;
+import com.qin.lang.frontend.adapter.QinJavaImportSupport;
 import com.slime.generator.SlimeGenerator.ModuleLayout;
 
 import java.io.InputStream;
@@ -357,7 +362,10 @@ public final class QinFrontendEsmService {
         }
 
         TranspiledModule transpiled;
-        if (isServerControllerModule(moduleFile, readSource(moduleFile))) {
+        String controllerClient = springControllerClient(projectRoot, moduleFile, readSource(moduleFile));
+        if (controllerClient != null) {
+            transpiled = TranspiledModule.plain(controllerClient);
+        } else if (isServerControllerModule(moduleFile, readSource(moduleFile))) {
             transpiled = TranspiledModule.plain(renderQinWebRpcControllerClient(readSource(moduleFile)));
         } else if (isVueModuleFile(moduleFile)) {
             transpiled = TranspiledModule.plain(transpileVueModule(moduleFile, source));
@@ -451,10 +459,14 @@ public final class QinFrontendEsmService {
         Path importerFile = importer.toAbsolutePath().normalize();
         Path resolvedFile = resolvedModule.toAbsolutePath().normalize();
         if (!isFrontendSourceFile(root, importerFile)
-                || !isControllerSourceFile(root, resolvedFile)
-                || !isServerControllerSource(resolvedSource)) {
+                || !isBackendSourceFile(root, resolvedFile)) {
             return null;
         }
+        List<String> springControllers = springControllerExports(resolvedSource);
+        if (!springControllers.isEmpty()) {
+            return String.join("\n", springControllers.stream().map(name -> "export const " + name + " = null;").toList());
+        }
+        if (!isControllerSourceFile(root, resolvedFile) || !isServerControllerSource(resolvedSource)) return null;
         String exportName = controllerExportName(resolvedSource);
         if (exportName == null) {
             return null;
@@ -491,6 +503,60 @@ public final class QinFrontendEsmService {
     private static boolean isControllerSourceFile(Path root, Path file) {
         return file.startsWith(root.resolve("main").resolve("controllers").normalize())
                 || file.startsWith(root.resolve("src").resolve("main").resolve("controllers").normalize());
+    }
+
+    private static boolean isBackendSourceFile(Path root, Path file) {
+        return file.startsWith(root.resolve("main")) || file.startsWith(root.resolve("src/main"));
+    }
+
+    static String springControllerClient(Path root, Path file, String source) {
+        if (!isBackendSourceFile(root.toAbsolutePath().normalize(), file.toAbsolutePath().normalize())) return null;
+        List<String> names = springControllerExports(source);
+        if (names.isEmpty()) return null;
+        StringBuilder module = new StringBuilder("""
+                function __qinCreateControllerClient(name) {
+                  return new Proxy(Object.create(null), {
+                    get(_, method) {
+                      if (typeof method !== 'string' || method === 'then') return undefined;
+                      return (...args) => {
+                        const url = new URL('/@qin/web-client.js', globalThis.location.origin).href;
+                        return import(/* @vite-ignore */ url).then(client => client.callController(name, method, args));
+                      };
+                    }
+                  });
+                }
+                """);
+        for (String name : names) {
+            module.append("export const ").append(name).append(" = __qinCreateControllerClient(\"")
+                    .append(escapeJsStringLiteral(name)).append("\");\n");
+        }
+        return module.toString();
+    }
+
+    private static List<String> springControllerExports(String source) {
+        String springAnnotations = "java:org.springframework.web.bind.annotation";
+        if (source == null || !source.contains(springAnnotations) || !source.contains("RestController")) return List.of();
+        var program = new QinParserFacade().parseProgram(source);
+        Set<String> decorators = new LinkedHashSet<>();
+        for (var binding : QinJavaImportSupport.lowerJavaImports(program)) {
+            if ("org.springframework.web.bind.annotation.RestController".equals(binding.ownerBinaryName())) {
+                decorators.add(binding.localName());
+            }
+        }
+        List<String> names = new ArrayList<>();
+        for (var statement : program.body()) {
+            if (!(statement instanceof ExportNamedDeclaration exported)
+                    || !(exported.declaration() instanceof ClassDeclaration type) || type.id() == null) continue;
+            for (var decorator : type.decorators()) {
+                var expression = decorator.expression();
+                var target = expression instanceof CallExpression call ? call.callee() : expression;
+                if (target instanceof Identifier identifier && decorators.contains(identifier.name())) {
+                    names.add(type.id().name());
+                    break;
+                }
+            }
+        }
+        return names;
     }
 
     private static boolean isServerControllerSource(String source) {
