@@ -99,7 +99,7 @@ Related documents:
 - `RegExp`: verified `escape`, selected literal and replace/capture paths, and `g/y` match position. `QinRegExpJvmSmokeTestMain` runs the emitted `.class` and checks null results, UTF-16 escaping, ordinary named captures, match metadata, named replacement text, callback arguments, sticky search and replacement, zero-width splitting, and Unicode advancement after an empty match.
 - Invalid JVM RegExp literals report `QIN_JS_UNSUPPORTED_REGEXP_LITERAL`. The smoke covers duplicate group names, unknown or duplicate flags, malformed patterns and exact source positions. Direct `new RegExp` with an unshadowed builtin and unescaped string literals reports `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR` for invalid patterns or flags. Browser output retains browser flags.
 - `Error`, `TypeError`, `RangeError`, and selected error-message behavior.
-- `Symbol.iterator` and `Symbol.hasInstance` have selected runtime paths. Advanced Symbol source shapes are rejected with `QIN_JS_UNSUPPORTED_SYMBOL`.
+- `Symbol.iterator` returns the same value with dot and bracket access in a compiled JVM module. `Symbol.hasInstance` is admitted and the standalone read probe returns null. Tested advanced Symbol references report `QIN_JS_UNSUPPORTED_SYMBOL`.
 - `TextDecoder`.
 - Typed arrays: selected `Uint8Array`/typed-array construction, proto/member, and `subarray` paths.
 - JVM source rejects `new Proxy(...)` with `QIN_JS_UNSUPPORTED_PROXY`.

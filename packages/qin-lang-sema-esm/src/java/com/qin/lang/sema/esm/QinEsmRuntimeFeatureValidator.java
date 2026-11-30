@@ -4,8 +4,10 @@ import com.qin.lang.module.resolver.QinModuleGraph;
 import com.qin.lang.module.resolver.QinModuleSource;
 import com.qin.parser.QinParserFacade;
 import com.slime.ast.AstNode;
+import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.expressions.AssignmentExpression;
 import com.slime.ast.nodes.expressions.CallExpression;
+import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
@@ -91,12 +93,12 @@ public final class QinEsmRuntimeFeatureValidator {
                     "weak lifetime and finalization semantics are host-runtime behavior outside Qin's current deterministic JVM collection subset",
                     "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\b(?:async\\s+)?function\\s*\\*"),
+                    null,
                     "QIN_JS_UNSUPPORTED_GENERATOR",
                     "generators are not supported by the Qin JVM target",
                     "function*",
                     "generators require resumable stack/state-machine semantics that are not part of Qin's current static JVM lowering surface",
-                    "function"),
+                    "*"),
             new UnsupportedFeatureRule(
                     Pattern.compile("(?m)^\\s*await\\b(?!\\s*:)"),
                     "QIN_JS_UNSUPPORTED_TOP_LEVEL_AWAIT",
@@ -105,7 +107,7 @@ public final class QinEsmRuntimeFeatureValidator {
                     "top-level await makes module initialization asynchronous; Qin JVM modules currently require a fixed synchronous initializer order",
                     "await"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\bSymbol\\s*\\.\\s*(?!iterator\\b|hasInstance\\b)[A-Za-z_$][\\w$]*|\\bSymbol\\s*\\("),
+                    null,
                     "QIN_JS_UNSUPPORTED_SYMBOL",
                     "advanced Symbol features are not supported by the Qin JVM target",
                     "advanced Symbol",
@@ -395,6 +397,13 @@ public final class QinEsmRuntimeFeatureValidator {
                     || module.source().contains("globalThis"))) {
                 if ("QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION".equals(rule.code())) {
                     addPrototypeMutationDiagnostics(module, program, diagnostics, rule);
+                } else if ("QIN_JS_UNSUPPORTED_GENERATOR".equals(rule.code())) {
+                    AstNode generator = QinLexicalBindingScanner.firstMatchingSyntax(program, node ->
+                            node instanceof FunctionDeclaration declaration && declaration.generator()
+                                    || node instanceof FunctionExpression expression && expression.generator());
+                    if (generator != null) addAstDiagnostic(module, diagnostics, rule, generator);
+                } else if ("QIN_JS_UNSUPPORTED_SYMBOL".equals(rule.code())) {
+                    addSymbolDiagnostics(module, program, diagnostics, rule);
                 } else {
                     for (String global : rule.triggers()) {
                         if (module.source().contains(global) || module.source().contains("globalThis")
@@ -427,6 +436,46 @@ public final class QinEsmRuntimeFeatureValidator {
                 }
             });
         }
+    }
+
+    private void addSymbolDiagnostics(QinModuleSource module, AstNode program,
+            List<QinEsmDiagnostic> diagnostics, UnsupportedFeatureRule rule) {
+        Set<AstNode> qualified = Collections.newSetFromMap(new IdentityHashMap<>());
+        QinLexicalBindingScanner.forEachUnbound(program, "Symbol", node -> {
+            if (node instanceof MemberExpression member) {
+                Identifier receiver = matchingIdentifier(member.object(), "Symbol");
+                if (receiver != null) {
+                    qualified.add(receiver);
+                    if (!allowedSymbolMember(member)) addAstDiagnostic(module, diagnostics, rule, member.property());
+                }
+            } else if (matchingIdentifier(node, "Symbol") == node && !qualified.contains(node)) {
+                addAstDiagnostic(module, diagnostics, rule, node);
+            }
+        });
+        QinLexicalBindingScanner.forEachUnbound(program, "globalThis", node -> {
+            if (!(node instanceof MemberExpression member)) return;
+            if (globalSymbolMember(member.object()) instanceof MemberExpression receiver) {
+                qualified.add(receiver);
+                if (!allowedSymbolMember(member)) addAstDiagnostic(module, diagnostics, rule, member.property());
+            } else if (globalSymbolMember(member) != null && !qualified.contains(member)) {
+                addAstDiagnostic(module, diagnostics, rule, member.property());
+            }
+        });
+    }
+
+    private AstNode globalSymbolMember(AstNode expression) {
+        while (expression instanceof ParenthesizedExpression parenthesized) {
+            expression = parenthesized.expression();
+        }
+        return expression instanceof MemberExpression member
+                && matchingIdentifier(member.object(), "globalThis") != null
+                && "Symbol".equals(QinSourceSyntaxValidator.propertyName(member.property(), member.computed()))
+                ? member : null;
+    }
+
+    private boolean allowedSymbolMember(MemberExpression member) {
+        String name = QinSourceSyntaxValidator.propertyName(member.property(), member.computed());
+        return "iterator".equals(name) || "hasInstance".equals(name);
     }
 
     private void addAstDiagnostic(QinModuleSource module, List<QinEsmDiagnostic> diagnostics,

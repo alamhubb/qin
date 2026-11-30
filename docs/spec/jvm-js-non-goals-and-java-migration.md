@@ -84,7 +84,7 @@ static int runOperation(String name, int quantity) {
 | `for...in` 的完整原型键枚举 | 循环可能遍历继承的可枚举字符串键，并受遍历期间的属性变化影响。普通对象与字典各有自己的成员集合。 | 字典用 `for (var entry : map.entrySet())`。如需快照，先复制键或条目。固定对象对外公开明确的字段。 |
 | 对任意对象执行 JS `Object.keys/values/entries`、描述符枚举和 `Reflect.ownKeys` 的精确语义 | JS 枚举涉及自有属性、可枚举标志、字符串和 Symbol 键及顺序。Java 字段反射返回类声明信息。Qin 自有对象和容器可定义固定枚举规则。 | 字典遍历用 `keySet()`、`values()`、`entrySet()`，需要保留插入顺序用 `LinkedHashMap`。固定对象的对外字段用 DTO、record 或 JSON 库明确映射。 |
 | `Object.freeze/seal/preventExtensions` 的全面语义 | JS 操作改变单一对象后续属性写入、扩展和描述符的规则。Qin 的固定字段或容器应该直接暴露各自的可变性契约。 | 用 record 或不可变类表达固定数据。集合用 `List.copyOf`、`Map.copyOf` 制作不可变副本，使用 `Collections.unmodifiableMap` 可创建只读视图。前两者有自己的 null 约束。 |
-| `Symbol()`、`Symbol.for`、用 Symbol 作任意属性键、依赖 well-known Symbol 重写对象协议 | 普通成员使用固定名和类型。Symbol 注册表和协议钩子需要运行时对象键模型。现有 `Symbol.iterator`、`Symbol.hasInstance` 有有限路径。 | 私有对象键可用受控的唯一对象令牌。有限标签用 `enum`。迭代用 `Iterable<T>`，类型判断用 Java `instanceof` 或 `Class.isInstance`。 |
+| `Symbol()`、`Symbol.for`、用 Symbol 作任意属性键、依赖 well-known Symbol 重写对象协议 | 普通成员使用固定名和类型。Symbol 注册表和协议钩子需要运行时对象键模型。`Symbol.iterator` 在已测 JVM 场景产生值。`Symbol.hasInstance` 通过准入，独立取值的 JVM 探针返回 null。`Symbol.for`、`Symbol()` 和读取内置 `Symbol` 作为值在已测写法中报错。 | 私有对象键可用受控的唯一对象令牌。有限标签用 `enum`。迭代用 `Iterable<T>`，类型判断用 Java `instanceof` 或 `Class.isInstance`。 |
 | 在运行期替换类或方法的 JS/TS 装饰器 | 通用装饰器能够替换类和方法、变更描述符并注册初始化器。Qin 准入的静态装饰器在编译期生成已知结构。 | 只需元数据时用 Java 注解。需要行为时用注解处理器生成代码、手写包装类，或使用 Java 框架明确提供的 AOP。注解本身只描述元数据。 |
 
 ```java
@@ -181,14 +181,14 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 
 ## 9. 编译器当前的拒绝覆盖
 
-2026-12-01，JVM 拒绝专项的 38 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
+2026-12-01，JVM 拒绝专项的 43 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
 
 | 形态 | 已登记诊断或状态 |
 | --- | --- |
 | `async`、`await`、`undefined`、`void` 值表达式 | `QIN_UNSUPPORTED_ASYNC`、`QIN_UNSUPPORTED_AWAIT`、`QIN_UNSUPPORTED_UNDEFINED`、`QIN_UNSUPPORTED_VOID_EXPRESSION`。同步和 null-only 两个专项已执行通过。 |
 | 动态 `import()`、`import.meta`、顶层 `await` | 样例得到 `ESM3001`、`QIN_JS_UNSUPPORTED_IMPORT_META`、`QIN_JS_UNSUPPORTED_TOP_LEVEL_AWAIT`。 |
 | `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。由运行时值决定的键及跨模块转发仍需单独验收。 |
-| 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、弱引用家族的四种内置构造、`function*`、进阶 Symbol 和内置 `Intl` 的引用。其他形态以校验器与逐项测试为准。 |
+| 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、弱引用家族的四种内置构造、`function*`、类与对象的生成器方法、进阶 Symbol 和内置 `Intl` 的引用。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` / `defineProperties` | 内置方法的纯属性标志字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。简单 `value` 和已有 getter 路径通过执行测试，包括从 getter 访问接收者的方法。动态描述符和完整的变更、继承与枚举契约仍在已验收范围之外。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
 | Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断覆盖 `globalThis.name`、`globalThis['name']` 及已测的常量字符串拼接键。此前 12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。运行时值决定的全局键仍待验收。 |

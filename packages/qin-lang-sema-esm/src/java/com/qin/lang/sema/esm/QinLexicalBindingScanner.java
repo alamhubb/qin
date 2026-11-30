@@ -220,7 +220,16 @@ final class QinLexicalBindingScanner {
         return children(node).stream().filter(child -> !(child instanceof StaticBlock)).anyMatch(this::declaresVar);
     }
 
-    private List<AstNode> children(AstNode node) {
+    static AstNode firstMatchingSyntax(AstNode node, Predicate<AstNode> predicate) {
+        if (node == null || predicate.test(node)) return node;
+        for (AstNode child : children(node)) {
+            AstNode match = firstMatchingSyntax(child, predicate);
+            if (match != null) return match;
+        }
+        return null;
+    }
+
+    private static List<AstNode> children(AstNode node) {
         List<AstNode> result = new ArrayList<>();
         if (node == null || !node.getClass().isRecord()) return result;
         for (RecordComponent component : node.getClass().getRecordComponents()) {

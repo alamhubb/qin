@@ -60,8 +60,22 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
                 "QIN_JS_UNSUPPORTED_WEAK_REF");
         expectJvmError(source, "const localization = Intl;", "QIN_JS_UNSUPPORTED_INTL");
         expectJvmError(source, "globalThis['In' + 'tl'].Collator();", "QIN_JS_UNSUPPORTED_INTL");
+        expectJvmError(source, "class Source { *items() {} }", "QIN_JS_UNSUPPORTED_GENERATOR");
+        expectJvmError(source, "const source = { *items() { yield 1; } };", "QIN_JS_UNSUPPORTED_GENERATOR");
+        expectJvmError(source, "const intern = Symbol; intern('key');", "QIN_JS_UNSUPPORTED_SYMBOL");
+        expectJvmError(source, "Symbol['f' + 'or']('key');", "QIN_JS_UNSUPPORTED_SYMBOL");
+        expectJvmError(source, "globalThis.Symbol.for('key');", "QIN_JS_UNSUPPORTED_SYMBOL");
+        assertAllowedSymbolMembers(project, source);
         assertLocalBindings(project, source);
-        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 38 rejections and local binding checks.");
+        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 43 rejections and local binding checks.");
+    }
+
+    private static void assertAllowedSymbolMembers(Path root, Path source) throws Exception {
+        Files.writeString(source, """
+                const admitted = Symbol['hasInstance'];
+                export const result = Symbol.iterator !== null && Symbol.iterator === Symbol['iterator'];
+                """);
+        assertJvmResult(root, source, "SymbolMembers", true);
     }
 
     private static void assertLocalBindings(Path root, Path source) throws Exception {
@@ -72,12 +86,17 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
                 const Reflect = { value: 4 };
                 const WeakMap = { value: 0 };
                 const Intl = { value: 0 };
+                const Symbol = { for: value => value };
                 const globalThis = { Proxy: 5 };
                 export const result = eval(0) + Function(0) + Proxy.value + Reflect.value + globalThis.Proxy
-                  + WeakMap.value + Intl.value;
+                  + WeakMap.value + Intl.value === 15 && Symbol.for('local') === 'local';
                 """);
-        QinBuildRequest request = new QinBuildRequest(root, source, QinBuildTarget.JVM, "probe.LocalFeatureNames",
-                root.resolve("local-classes"), root.resolve("app.js"), false);
+        assertJvmResult(root, source, "LocalFeatureNames", true);
+    }
+
+    private static void assertJvmResult(Path root, Path source, String entryName, boolean expected) throws Exception {
+        QinBuildRequest request = new QinBuildRequest(root, source, QinBuildTarget.JVM, "probe." + entryName,
+                root.resolve(entryName + "-classes"), root.resolve("app.js"), false);
         QinBuildResult build = new QinBuildCoordinator().build(request);
         if (!Files.isRegularFile(build.classFile())) {
             throw new IllegalStateException("Expected JVM class output for local bindings");
@@ -85,8 +104,8 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         try (var loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
                 QinEsmRuntimeFeatureCompileErrorTestMain.class.getClassLoader())) {
             Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
-            if (!(result instanceof Number number) || number.intValue() != 15) {
-                throw new IllegalStateException("Unexpected result for local bindings: " + result);
+            if (!Boolean.valueOf(expected).equals(result)) {
+                throw new IllegalStateException("Unexpected result for " + entryName + ": " + result);
             }
         }
     }
