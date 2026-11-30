@@ -9259,6 +9259,13 @@ public class QinJsBackend implements QinIrCodeBackend {
             return;
         }
         if (expression instanceof QinIrBuiltinCallExpression builtinCallExpression) {
+            if ("Global".equals(builtinCallExpression.receiverName())
+                    && "__qin_conditional__".equals(builtinCallExpression.methodName())
+                    && builtinCallExpression.arguments().size() == 3) {
+                emitIfExpression(js, new QinIrIfExpression(builtinCallExpression.arguments().get(0),
+                        builtinCallExpression.arguments().get(1), builtinCallExpression.arguments().get(2)));
+                return;
+            }
             if (isStringConcatExpression(builtinCallExpression)) {
                 emitStringConcatExpression(js, builtinCallExpression);
                 return;

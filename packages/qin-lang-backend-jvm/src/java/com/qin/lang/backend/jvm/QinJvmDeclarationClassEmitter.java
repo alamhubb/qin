@@ -1579,6 +1579,14 @@ public final class QinJvmDeclarationClassEmitter {
         if (expression == null) {
             return;
         }
+        if (expression instanceof QinIrLetExpression let) {
+            for (QinIrLocalVariableDeclaration declaration : let.localDeclarations()) {
+                collectFunctionDefinitionHelpers(declaration.initializer(), helpersByDefinition);
+            }
+            collectFunctionDefinitionHelpersFromExpressions(let.leadingExpressions(), helpersByDefinition);
+            collectFunctionDefinitionHelpers(let.resultExpression(), helpersByDefinition);
+            return;
+        }
         if (expression instanceof QinIrOptionalCallExpression call) {
             collectFunctionDefinitionHelpers(call.callee(), helpersByDefinition);
             collectFunctionDefinitionHelpersFromExpressions(call.arguments(), helpersByDefinition);
@@ -4027,6 +4035,24 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrExpression expression) {
+        if (expression instanceof QinIrLetExpression let) {
+            LocalFrame scopedFrame = localFrame.child();
+            for (QinIrLocalVariableDeclaration declaration : let.localDeclarations()) {
+                QinIrTypeRef actualType = emitDeclarationExpression(code, ownerDeclaration, method,
+                        declarationIndex, scopedFrame, declaration.initializer());
+                QinIrTypeRef type = declaration.declaredType() == null ? actualType : declaration.declaredType();
+                coerceValueForTargetType(code, actualType, type);
+                LocalBinding binding = scopedFrame.declare(declaration.name(), type);
+                storeLocalForType(code, type, binding.localSlot(), binding.name());
+            }
+            for (QinIrExpression leading : let.leadingExpressions()) {
+                QinIrTypeRef type = emitDeclarationExpression(code, ownerDeclaration, method,
+                        declarationIndex, scopedFrame, leading);
+                discardExpressionResult(code, type);
+            }
+            return emitDeclarationExpression(code, ownerDeclaration, method,
+                    declarationIndex, scopedFrame, let.resultExpression());
+        }
         if (expression instanceof QinIrOptionalCallExpression call) {
             return emitNullSafeAccess(code, ownerDeclaration, method, declarationIndex,
                     localFrame, call.callee(), callee -> {
@@ -11397,6 +11423,10 @@ public final class QinJvmDeclarationClassEmitter {
             QinIrExpression branchExpression,
             QinIrTypeRef actualType,
             QinIrTypeRef resultType) {
+        if (actualType.kind() == QinIrTypeKind.VOID && isReferenceStorageType(resultType)) {
+            code.aconst_null();
+            return;
+        }
         if (isNullOrUndefinedLiteral(branchExpression) && isReferenceStorageType(resultType)) {
             return;
         }
@@ -13447,6 +13477,17 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrExpression expression) {
+        if (expression instanceof QinIrLetExpression let) {
+            LocalFrame scopedFrame = localFrame.child();
+            for (QinIrLocalVariableDeclaration declaration : let.localDeclarations()) {
+                QinIrTypeRef type = declaration.declaredType() == null
+                        ? inferDeclarationExpressionType(ownerDeclaration, method, declarationIndex,
+                                scopedFrame, declaration.initializer()) : declaration.declaredType();
+                scopedFrame.declare(declaration.name(), type);
+            }
+            return inferDeclarationExpressionType(ownerDeclaration, method, declarationIndex,
+                    scopedFrame, let.resultExpression());
+        }
         if (expression instanceof QinIrOptionalCallExpression) {
             return QinIrTypeRef.classType("java.lang.Object");
         }

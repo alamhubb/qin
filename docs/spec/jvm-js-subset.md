@@ -30,7 +30,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | 里程碑 | 权重 | 完成门槛 | 当前证据及状态 |
 | --- | --- | --- | --- |
 | 同步及 null-only 源码边界 | 10% | JVM 与浏览器 Qin 入口拒绝 async/await/undefined，保留普通同名属性和 void 返回类型 | 已验收，`QinSynchronousSyntaxSmokeTestMain`、`QinNullOnlySyntaxSmokeTestMain` |
-| 基础语法与控制流 | 15% | 附件常用语法逐项覆盖，函数模型和声明方法的可选访问、控制流均实际执行 | 51 项核心样例、声明属性可选链 9 项及可选索引/接收者调用 16 项通过，可空函数调用 15 项通过，连续链待补 |
+| 基础语法与控制流 | 15% | 附件常用语法逐项覆盖，函数模型和声明方法的可选访问、控制流均实际执行 | 51 项核心样例、声明属性可选链 9 项及可选索引/接收者调用 16 项通过，可空函数调用 15 项、连续链 33 项通过，类型化回调返回值待补 |
 | 类型及 JVM 类结构 | 15% | 类型标注、别名、泛型、继承、真实接口及实现、可空服务样例通过 | 真实接口、继承、属性、构造器参数属性及可空服务通过，泛型与跨模块类型待补 |
 | 静态模块 | 10% | 命名、默认、别名、跨模块类型、再导出及 JSON 导入覆盖同行和分行声明 | 分行 JSON 属性导入通过，同行声明及 JSON 再导出待补 |
 | 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 核心样例、Set 七方法、Map null entries、JSON 组合调用通过，边界账本待补 |
@@ -62,7 +62,11 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 `QinDeclaredOptionalPropertySmokeTestMain` 验证声明类的方法中 `receiver?.property` 在空值时返回 `null`，对接收者仅求值一次，并保留数字零和布尔 false。数值和布尔字段的可选访问使用 JVM 包装类型承载空值。嵌套可选属性访问及字符串 length 已有执行证据。
 
-`QinDeclaredOptionalInvocationSmokeTestMain` 验证声明方法中的 `receiver?.[index]` 和 `receiver?.method(args)`。接收者仅求值一次，空值分支跳过索引和参数表达式。返回值保留 null、0、false，可与 `??` 组合，无返回值方法的可选调用产生 null。测试通过正常构建入口加载 `.class` 并断言 16 项结果，同时检查 JavaScript 后端保留可选操作及空值归一。`QinDeclaredOptionalCallableSmokeTestMain` 进一步验证 `fn?.()`、`receiver.method?.()`、可空函数属性及与可选接收者组合。15 项 `.class` 执行断言覆盖空值、数字零、返回 null、调用语句、对象属性值、接收者绑定和参数惰性。含普通后续访问的连续链仍需验收。
+`QinDeclaredOptionalInvocationSmokeTestMain` 验证声明方法中的 `receiver?.[index]` 和 `receiver?.method(args)`。接收者仅求值一次，空值分支跳过索引和参数表达式。返回值保留 null、0、false，可与 `??` 组合，无返回值方法的可选调用产生 null。测试通过正常构建入口加载 `.class` 并断言 16 项结果，同时检查 JavaScript 后端保留可选操作及空值归一。`QinDeclaredOptionalCallableSmokeTestMain` 进一步验证 `fn?.()`、`receiver.method?.()`、可空函数属性及与可选接收者组合。15 项 `.class` 执行断言覆盖空值、数字零、返回 null、调用语句、对象属性值、接收者绑定和参数惰性。
+
+`QinDeclaredOptionalChainSmokeTestMain` 通过 33 项 `.class` 断言验收 `receiver?.name.length`、可选方法后的普通属性、可选索引后的普通属性及多个可选步骤。空接收者跳过整段连续链和其中的参数、索引副作用，接收者只求值一次，0、false 和 void-to-null 结果得到保留。括号结束连续链，`(receiver?.name).length` 在空值时抛异常，非空接收者的普通后续 null 属性也抛异常。测试覆盖生成临时名与源码模块变量、参数的冲突。JavaScript 条件输出使用惰性三元表达式，生成源码经过 Qin 正常模块编译入口执行，未选择分支中的 null 属性访问被跳过。
+
+类型化回调 `callback?.().name` 的返回类型仍会丢失，后续固定字段访问因此被严格 JVM 诊断拒绝。声明方法中 boolean 的普通 `toString()` 也有待补齐。这两项保留为后续类型与内置方法验收缺口。
 
 默认参数当前在 JVM 中以 `null` 触发默认值。其与前端输出的统一、集合全部方法及 Java 互操作的空值验收仍需逐项完成。
 

@@ -28,6 +28,7 @@ import com.qin.lang.ir.QinIrJavaClassLiteralExpression;
 import com.qin.lang.ir.QinIrJavaNewExpression;
 import com.qin.lang.ir.QinIrLocalDeclarationStatement;
 import com.qin.lang.ir.QinIrLocalVariableDeclaration;
+import com.qin.lang.ir.QinIrLetExpression;
 import com.qin.lang.ir.QinIrMemberAccessExpression;
 import com.qin.lang.ir.QinIrMethodDeclaration;
 import com.qin.lang.ir.QinIrNullLiteral;
@@ -146,6 +147,7 @@ final class QinDeclarationIrLowerer {
     private boolean currentDeclarationStatic;
     private Map<String, QinIrTypeRef> currentDeclarationValueTypes = Map.of();
     private int syntheticForOfItemCounter;
+    private int optionalChainCounter;
 
     QinDeclarationIrLowerer(QinSlimeFrontendAdapter adapter) {
         this.adapter = Objects.requireNonNull(adapter, "adapter cannot be null");
@@ -6061,6 +6063,7 @@ final class QinDeclarationIrLowerer {
                 || lowered instanceof QinIrSuperMethodCallExpression
                 || lowered instanceof QinIrUpdateExpression
                 || lowered instanceof QinIrSequenceExpression
+                || lowered instanceof QinIrLetExpression
                 || lowered instanceof QinIrNullLiteral) {
             return lowered;
         }
@@ -6601,6 +6604,13 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             DeclarationClassContext classContext,
             Map<String, QinIrExpression> locals) {
+        DeclarationOptionalChainStep optionalStep = expressionAst instanceof MemberExpression member
+                ? findDeclarationOptionalChainStep(member.object())
+                : expressionAst instanceof CallExpression call ? findDeclarationOptionalChainStep(call.callee()) : null;
+        if (optionalStep != null) {
+            DeclarationOptionalChainStep chain = findDeclarationOptionalChainStep((Expression) expressionAst);
+            return lowerDeclarationOptionalChain((Expression) expressionAst, chain, javaImportLookup, classContext, locals);
+        }
         if (expressionAst instanceof ParenthesizedExpression parenthesizedExpression) {
             return lowerDeclarationExpression(parenthesizedExpression.expression(), javaImportLookup, classContext, locals);
         }
@@ -7314,6 +7324,7 @@ final class QinDeclarationIrLowerer {
                 || value instanceof QinIrStaticMethodCallExpression
                 || value instanceof QinIrBuiltinCallExpression
                 || value instanceof QinIrShortCircuitExpression
+                || value instanceof QinIrLetExpression
                 || value instanceof QinIrArrayLiteral
                 || value instanceof QinIrObjectLiteral) {
             return;
@@ -7387,6 +7398,62 @@ final class QinDeclarationIrLowerer {
         QinIrExpression left = lowerDeclarationExpression(leftAst, javaImportLookup, classContext, locals);
         QinIrExpression right = lowerDeclarationExpression(rightAst, javaImportLookup, classContext, locals);
         return new QinIrShortCircuitExpression(left, operator, right);
+    }
+
+    private record DeclarationOptionalChainStep(
+            Expression receiver,
+            java.util.function.Function<Expression, Expression> rebuild) {
+    }
+
+    private DeclarationOptionalChainStep findDeclarationOptionalChainStep(Expression expression) {
+        if (expression instanceof MemberExpression member) {
+            DeclarationOptionalChainStep inner = findDeclarationOptionalChainStep(member.object());
+            if (inner != null) {
+                return new DeclarationOptionalChainStep(inner.receiver(), replacement -> new MemberExpression(
+                        inner.rebuild().apply(replacement), member.property(), member.computed(), member.optional(), member.location()));
+            }
+            if (member.optional()) {
+                return new DeclarationOptionalChainStep(member.object(), replacement -> new MemberExpression(
+                        replacement, member.property(), member.computed(), false, member.location()));
+            }
+        } else if (expression instanceof CallExpression call) {
+            DeclarationOptionalChainStep inner = findDeclarationOptionalChainStep(call.callee());
+            if (inner != null) {
+                return new DeclarationOptionalChainStep(inner.receiver(), replacement -> new CallExpression(
+                        inner.rebuild().apply(replacement), call.arguments(), call.optional(), call.typeParameters(), call.location()));
+            }
+            if (call.optional()) {
+                return new DeclarationOptionalChainStep(call.callee(), replacement -> new CallExpression(
+                        replacement, call.arguments(), false, call.typeParameters(), call.location()));
+            }
+        }
+        return null;
+    }
+
+    private QinIrExpression lowerDeclarationOptionalChain(
+            Expression expression,
+            DeclarationOptionalChainStep step,
+            Map<String, String> javaImportLookup,
+            DeclarationClassContext classContext,
+            Map<String, QinIrExpression> locals) {
+        QinIrExpression receiver = lowerDeclarationExpression(step.receiver(), javaImportLookup, classContext, locals);
+        Set<String> referencedNames = new LinkedHashSet<>();
+        collectStaticFunctionReferences(expression, Set.of(), referencedNames);
+        String receiverName;
+        do {
+            receiverName = "__qin_optional_chain_" + optionalChainCounter++;
+        } while (referencedNames.contains(receiverName) || locals.containsKey(receiverName)
+                || currentDeclarationValueTypes.containsKey(receiverName));
+        QinIrIdentifierReference reference = new QinIrIdentifierReference(receiverName);
+        Map<String, QinIrExpression> scopedLocals = new LinkedHashMap<>(locals);
+        scopedLocals.put(receiverName, reference);
+        QinIrExpression value = lowerDeclarationExpression(
+                step.rebuild().apply(new Identifier(receiverName, null)), javaImportLookup, classContext, scopedLocals);
+        QinIrExpression isEmpty = new QinIrBuiltinCallExpression("Global", "__qin_binary__",
+                List.of(new QinIrStringLiteral("==="), reference, new QinIrNullLiteral()));
+        QinIrExpression result = new QinIrBuiltinCallExpression("Global", "__qin_conditional__",
+                List.of(isEmpty, new QinIrNullLiteral(), value));
+        return new QinIrLetExpression(List.of(new QinIrLocalVariableDeclaration(receiverName, receiver)), List.of(), result);
     }
 
     private QinIrBuiltinCallExpression lowerDeclarationConditionalExpression(
