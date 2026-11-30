@@ -1888,7 +1888,7 @@ public class QinJsBackend implements QinIrCodeBackend {
                     return String(value).charAt(Number(index));
                   },
                   substring(value, start, end) {
-                    return String(value).substring(Number(start), end == null ? undefined : Number(end));
+                    return String(value).substring(Number(start), end == null ? String(value).length : Number(end));
                   },
                   getBytes(value, _charset) {
                     const text = String(value);
@@ -2034,7 +2034,7 @@ public class QinJsBackend implements QinIrCodeBackend {
                   },
                   valueOf(value) { return value; },
                   parseInt(value, radix) {
-                    return parseInt(value, radix === undefined ? 10 : radix);
+                    return parseInt(value, radix == null ? 10 : radix);
                   }
                 };
                 """);
@@ -2131,10 +2131,10 @@ public class QinJsBackend implements QinIrCodeBackend {
                   },
                   valueOf(value) { return value; },
                   parseLong(value, radix) {
-                    return parseInt(value, radix === undefined ? 10 : radix);
+                    return parseInt(value, radix == null ? 10 : radix);
                   },
                   toString(value, radix) {
-                    return value.toString(radix === undefined ? 10 : radix);
+                    return value.toString(radix == null ? 10 : radix);
                   }
                 };
                 """);
@@ -3873,7 +3873,7 @@ public class QinJsBackend implements QinIrCodeBackend {
                     if (items == null) {
                       return;
                     }
-                    if (fromIndex === undefined && toIndex === undefined) {
+                    if (fromIndex == null && toIndex == null) {
                       items.sort();
                       return;
                     }
@@ -4557,9 +4557,9 @@ public class QinJsBackend implements QinIrCodeBackend {
                     }
                     return defaultValue;
                   },
-                  toString(value, nullDefault) {
+                  toString(value, ...nullDefaults) {
                     if (value == null) {
-                      return nullDefault === undefined ? "null" : nullDefault;
+                      return nullDefaults.length === 0 ? "null" : nullDefaults[0];
                     }
                     return String(value);
                   }

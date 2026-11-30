@@ -66,6 +66,10 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 默认参数当前在 JVM 中以 `null` 触发默认值。其与前端输出的统一、集合全部方法及 Java 互操作的空值验收仍需逐项完成。
 
+Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects.toString 使用 null-only 可接受的值表达式。Objects.toString 使用剩余参数保留单参重载与显式 null 默认值的差别。`QinJsBackendJavaObjectsSmokeTestMain` 检查 String/Integer/Long/Arrays/Objects 生成源码通过 null-only AST 校验，并实际执行默认值、显式 null、isNull/nonNull 的结果。
+
+扩展 Java-to-JS 回归仍有独立缺口。`QinJavaAstJsBackendMethodCallSmokeTestMain` 在补充 Subhuti 运行时依赖后暴露生成 record 字段声明丢失，`QinJsBackendJavaArraysSmokeTestMain` 暴露 Arrays.stream 重载歧义，StringBuilder 测试的构造输出断言也待核对。这些入口尚未计入完整验收。
+
 ## Core Rules
 
 ### ESM-first, `.class`-feasible subset

@@ -1,6 +1,8 @@
 package com.qin.runtime.core;
 
 import com.qin.lang.backend.js.QinJsBackend;
+import com.qin.lang.sema.esm.QinSourceSyntaxValidator;
+import com.qin.parser.QinParserFacade;
 import com.qin.lang.ir.QinIrConstDeclaration;
 import com.qin.lang.ir.QinIrJavaImport;
 import com.qin.lang.ir.QinIrNullLiteral;
@@ -18,6 +20,7 @@ public final class QinJsBackendJavaObjectsSmokeTestMain {
     }
 
     public static void main(String[] args) throws Exception {
+        verifyNullOnlyGeneratedHelpers();
         QinIrProgram program = new QinIrProgram(
                 List.of(
                         new QinIrConstDeclaration(
@@ -34,6 +37,13 @@ public final class QinJsBackendJavaObjectsSmokeTestMain {
                                         "java.util.Objects",
                                         "toString",
                                         List.of(new QinIrNullLiteral(), new QinIrStringLiteral("empty")))),
+                        new QinIrConstDeclaration(
+                                "nullFallback",
+                                new QinIrStaticMethodCallExpression(
+                                        "Objects",
+                                        "java.util.Objects",
+                                        "toString",
+                                        List.of(new QinIrNullLiteral(), new QinIrNullLiteral()))),
                         new QinIrConstDeclaration(
                                 "present",
                                 new QinIrStaticMethodCallExpression(
@@ -75,9 +85,9 @@ public final class QinJsBackendJavaObjectsSmokeTestMain {
                 StandardCharsets.UTF_8);
         Object result = new QinJsPackageRunner().runModuleSource(
                 root,
-                generated + "\n[value, fallback, present, missing].join(\":\");\n",
+                generated + "\n[value, fallback, present, missing, nullFallback === null].join(\":\");\n",
                 "js_backend_objects");
-        if (!"null:empty:true:true".equals(result)) {
+        if (!"null:empty:true:true:true".equals(result)) {
             throw new IllegalStateException("Expected generated Objects.toString fallback empty, got: " + result);
         }
         System.out.println("QinJsBackendJavaObjectsSmokeTestMain OK");
@@ -87,5 +97,20 @@ public final class QinJsBackendJavaObjectsSmokeTestMain {
         if (!condition) {
             throw new IllegalStateException("Expected " + label);
         }
+    }
+
+    private static void verifyNullOnlyGeneratedHelpers() {
+        List<QinIrJavaImport> imports = List.of(
+                new QinIrJavaImport("java:java.lang", "String", "JavaString", "java.lang.String"),
+                new QinIrJavaImport("java:java.lang", "Integer", "Integer", "java.lang.Integer"),
+                new QinIrJavaImport("java:java.lang", "Long", "Long", "java.lang.Long"),
+                new QinIrJavaImport("java:java.util", "Arrays", "Arrays", "java.util.Arrays"),
+                new QinIrJavaImport("java:java.util", "Objects", "Objects", "java.util.Objects"));
+        QinIrProgram helpers = new QinIrProgram(List.of(), List.of(), List.of(), List.of(), imports,
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        String generated = new QinJsBackend().compileProgram(helpers);
+        var diagnostics = new QinSourceSyntaxValidator().diagnostics(Path.of("generated-helpers.js"),
+                new QinParserFacade().parseSource(generated).requireProgram());
+        require(diagnostics.isEmpty(), "null-only generated helpers " + diagnostics);
     }
 }
