@@ -142,8 +142,9 @@ public final class QinLinkedModuleSourceEmitter {
             }
 
             ModuleParsed parsed = parsedModules.get(module.file());
-            Map<String, String> importedTypeNames = collectImportedTypeNames(parsed, parsedModules);
-            Map<String, TypeAliasImport> importedTypeAliases = collectImportedTypeAliases(parsed, parsedModules);
+            ImportedTypes importedTypes = collectImportedTypes(parsed, parsedModules);
+            Map<String, String> importedTypeNames = importedTypes.nominalTypes();
+            Map<String, TypeAliasImport> importedTypeAliases = importedTypes.aliases();
             List<String> importAliases = emitImportAliases(
                     parsed,
                     parsedModules,
@@ -1853,28 +1854,58 @@ public final class QinLinkedModuleSourceEmitter {
         return "__qesm_bind_" + slotExpr.replaceAll("[^A-Za-z0-9_$]", "_");
     }
 
-    private Map<String, String> collectImportedTypeNames(
-            ModuleParsed module,
-            Map<Path, ModuleParsed> parsedModules) {
-        Map<String, String> names = new LinkedHashMap<>();
+    private ImportedTypes collectImportedTypes(ModuleParsed module, Map<Path, ModuleParsed> parsedModules) {
+        ImportedTypes types = new ImportedTypes(new LinkedHashMap<>(), new LinkedHashMap<>());
         for (ParsedImport binding : module.imports()) {
-            if (binding.kind() != ImportKind.NAMED || binding.resolvedModule() == null) {
+            if (binding.resolvedModule() == null) {
                 continue;
             }
-            ExportResolution resolution = resolveExportName(binding.resolvedModule(), binding.importedName(),
-                    parsedModules, new HashSet<>(), 0, true);
-            if (!resolution.exists() || resolution.isAmbiguous()) {
-                continue;
-            }
-            ModuleParsed owner = parsedModules.get(resolution.owner());
-            for (ParsedExport exported : owner.exports()) {
-                if (exported.exportName().equals(resolution.exportName())
-                        && owner.declaredTypes().containsKey(exported.localName())) {
-                    names.put(binding.localName(), exported.localName());
-                }
+            switch (binding.kind()) {
+                case NAMESPACE -> collectNamespaceTypes(binding.resolvedModule(), binding.localName(),
+                        parsedModules, types, new HashSet<>());
+                case NAMED, DEFAULT -> collectExportedType(binding.resolvedModule(), binding.importedName(),
+                        binding.localName(), parsedModules, types, new HashSet<>());
+                case SIDE_EFFECT -> { }
             }
         }
-        return names;
+        return types;
+    }
+
+    private void collectNamespaceTypes(
+            Path moduleFile, String prefix, Map<Path, ModuleParsed> parsedModules,
+            ImportedTypes types, Set<Path> visiting) {
+        if (visiting.size() >= MAX_EXPORT_RESOLUTION_DEPTH || !visiting.add(moduleFile)) {
+            return;
+        }
+        try {
+            for (String name : resolveExportedNames(moduleFile, parsedModules, new HashSet<>(), 0, true)) {
+                collectExportedType(moduleFile, name, prefix + "." + name, parsedModules, types, visiting);
+            }
+        } finally {
+            visiting.remove(moduleFile);
+        }
+    }
+
+    private void collectExportedType(
+            Path moduleFile, String name, String localName, Map<Path, ModuleParsed> parsedModules,
+            ImportedTypes types, Set<Path> visiting) {
+        ExportResolution resolution = resolveExportName(moduleFile, name, parsedModules, new HashSet<>(), 0, true);
+        if (!resolution.exists() || resolution.isAmbiguous()) {
+            return;
+        }
+        ModuleParsed owner = parsedModules.get(resolution.owner());
+        for (ParsedExport exported : owner.exports()) {
+            if (!exported.exportName().equals(resolution.exportName())) {
+                continue;
+            }
+            if (exported.kind() == ExportKind.RE_EXPORT_NAMESPACE && exported.resolvedModule() != null) {
+                collectNamespaceTypes(exported.resolvedModule(), localName, parsedModules, types, visiting);
+            } else if (owner.declaredTypes().containsKey(exported.localName())) {
+                types.nominalTypes().put(localName, exported.localName());
+            } else if (owner.typeAliasNames().contains(exported.localName())) {
+                types.aliases().put(localName, new TypeAliasImport(owner.sourceFile(), exported.localName()));
+            }
+        }
     }
 
     private boolean isImportedInterface(ParsedImport binding, Map<Path, ModuleParsed> parsedModules) {
@@ -1886,21 +1917,6 @@ public final class QinLinkedModuleSourceEmitter {
         ModuleParsed owner = parsedModules.get(resolution.owner());
         return owner.exports().stream().anyMatch(exported -> exported.exportName().equals(resolution.exportName())
                 && Boolean.TRUE.equals(owner.declaredTypes().get(exported.localName())));
-    }
-
-    private Map<String, TypeAliasImport> collectImportedTypeAliases(
-            ModuleParsed module, Map<Path, ModuleParsed> parsedModules) {
-        Map<String, TypeAliasImport> aliases = new LinkedHashMap<>();
-        for (ParsedImport binding : module.imports()) {
-            if (binding.kind() != ImportKind.NAMED || binding.resolvedModule() == null) {
-                continue;
-            }
-            TypeAliasImport alias = resolveExportedTypeAlias(binding.resolvedModule(), binding.importedName(), parsedModules);
-            if (alias != null) {
-                aliases.put(binding.localName(), alias);
-            }
-        }
-        return aliases;
     }
 
     private TypeAliasImport resolveExportedTypeAlias(
@@ -2219,6 +2235,15 @@ public final class QinLinkedModuleSourceEmitter {
             Map<Path, ModuleParsed> parsedModules,
             Set<Path> visiting,
             int depth) {
+        return resolveExportedNames(moduleFile, parsedModules, visiting, depth, false);
+    }
+
+    private List<String> resolveExportedNames(
+            Path moduleFile,
+            Map<Path, ModuleParsed> parsedModules,
+            Set<Path> visiting,
+            int depth,
+            boolean includeTypes) {
         if (moduleFile == null || depth > MAX_EXPORT_RESOLUTION_DEPTH) {
             return List.of();
         }
@@ -2233,7 +2258,7 @@ public final class QinLinkedModuleSourceEmitter {
 
         LinkedHashSet<String> names = new LinkedHashSet<>();
         for (ParsedExport parsedExport : module.exports()) {
-            if (parsedExport.typeOnly()) {
+            if (parsedExport.typeOnly() && !includeTypes) {
                 continue;
             }
             if (parsedExport.kind() == ExportKind.RE_EXPORT_ALL) {
@@ -2243,7 +2268,7 @@ public final class QinLinkedModuleSourceEmitter {
         }
 
         for (ParsedExport parsedExport : module.exports()) {
-            if (parsedExport.typeOnly()) {
+            if (parsedExport.typeOnly() && !includeTypes) {
                 continue;
             }
             if (parsedExport.kind() != ExportKind.RE_EXPORT_ALL || parsedExport.resolvedModule() == null) {
@@ -2253,7 +2278,7 @@ public final class QinLinkedModuleSourceEmitter {
                     parsedExport.resolvedModule(),
                     parsedModules,
                     visiting,
-                    depth + 1)) {
+                    depth + 1, includeTypes)) {
                 if ("default".equals(inherited)) {
                     continue;
                 }
@@ -2262,7 +2287,7 @@ public final class QinLinkedModuleSourceEmitter {
                         inherited,
                         parsedModules,
                         new HashSet<>(),
-                        0);
+                        0, includeTypes);
                 if (resolution.exists() && !resolution.isAmbiguous()) {
                     names.add(inherited);
                 }
@@ -3224,6 +3249,9 @@ public final class QinLinkedModuleSourceEmitter {
             String moduleSpecifier,
             Path resolvedModule,
             boolean typeOnly) {
+    }
+
+    private record ImportedTypes(Map<String, String> nominalTypes, Map<String, TypeAliasImport> aliases) {
     }
 
     private record TypeOnlyDeclarationMatch(

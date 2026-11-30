@@ -14,6 +14,7 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
         Files.writeString(root.resolve("model.qin"), """
                 export class User { constructor(public name: string) {} }
                 export interface Repository { find(id: string): User | null; }
+                export type Person = User;
                 export default User;
                 """);
         Files.writeString(root.resolve("type-barrel.qin"),
@@ -22,6 +23,8 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
                 "export { Repository as Store, User as Person } from './model.qin';");
         Files.writeString(root.resolve("star-barrel.qin"), "export * from './model.qin';");
         Files.writeString(root.resolve("type-star-barrel.qin"), "export type * from './model.qin';");
+        Files.writeString(root.resolve("type-namespace-barrel.qin"),
+                "export type * as Model from './model.qin';");
         int cases = 0;
         assertService(root, "inlineType", "import { User, type Repository } from './model.qin';", "Repository");
         cases++;
@@ -53,6 +56,16 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
         assertRejected(root, "starDefault", "import User from './star-barrel.qin'; "
                 + "export const result = new User('bad');", "ESM2003");
         cases++;
+        assertService(root, "typeNamespace", "import { User } from './model.qin'; "
+                + "import type * as Model from './model.qin';", "Model.Repository", "Model.Person");
+        cases++;
+        assertService(root, "typeNamespaceReExport", "import { User } from './model.qin'; "
+                + "import type { Model as Types } from './type-namespace-barrel.qin';",
+                "Types.Repository", "Types.Person");
+        cases++;
+        assertRejected(root, "typeNamespaceAsValue", "import { Model } from './type-namespace-barrel.qin'; "
+                + "export const result = Model.User;", "ESM2003");
+        cases++;
         assertService(root, "classTypeAlias", "import { User } from './model.qin'; "
                 + "import type { Repository } from './model.qin'; "
                 + "import type { User as Person } from './model.qin';", "Repository", "Person");
@@ -68,6 +81,8 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
         Files.writeString(root.resolve("type-only.qin"), "import { System } from 'java:java.lang'; "
                 + "System.setProperty('" + typeSideEffectKey + "', 'executed'); "
                 + "export interface Named { name: string; }");
+        Files.writeString(root.resolve("type-only-side-effect-barrel.qin"),
+                "export type * as Model from './type-only.qin';");
         QinBuildRequest typeRequest = request(root, "typeOnlyDependency", """
                 import type { Named } from './type-only.qin';
                 class Person implements Named { name: string = 'qin'; }
@@ -92,6 +107,20 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
                 typeRequest.sourceFile(), root, "probe.TypeOnlyMemory", "", root.resolve("cache"))),
                 "Type-only dependency disk-cache result");
         require(System.getProperty(typeSideEffectKey) == null, "Disk-cached type-only dependency executed");
+        cases++;
+        QinBuildRequest namespaceRequest = request(root, "typeNamespaceOnlyDependency", """
+                import type { Model } from './type-only-side-effect-barrel.qin';
+                class Person implements Model.Named { name: string = 'qin'; }
+                class Reader { constructor(private person: Model.Named) {} run(): string { return this.person.name; } }
+                export const result = new Reader(new Person()).run() === 'qin';
+                """);
+        new QinBuildCoordinator().build(namespaceRequest);
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {namespaceRequest.classOutputDir().toUri().toURL()},
+                QinCrossModuleInterfaceSmokeTestMain.class.getClassLoader())) {
+            require(Boolean.TRUE.equals(Class.forName(namespaceRequest.className(), true, loader)
+                    .getMethod("run").invoke(null)), "Type namespace dependency emitted-class result");
+        }
+        require(System.getProperty(typeSideEffectKey) == null, "Type namespace dependency executed");
         cases++;
         Files.writeString(root.resolve("type-only.qin"), "export interface Named { name: number; }");
         try {
