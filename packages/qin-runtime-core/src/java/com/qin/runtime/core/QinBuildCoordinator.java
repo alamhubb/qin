@@ -193,7 +193,9 @@ public final class QinBuildCoordinator {
         }
         Map<String, byte[]> declarationClassBytes = classFile.loweredProgram().classDeclarations().isEmpty()
                 ? Map.of()
-                : new QinJvmDeclarationClassEmitter().compileAllClasses(classFile.loweredProgram());
+                : new QinJvmDeclarationClassEmitter().compileAllClassesWithResolvedIndex(
+                        classFile.loweredProgram(), Map.of(),
+                        classFile.moduleIndex() < 0 ? "" : "__qesm_m" + classFile.moduleIndex() + "_e_");
         for (var entry : declarationClassBytes.entrySet()) {
             QinClassFileWriter.writeClassFile(classOutputDir, entry.getKey(), entry.getValue());
         }

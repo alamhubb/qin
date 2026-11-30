@@ -348,7 +348,8 @@ public final class QinInMemoryJvmRunner {
         }
         return new QinJvmDeclarationClassEmitter().compileAllClasses(
                 moduleClassFile.loweredProgram(),
-                declarationIndex);
+                declarationIndex,
+                moduleClassFile.moduleIndex() < 0 ? "" : "__qesm_m" + moduleClassFile.moduleIndex() + "_e_");
     }
 
     private Map<String, QinIrClassDeclaration> collectModuleDeclarationIndex(

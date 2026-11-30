@@ -6610,6 +6610,7 @@ final class QinDeclarationIrLowerer {
             return lowerDeclarationRuntimeFunctionExpression(
                     expressionAst,
                     javaImportLookup,
+                    classContext,
                     locals);
         }
         if (expressionAst instanceof com.slime.ast.nodes.expressions.ArrayExpression arrayExpression) {
@@ -6735,7 +6736,7 @@ final class QinDeclarationIrLowerer {
             return adapter.lowerRuntimeExpression(expressionAst, javaImportLookup, locals);
         }
         if ("FunctionExpression".equals(nodeType) || "ArrowFunctionExpression".equals(nodeType)) {
-            return adapter.lowerRuntimeExpression(expressionAst, javaImportLookup, locals);
+            return lowerDeclarationRuntimeFunctionExpression(expressionAst, javaImportLookup, classContext, locals);
         }
         throw qjsError("QJS2014", "Unsupported declaration return expression: " + nodeType);
     }
@@ -8161,16 +8162,26 @@ final class QinDeclarationIrLowerer {
     private QinIrExpression lowerDeclarationRuntimeFunctionExpression(
             Object functionAst,
             Map<String, String> javaImportLookup,
+            DeclarationClassContext classContext,
             Map<String, QinIrExpression> locals) {
+        Map<String, QinIrExpression> closureBindings = new LinkedHashMap<>();
+        if (classContext != null) {
+            for (var binding : classContext.moduleBindings().entrySet()) {
+                String name = binding.getKey();
+                closureBindings.put(name, new QinIrObjectLiteral(List.of(
+                        new QinIrObjectProperty("__qin_ref_name", new QinIrStringLiteral(name)))));
+            }
+        }
+        closureBindings.putAll(locals);
         QinIrObjectLiteral runtimeDefinition = adapter.lowerRequiredFunctionRuntimeDefinition(
                 functionAst,
                 QinSlimeFrontendAdapter.simpleName(functionAst),
                 javaImportLookup,
-                locals);
+                closureBindings);
         return new QinIrBuiltinCallExpression(
                 "Global",
                 QinParserRuntimeNames.FUNCTION_MAKE_SHIM,
-                List.of(withDeclarationValueClosure(runtimeDefinition, locals)));
+                List.of(withDeclarationValueClosure(runtimeDefinition, closureBindings)));
     }
 
     private QinIrObjectLiteral withDeclarationValueClosure(

@@ -136,6 +136,7 @@ public final class QinJvmDeclarationClassEmitter {
         UNKNOWN
     }
     private Map<String, QinIrExpression> activeModuleConstantInitializers = Map.of();
+    private String activeModuleReferencePrefix = "";
     private Map<String, QinIrClassDeclaration> activeDeclarationIndex = Map.of();
 
     public byte[] compileSingleClass(QinIrProgram program, String fallbackBinaryName) {
@@ -165,15 +166,31 @@ public final class QinJvmDeclarationClassEmitter {
         return compileAllClassesWithResolvedIndex(program, completeDeclarationIndex(externalDeclarationIndex));
     }
 
+    public Map<String, byte[]> compileAllClasses(
+            QinIrProgram program,
+            Map<String, QinIrClassDeclaration> externalDeclarationIndex,
+            String moduleReferencePrefix) {
+        return compileAllClassesWithResolvedIndex(program, completeDeclarationIndex(externalDeclarationIndex), moduleReferencePrefix);
+    }
+
     public Map<String, byte[]> compileAllClassesWithResolvedIndex(
             QinIrProgram program,
             Map<String, QinIrClassDeclaration> externalDeclarationIndex) {
+        return compileAllClassesWithResolvedIndex(program, externalDeclarationIndex, "");
+    }
+
+    public Map<String, byte[]> compileAllClassesWithResolvedIndex(
+            QinIrProgram program,
+            Map<String, QinIrClassDeclaration> externalDeclarationIndex,
+            String moduleReferencePrefix) {
         Objects.requireNonNull(program, "program cannot be null");
         if (program.classDeclarations().isEmpty()) {
             throw new IllegalArgumentException("Expected at least one class declaration");
         }
 
         Map<String, QinIrExpression> previousModuleConstants = activeModuleConstantInitializers;
+        String previousModuleReferencePrefix = activeModuleReferencePrefix;
+        activeModuleReferencePrefix = moduleReferencePrefix;
         activeModuleConstantInitializers = moduleConstantInitializers(program.declarations());
         try {
             List<QinIrClassDeclaration> classDeclarations = completeSyntheticAbstractThisMethods(
@@ -199,6 +216,7 @@ public final class QinJvmDeclarationClassEmitter {
             return Map.copyOf(compiled);
         } finally {
             activeModuleConstantInitializers = previousModuleConstants;
+            activeModuleReferencePrefix = previousModuleReferencePrefix;
         }
     }
 
@@ -9479,13 +9497,19 @@ public final class QinJvmDeclarationClassEmitter {
             Map<String, QinIrClassDeclaration> declarationIndex,
             LocalFrame localFrame,
             QinIrBuiltinCallExpression builtinCallExpression) {
+        QinIrExpression referenceName = builtinCallExpression.arguments().get(0);
+        if (!activeModuleReferencePrefix.isEmpty()
+                && referenceName instanceof QinIrStringLiteral name
+                && !name.value().startsWith("__qesm_m")) {
+            referenceName = new QinIrStringLiteral(activeModuleReferencePrefix + name.value());
+        }
         QinIrTypeRef nameType = emitDeclarationExpression(
                 code,
                 ownerDeclaration,
                 method,
                 declarationIndex,
                 localFrame,
-                builtinCallExpression.arguments().get(0));
+                referenceName);
         boxValueForObjectTarget(code, nameType);
         code.invokestatic(
                 ESM_GLOBAL_DESC,
@@ -12812,7 +12836,12 @@ public final class QinJvmDeclarationClassEmitter {
         for (QinIrObjectProperty property : objectLiteral.properties()) {
             code.dup();
             code.ldc(property.key());
-            emitDeclarationExpressionAsObject(code, ownerDeclaration, method, declarationIndex, localFrame, property.value());
+            QinIrExpression value = property.value();
+            if ("__qin_ref_name".equals(property.key()) && !activeModuleReferencePrefix.isEmpty()
+                    && value instanceof QinIrStringLiteral name && !name.value().startsWith("__qesm_m")) {
+                value = new QinIrStringLiteral(activeModuleReferencePrefix + name.value());
+            }
+            emitDeclarationExpressionAsObject(code, ownerDeclaration, method, declarationIndex, localFrame, value);
             code.invokevirtual(LINKED_HASH_MAP_DESC, "put", MAP_PUT_SIGNATURE);
             code.pop();
         }
