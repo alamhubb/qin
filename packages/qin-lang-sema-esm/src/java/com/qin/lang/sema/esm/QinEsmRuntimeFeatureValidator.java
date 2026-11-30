@@ -3,6 +3,12 @@ package com.qin.lang.sema.esm;
 import com.qin.lang.module.resolver.QinModuleGraph;
 import com.qin.lang.module.resolver.QinModuleSource;
 import com.qin.parser.QinParserFacade;
+import com.slime.ast.AstNode;
+import com.slime.ast.nodes.expressions.CallExpression;
+import com.slime.ast.nodes.expressions.Identifier;
+import com.slime.ast.nodes.expressions.MemberExpression;
+import com.slime.ast.nodes.expressions.NewExpression;
+import com.slime.ast.nodes.expressions.ParenthesizedExpression;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,16 +22,16 @@ import java.util.regex.Pattern;
 public final class QinEsmRuntimeFeatureValidator {
     private static final List<UnsupportedFeatureRule> STRICT_JVM_RULES = List.of(
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\beval\\s*\\("),
+                    null,
                     "QIN_JS_UNSUPPORTED_EVAL",
                     "eval is not supported by the Qin JVM target",
                     "eval(...)",
                     "eval executes source text selected at runtime, so the receiver, binding set, and target lowering cannot be proven before JVM class emission",
                     "eval"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\bnew\\s+Function\\s*\\("),
+                    null,
                     "QIN_JS_UNSUPPORTED_NEW_FUNCTION",
-                    "new Function is not supported by the Qin JVM target",
+                    "dynamic Function construction is not supported by the Qin JVM target",
                     "new Function(...)",
                     "new Function constructs executable source text at runtime and cannot produce a fixed Qin IR or JVM method body during compilation",
                     "Function"),
@@ -37,14 +43,14 @@ public final class QinEsmRuntimeFeatureValidator {
                     "with changes name resolution through runtime object scope, so local bindings and member owners are not statically known",
                     "with"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\bnew\\s+Proxy\\s*\\("),
+                    null,
                     "QIN_JS_UNSUPPORTED_PROXY",
                     "Proxy is not supported by the Qin JVM target",
                     "new Proxy(...)",
                     "Proxy traps replace fixed property, call, construct, and prototype operations with runtime-selected behavior that is not isomorphic to JVM class members",
                     "Proxy"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\bReflect\\s*\\."),
+                    null,
                     "QIN_JS_UNSUPPORTED_REFLECT",
                     "Reflect is not supported by the Qin JVM target",
                     "Reflect.*",
@@ -152,12 +158,14 @@ public final class QinEsmRuntimeFeatureValidator {
             }
         }
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
+            AstNode program = null;
             if (module.source().contains("async") || module.source().contains("await")
                     || module.source().contains("undefined") || module.source().contains("void")
                     || QinSourceSyntaxValidator.hasJvmGlobalCandidate(module.source())
+                    || STRICT_JVM_RULES.stream().anyMatch(rule -> rule.pattern() == null && rule.mayMatch(module.source()))
                     || (runtimeSyntaxFeatures != null && runtimeSyntaxFeatures.hasRegExpCandidate())) {
-                diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(),
-                        new QinParserFacade().parseSource(module.source()).requireProgram(), true));
+                program = new QinParserFacade().parseSource(module.source()).requireProgram();
+                diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(), program, true));
             }
             if (runtimeSyntaxFeatures == null) {
                 runtimeSyntaxFeatures = inspectRuntimeSyntax(module);
@@ -171,7 +179,7 @@ public final class QinEsmRuntimeFeatureValidator {
                         location.line(),
                         location.column()));
             }
-            addStrictJvmFeatureDiagnostics(module, diagnostics);
+            addStrictJvmFeatureDiagnostics(module, program, diagnostics);
         }
     }
 
@@ -372,10 +380,44 @@ public final class QinEsmRuntimeFeatureValidator {
         return Character.isLetterOrDigit(ch) || ch == '_' || ch == '$';
     }
 
-    private void addStrictJvmFeatureDiagnostics(QinModuleSource module, List<QinEsmDiagnostic> diagnostics) {
+    private void addStrictJvmFeatureDiagnostics(QinModuleSource module, AstNode program,
+            List<QinEsmDiagnostic> diagnostics) {
         for (UnsupportedFeatureRule rule : STRICT_JVM_RULES) {
-            addIfMatched(module, diagnostics, rule);
+            String global = rule.pattern() == null ? rule.triggers().getFirst() : null;
+            if (global == null) {
+                addIfMatched(module, diagnostics, rule);
+            } else if (program != null && (rule.mayMatch(module.source()) || module.source().contains("\\u"))) {
+                addDynamicGlobalDiagnostic(module, program, diagnostics, global, rule);
+            }
         }
+    }
+
+    private void addDynamicGlobalDiagnostic(QinModuleSource module, AstNode program,
+            List<QinEsmDiagnostic> diagnostics, String global, UnsupportedFeatureRule rule) {
+        QinLexicalBindingScanner.forEachUnbound(program, global, node -> {
+            AstNode match = switch (node) {
+                case CallExpression call when "eval".equals(global) || "Function".equals(global) ->
+                        matchingIdentifier(call.callee(), global);
+                case NewExpression expression when "Function".equals(global) || "Proxy".equals(global) ->
+                        matchingIdentifier(expression.callee(), global);
+                case MemberExpression member when "Proxy".equals(global) || "Reflect".equals(global) ->
+                        matchingIdentifier(member.object(), global);
+                default -> null;
+            };
+            if (match != null && match.location() != null) {
+                var position = node instanceof NewExpression && node.location() != null
+                        ? node.location().start() : match.location().start();
+                diagnostics.add(new QinEsmDiagnostic(rule.code(), messageFor(module, rule), module.file(),
+                        position.line(), position.column(), staticAdmissionReport(module, rule).orElse(null)));
+            }
+        });
+    }
+
+    private Identifier matchingIdentifier(AstNode node, String name) {
+        while (node instanceof ParenthesizedExpression parens) {
+            node = parens.expression();
+        }
+        return node instanceof Identifier identifier && name.equals(identifier.name()) ? identifier : null;
     }
 
     private boolean isQinOwnedRuntimeSupportModule(QinModuleSource module) {

@@ -29,7 +29,18 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(root.resolve("main/invalid-generator.js"), "QIN_JS_UNSUPPORTED_GENERATOR");
         expectJvmError(root.resolve("main/invalid-symbol.js"), "QIN_JS_UNSUPPORTED_SYMBOL");
         expectJvmError(root.resolve("main/invalid-intl.js"), "QIN_JS_UNSUPPORTED_INTL");
+        Path project = java.nio.file.Files.createTempDirectory("qin-dynamic-jvm-");
+        Path source = java.nio.file.Files.createDirectories(project.resolve("main")).resolve("dynamic.qin");
+        expectJvmError(source, "const value = (eval)('1');", "QIN_JS_UNSUPPORTED_EVAL");
+        expectJvmError(source, "const value = Function('return 1');", "QIN_JS_UNSUPPORTED_NEW_FUNCTION");
+        expectJvmError(source, "const value = Proxy.revocable({}, {});", "QIN_JS_UNSUPPORTED_PROXY");
+        expectJvmError(source, "const value = Reflect['get']({}, 'x');", "QIN_JS_UNSUPPORTED_REFLECT");
         System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed.");
+    }
+
+    private static void expectJvmError(Path sourceFile, String source, String code) throws Exception {
+        java.nio.file.Files.writeString(sourceFile, source);
+        expectJvmError(sourceFile, code);
     }
 
     private static void expectJvmError(Path sourceFile, String code) throws Exception {

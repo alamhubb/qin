@@ -149,6 +149,18 @@ public final class QinEsmRuntimeFeatureParserScanSmokeTestMain {
                 const object = { value: 1 };
                 Object["defineProperties"](object, { value: { enumerable: false } });
                 """);
+        expectNoDiagnostic("""
+                function local(eval, Function, Proxy, Reflect) {
+                    return [eval("x"), Function("x"), new Proxy(null), Reflect.get(null)];
+                }
+                const service = { eval() { return 1; }, Reflect: { get() { return 2; } } };
+                export const result = service.eval() + service.Reflect.get();
+                const text = /eval\\(.*\\)|new Proxy\\(/;
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_EVAL", "const value = (eval)('1');");
+        expectDiagnostic("QIN_JS_UNSUPPORTED_NEW_FUNCTION", "const value = Function('return 1');");
+        expectDiagnostic("QIN_JS_UNSUPPORTED_PROXY", "const value = Proxy.revocable({}, {});");
+        expectDiagnostic("QIN_JS_UNSUPPORTED_REFLECT", "const value = Reflect['get']({}, 'x');");
         System.out.println("QinEsmRuntimeFeatureParserScanSmokeTestMain passed.");
     }
 
