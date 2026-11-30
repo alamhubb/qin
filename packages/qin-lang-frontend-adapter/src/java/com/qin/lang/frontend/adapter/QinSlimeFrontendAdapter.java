@@ -3867,22 +3867,9 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                 List.of(new QinIrStringLiteral("globalThis")));
     }
 
-    private boolean isNonInlineRuntimeBinding(QinIrExpression expression) {
-        if (expression instanceof QinIrJavaNewExpression
-                || expression instanceof QinIrObjectLiteral
-                || expression instanceof QinIrArrayLiteral
-                || expression instanceof QinIrFunctionLiteral
-                || expression instanceof QinIrBuiltinCallExpression
-                || expression instanceof QinIrStaticMethodCallExpression
-                || expression instanceof QinIrMemberAccessExpression
-                || expression instanceof QinIrPropertyAccessExpression
-                || expression instanceof QinIrInstanceMethodCallExpression
-                || expression instanceof QinIrLetExpression
-                || expression instanceof QinIrSequenceExpression
-                || expression instanceof QinIrUpdateExpression) {
-            return true;
-        }
-        return false;
+    private boolean isInlineRuntimeBinding(QinIrExpression expression) {
+        // Initializers describe types, but runtime reads must observe the stored binding.
+        return expression instanceof QinIrJavaClassLiteralExpression;
     }
 
     private QinIrMemberAccessExpression lowerMemberAccessExpression(Object memberExpressionAst) {
@@ -4056,7 +4043,7 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
         }
         if (expressionAst instanceof Identifier identifier) {
             QinIrExpression declarationBinding = declarationLookup.get(identifier.name());
-            if (declarationBinding != null && !isNonInlineRuntimeBinding(declarationBinding)) {
+            if (isInlineRuntimeBinding(declarationBinding)) {
                 return declarationBinding;
             }
             return lowerIdentifierExpression(identifier);
@@ -4154,7 +4141,7 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
         if ("Identifier".equals(nodeType)) {
             String name = extractIdentifierName(expressionAst, "Identifier");
             QinIrExpression declarationBinding = declarationLookup.get(name);
-            if (declarationBinding != null && !isNonInlineRuntimeBinding(declarationBinding)) {
+            if (isInlineRuntimeBinding(declarationBinding)) {
                 return declarationBinding;
             }
             if (isRegexLiteralIdentifier(name)) {

@@ -262,3 +262,20 @@ shadowing, and rejection of an unrelated declared class. Cast-wrapped calls
 must remain valid expression statements. Async, generator and generic function
 return specialization remain outside this metadata rule. The Qin L1
 `test/type-registry.qin` entry verifies the triggering application boundary.
+
+### Runtime reads of top-level bindings
+
+The Qin L1 object-session snapshot regression caught a stale boolean after a
+top-level catch assigned it. Runtime identifier lowering had inlined the
+binding's initializer. That also replayed arithmetic initializers and caused
+const snapshots to follow later assignments. Keep initializer metadata for
+declaration typing, while runtime reads resolve the stored binding. Java class
+literals remain inline class identities.
+
+QinMutableTopLevelBindingSmokeTestMain reproduces the failure through the
+module-class entry with a catch, direct assignment, conditional update,
+arithmetic initializer, const snapshot, null initializer and declaration-class
+reader. The existing top-level try, live-binding, if-export, typed-factory,
+direct-class-import, constructor-field-type and generic-list regressions pass
+with the correction. Qin L1 test/objects.qin verifies the original session
+schema snapshot boundary.
