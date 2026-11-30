@@ -279,3 +279,18 @@ reader. The existing top-level try, live-binding, if-export, typed-factory,
 direct-class-import, constructor-field-type and generic-list regressions pass
 with the correction. Qin L1 test/objects.qin verifies the original session
 schema snapshot boundary.
+
+### Explicit arguments bindings
+
+The runtime-feature gate resolves `arguments` using the parsed AST. Parameters,
+local declarations, destructuring, catch bindings and imports introduce explicit
+bindings. Ordinary nested functions introduce their own implicit arguments
+boundary, while arrows inherit enclosing bindings. Property names and type
+annotations do not read the implicit object. JVM identifier emission and type
+inference resolve explicit locals, parameters and fields before constructing an
+implicit arguments array.
+
+QinEsmRuntimeFeatureParserScanSmokeTestMain covers the admission boundary and
+QinExplicitArgumentsBindingSmokeTestMain compiles and runs typed ArrayList and
+local string bindings through module classes. Mutable top-level bindings,
+direct class imports and Qin L1 test/objects.qin pass with this correction.

@@ -175,6 +175,15 @@ public final class QinEsmRuntimeFeatureValidator {
         if (!rule.mayMatch(source)) {
             return;
         }
+        if ("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT".equals(rule.code())) {
+            var identifier = new QinArgumentsBindingScanner().firstUnbound(source);
+            if (identifier != null) {
+                int[] position = lineCol(source, identifier.location().start().index());
+                diagnostics.add(new QinEsmDiagnostic(rule.code(), messageFor(module, rule), module.file(),
+                        position[0], position[1], staticAdmissionReport(module, rule).orElse(null)));
+            }
+            return;
+        }
         java.util.regex.Matcher matcher = rule.pattern().matcher(source);
         boolean[] codeMask = codeMask(source);
         while (matcher.find()) {

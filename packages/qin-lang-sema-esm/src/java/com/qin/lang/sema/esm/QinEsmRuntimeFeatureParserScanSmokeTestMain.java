@@ -55,6 +55,48 @@ public final class QinEsmRuntimeFeatureParserScanSmokeTestMain {
                 await start();
                 """);
         expectNoDiagnostic("""
+                function explicit(arguments: string): string { return arguments; }
+                function local() { const arguments = 4; return arguments; }
+                function arrowCapture(arguments) { return () => arguments; }
+                function catchBinding() { try {} catch (arguments) { return arguments; } }
+                const arrow = (arguments) => arguments;
+                const named = { arguments: 1 };
+                class Fields { arguments: string; }
+                function destructured({ value: arguments }) { return arguments; }
+                function rest(...arguments) { return arguments; }
+                const arguments = 1;
+                export { arguments as exportedArguments };
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT", """
+                function cast() { return (arguments as any).length; }
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT", """
+                import { arguments as renamed } from "./dep.js";
+                const value = arguments;
+                """);
+        expectNoDiagnostic("""
+                import { value as arguments } from "./dep.js";
+                const result = arguments;
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT", """
+                function explicit(arguments) { return arguments; }
+                function implicit() { return arguments.length; }
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT", """
+                function explicit(arguments) {
+                    return function nested() { return arguments.length; };
+                }
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT", """
+                function scoped() {
+                    { const arguments = 1; }
+                    return arguments.length;
+                }
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT", """
+                function defaults(value = arguments.length) { var arguments = 1; }
+                """);
+        expectNoDiagnostic("""
                 export class PluginCompiler {
                     transform(source) {
                         return /import\\(not-code\\)/.test(source)

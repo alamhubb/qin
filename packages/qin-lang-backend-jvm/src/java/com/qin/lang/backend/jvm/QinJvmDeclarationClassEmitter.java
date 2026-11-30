@@ -4206,7 +4206,11 @@ public final class QinJvmDeclarationClassEmitter {
             code.aconst_null();
             return QinIrTypeRef.classType("java.lang.Object");
         }
-        if ("arguments".equals(identifierReference.name())) {
+        if ("arguments".equals(identifierReference.name())
+                && localFrame.resolve(identifierReference.name()) == null
+                && resolveParameterBinding(method, identifierReference.name()) == null
+                && resolveFieldAccess(ownerDeclaration, identifierReference.name(), declarationIndex) == null
+                && !activeModuleConstantInitializers.containsKey(identifierReference.name())) {
             emitCurrentMethodArgumentsArray(code, method);
             return QinIrTypeRef.classType("java.lang.Object[]");
         }
@@ -13308,7 +13312,10 @@ public final class QinJvmDeclarationClassEmitter {
         if ("undefined".equals(identifierReference.name())) {
             return QinIrTypeRef.classType("java.lang.Object");
         }
-        if ("arguments".equals(identifierReference.name())) {
+        if ("arguments".equals(identifierReference.name())
+                && localFrame.resolve(identifierReference.name()) == null
+                && resolveParameterBinding(method, identifierReference.name()) == null
+                && resolveFieldAccess(ownerDeclaration, identifierReference.name(), declarationIndex) == null) {
             return QinIrTypeRef.classType("java.lang.Object[]");
         }
         LocalBinding localBinding = localFrame.resolve(identifierReference.name());
