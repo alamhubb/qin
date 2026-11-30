@@ -12292,6 +12292,23 @@ public final class JavaEsmGlobal {
         private Object value;
     }
 
+    /** Preserves the original Qin value through a JVM exception table. */
+    public static Throwable __qin_throwable__(Object value) {
+        return value instanceof Throwable throwable ? throwable : new ThrownValue(value);
+    }
+
+    public static Object __qin_caught_value__(Throwable throwable) {
+        return throwable instanceof ThrownValue thrown ? thrown.value() : throwable;
+    }
+
+    public static String __qin_error_property__(Object value, String name) {
+        if (value instanceof Throwable throwable) {
+            return "message".equals(name) ? throwable.getMessage() : throwable.getClass().getSimpleName();
+        }
+        Object field = __qin_member_get__(value, name);
+        return field == null ? null : String.valueOf(field);
+    }
+
     private static final class ThrownValue extends RuntimeException {
         private final Object value;
 

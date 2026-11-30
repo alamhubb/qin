@@ -112,12 +112,58 @@ public final class QinCoreFeatureAcceptanceSmokeTestMain {
                 Map.entry("math-random-range", "(() => { const x = Math.random(); return x >= 0 && x < 1; })()"),
                 Map.entry("math-invalid-rejected", "(() => { try { Math.sqrt(\"no\"); return false; } catch (error) { return error.message.includes(\"numeric value\"); } })()"),
                 Map.entry("error-kinds", "(() => { try { throw new RangeError(\"bounds\"); } catch (error) { return error.name === \"RangeError\" && error.message === \"bounds\"; } })()"),
+                Map.entry("statement-class-control-flow", "new Control().compute() === 28"),
+                Map.entry("statement-class-qin-error", "new Control().error() === \"TypeError: bad\""),
+                Map.entry("statement-class-java-error", "new Control().javaError() === \"java-message\""),
+                Map.entry("statement-class-throw-value", "(() => { const control=new Control(); const value={x:1}; return control.thrown(value) === value && control.thrown(null) === null; })()"),
                 Map.entry("console-basic", "(() => { console.log(\"qin-stdout\", 7); console.debug(\"qin-debug\"); console.info(\"qin-info\"); console.warn(\"qin-warning\", null); console.error(\"qin-error\"); return true; })()"))) {
             cases.put(entry.getKey(), entry.getValue());
         }
         Path root = Files.createTempDirectory("qin-core-feature-acceptance-");
         Path entry = root.resolve("main.qin");
-        Files.writeString(entry, "export const result = [\n" + String.join(",\n", cases.values()) + "\n];\n");
+        String declarations = """
+                import { IllegalArgumentException } from "java:java.lang";
+                class Control {
+                    compute(): number {
+                        let total: number = 0;
+                        for (let i: number = 0; i < 6; i++) {
+                            if (i === 1) continue;
+                            if (i === 4) break;
+                            total += i;
+                        }
+                        for (const n of [2, 4]) { total += n; }
+                        let n: number = 0;
+                        while (n < 2) { n++; }
+                        do { total += n; } while (false);
+                        switch (total) {
+                            case 13: total += 1;
+                            case 14: total += 2; break;
+                            default: total = -100;
+                        }
+                        try { throw new Error("planned"); }
+                        catch (error) { if (error.message === "planned") total += 4; }
+                        finally { total += 8; }
+                        return total;
+                    }
+
+                    error(): string {
+                        try { throw new TypeError("bad"); }
+                        catch (error) { return error.name + ": " + error.message; }
+                    }
+
+                    javaError(): string {
+                        try { throw new IllegalArgumentException("java-message"); }
+                        catch (error) { return error.getMessage(); }
+                    }
+
+                    thrown(value: any): any {
+                        try { throw value; }
+                        catch (error) { return error; }
+                    }
+                }
+                """;
+        Files.writeString(entry, declarations + "export const result = [\n"
+                + String.join(",\n", cases.values()) + "\n];\n");
         QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM,
                 "probe.QinCoreAcceptance", root.resolve("classes"), root.resolve("app.js"), false);
         QinBuildResult build = new QinBuildCoordinator().build(request);

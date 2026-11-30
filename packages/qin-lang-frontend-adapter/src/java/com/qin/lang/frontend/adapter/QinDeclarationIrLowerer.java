@@ -4648,7 +4648,7 @@ final class QinDeclarationIrLowerer {
                                 : "__qin_error";
                         catchClauses.add(new QinIrCatchClause(
                                 parameterName,
-                                QinIrTypeRef.classType("java.lang.Throwable"),
+                                QinIrTypeRef.classType("java.lang.Object"),
                                 lowerDeclarationStatements(
                                         statementList(handler.body()),
                                         javaImportLookup,

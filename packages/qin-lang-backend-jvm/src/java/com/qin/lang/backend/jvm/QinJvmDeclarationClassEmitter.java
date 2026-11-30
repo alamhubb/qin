@@ -111,7 +111,6 @@ public final class QinJvmDeclarationClassEmitter {
     private static final ClassDesc REFLECT_METHOD_DESC = ClassDesc.of("java.lang.reflect.Method");
     private static final ClassDesc MESSAGE_DIGEST_DESC = ClassDesc.of("java.security.MessageDigest");
     private static final ClassDesc HEX_FORMAT_DESC = ClassDesc.of("java.util.HexFormat");
-    private static final ClassDesc RUNTIME_EXCEPTION_DESC = ClassDesc.of("java.lang.RuntimeException");
     private static final ClassDesc OBJECT_ARRAY_DESC = ClassDesc.ofDescriptor("[Ljava/lang/Object;");
     private static final ClassDesc ITERABLE_DESC = ClassDesc.of("java.lang.Iterable");
     private static final ClassDesc ITERATOR_DESC = ClassDesc.of("java.util.Iterator");
@@ -3972,8 +3971,11 @@ public final class QinJvmDeclarationClassEmitter {
                     ? localFrame.child()
                     : localFrame.withFinally(tryStatement.finallyBody()).child();
             LocalBinding catchBinding = catchFrame.declare(
-                    catchClause.parameterName(),
-                    catchClause.parameterType());
+                    catchClause.parameterName(), catchClause.parameterType(), isJavaLangObjectType(catchClause.parameterType()));
+            if (isJavaLangObjectType(catchClause.parameterType())) {
+                code.invokestatic(ESM_GLOBAL_DESC, "__qin_caught_value__",
+                        MethodTypeDesc.ofDescriptor("(Ljava/lang/Throwable;)Ljava/lang/Object;"));
+            }
             storeLocalForType(code, catchBinding.type(), catchBinding.localSlot(), catchBinding.name());
             emitStatements(code, ownerDeclaration, method, declarationIndex, catchFrame, catchClause.body());
             emitFinallyBody(code, ownerDeclaration, method, declarationIndex, localFrame, tryStatement.finallyBody());
@@ -4083,7 +4085,8 @@ public final class QinJvmDeclarationClassEmitter {
     }
 
     private ClassDesc toCatchClassDesc(QinIrTypeRef type) {
-        if (type == null || type.kind() != QinIrTypeKind.CLASS || type.binaryName() == null) {
+        if (type == null || type.kind() != QinIrTypeKind.CLASS || type.binaryName() == null
+                || isJavaLangObjectType(type)) {
             return ClassDesc.of("java.lang.Throwable");
         }
         Class<?> catchClass = resolveClass(type.binaryName());
@@ -4668,17 +4671,8 @@ public final class QinJvmDeclarationClassEmitter {
             return;
         }
         boxValueForObjectTarget(code, actualType);
-        code.invokestatic(
-                STRING_DESC,
-                "valueOf",
-                MethodTypeDesc.of(STRING_DESC, OBJECT_DESC));
-        code.new_(RUNTIME_EXCEPTION_DESC);
-        code.dup_x1();
-        code.swap();
-        code.invokespecial(
-                RUNTIME_EXCEPTION_DESC,
-                "<init>",
-                MethodTypeDesc.ofDescriptor("(Ljava/lang/String;)V"));
+        code.invokestatic(ESM_GLOBAL_DESC, "__qin_throwable__",
+                MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)Ljava/lang/Throwable;"));
     }
 
     private boolean isThrowableType(
@@ -5015,6 +5009,14 @@ public final class QinJvmDeclarationClassEmitter {
                 declarationIndex,
                 localFrame,
                 receiverExpression);
+        if (receiverExpression instanceof QinIrIdentifierReference identifier
+                && localFrame.resolve(identifier.name()) instanceof LocalBinding binding
+                && binding.caughtValue() && ("message".equals(propertyName) || "name".equals(propertyName))) {
+            code.ldc(propertyName);
+            code.invokestatic(ESM_GLOBAL_DESC, "__qin_error_property__",
+                    MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"));
+            return QinIrTypeRef.stringType();
+        }
         Integer arrayPropertyIndex = numericArrayPropertyIndex(propertyName);
         if (arrayPropertyIndex != null && isObjectArrayType(receiverType)) {
             code.loadConstant(arrayPropertyIndex);
@@ -19506,7 +19508,10 @@ public final class QinJvmDeclarationClassEmitter {
             int localSlot) {
     }
 
-    private record LocalBinding(String name, QinIrTypeRef type, int localSlot) {
+    private record LocalBinding(String name, QinIrTypeRef type, int localSlot, boolean caughtValue) {
+        LocalBinding(String name, QinIrTypeRef type, int localSlot) {
+            this(name, type, localSlot, false);
+        }
     }
 
     private record LoopBinding(
@@ -19576,13 +19581,17 @@ public final class QinJvmDeclarationClassEmitter {
         }
 
         LocalBinding declare(String name, QinIrTypeRef type) {
+            return declare(name, type, false);
+        }
+
+        LocalBinding declare(String name, QinIrTypeRef type, boolean caughtValue) {
             if (declaredNames.contains(name)) {
                 throw new IllegalArgumentException("Duplicate declaration local: " + name);
             }
             if (type.kind() == QinIrTypeKind.VOID) {
                 throw new IllegalArgumentException("Declaration local cannot be void: " + name);
             }
-            LocalBinding binding = new LocalBinding(name, type, nextSlot);
+            LocalBinding binding = new LocalBinding(name, type, nextSlot, caughtValue);
             bindings.put(name, binding);
             declaredNames.add(name);
             nextSlot += type.kind() == QinIrTypeKind.DOUBLE ? 2 : 1;
