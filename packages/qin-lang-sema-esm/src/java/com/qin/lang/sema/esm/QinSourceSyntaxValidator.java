@@ -9,6 +9,7 @@ import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.Literal;
 import com.slime.ast.nodes.expressions.MemberExpression;
+import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.UnaryExpression;
 import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.ExportSpecifier;
@@ -35,12 +36,22 @@ public final class QinSourceSyntaxValidator {
     }
 
     public List<QinEsmDiagnostic> diagnostics(Path file, AstNode program) {
-        return diagnostics(file, program, false);
+        return diagnostics(file, program, false, false);
     }
 
-    List<QinEsmDiagnostic> diagnostics(Path file, AstNode program, boolean validateJvmRegExp) {
+    List<QinEsmDiagnostic> diagnostics(Path file, AstNode program, boolean validateJvmRegExp,
+            boolean validateJvmRegExpConstructor) {
         List<QinEsmDiagnostic> diagnostics = new ArrayList<>();
         visit(file, program, diagnostics, validateJvmRegExp);
+        if (validateJvmRegExpConstructor) {
+            QinLexicalBindingScanner.forEachUnbound(program, "RegExp", node -> {
+                if (node instanceof NewExpression expression
+                        && expression.callee() instanceof Identifier callee
+                        && "RegExp".equals(callee.name())) {
+                    validateRegExpConstructor(file, expression, diagnostics);
+                }
+            });
+        }
         return diagnostics.stream().distinct().toList();
     }
 
@@ -85,6 +96,36 @@ public final class QinSourceSyntaxValidator {
                 throw new IllegalStateException("Cannot inspect Qin syntax in " + node.type(), error);
             }
         }
+    }
+
+    private void validateRegExpConstructor(Path file, NewExpression expression, List<QinEsmDiagnostic> diagnostics) {
+        var arguments = expression.arguments();
+        if (arguments.isEmpty() || arguments.size() > 2) {
+            return;
+        }
+        String pattern = unescapedString(arguments.getFirst());
+        String flags = arguments.size() == 1 ? "" : unescapedString(arguments.get(1));
+        if (pattern == null || flags == null) {
+            return;
+        }
+        try {
+            JavaEsmRegExp.validateLiteral(pattern, flags);
+        } catch (IllegalArgumentException failure) {
+            addDiagnostic(file, expression, "QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR", failure.getMessage(), diagnostics);
+        }
+    }
+
+    private String unescapedString(AstNode node) {
+        if (!(node instanceof Literal literal) || !(literal.value() instanceof String) || literal.regex() != null) {
+            return null;
+        }
+        String raw = literal.raw();
+        if (raw == null || raw.length() < 2 || raw.indexOf('\\') >= 0) {
+            return null;
+        }
+        char quote = raw.charAt(0);
+        return (quote == '\'' || quote == '"') && raw.charAt(raw.length() - 1) == quote
+                ? raw.substring(1, raw.length() - 1) : null;
     }
 
     private void validateRegExpLiteral(Path file, Literal literal, List<QinEsmDiagnostic> diagnostics) {

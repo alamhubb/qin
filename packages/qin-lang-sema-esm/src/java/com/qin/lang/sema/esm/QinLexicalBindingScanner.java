@@ -10,32 +10,53 @@ import com.slime.ast.nodes.misc.*;
 import com.slime.ast.nodes.modules.*;
 import com.slime.ast.nodes.patterns.*;
 import com.slime.ast.nodes.statements.BlockStatement;
+import com.slime.ast.nodes.statements.StaticBlock;
+import com.slime.ast.nodes.statements.SwitchStatement;
 
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
-/** Resolves explicit arguments bindings while retaining normal-function arguments boundaries. */
-final class QinArgumentsBindingScanner {
-    private Identifier unresolved;
+/** Inspects nodes in scopes where an identifier has no explicit value binding. */
+final class QinLexicalBindingScanner {
+    private final String name;
+    private final Predicate<AstNode> stopAfter;
+    private AstNode match;
 
-    Identifier firstUnbound(String source) {
-        visit(new QinParserFacade().parseSource(source).requireProgram(), false);
-        return unresolved;
+    private QinLexicalBindingScanner(String name, Predicate<AstNode> stopAfter) {
+        this.name = name;
+        this.stopAfter = stopAfter;
+    }
+
+    static Identifier firstUnboundArguments(String source) {
+        var scanner = new QinLexicalBindingScanner("arguments",
+                node -> node instanceof Identifier identifier && "arguments".equals(identifier.name()));
+        scanner.visit(new QinParserFacade().parseSource(source).requireProgram(), false);
+        return (Identifier) scanner.match;
+    }
+
+    static void forEachUnbound(AstNode program, String name, Consumer<AstNode> visitor) {
+        new QinLexicalBindingScanner(name, node -> {
+            visitor.accept(node);
+            return false;
+        }).visit(program, false);
     }
 
     private void visit(AstNode node, boolean bound) {
-        if (node == null || unresolved != null) return;
-        if (node instanceof Identifier identifier) {
-            if ("arguments".equals(identifier.name()) && !bound) unresolved = identifier;
+        if (node == null || match != null) return;
+        if (!bound && stopAfter.test(node)) {
+            match = node;
             return;
         }
+        if (node instanceof Identifier) return;
         if (node instanceof FunctionDeclaration function) {
-            visitFunction(function.params(), function.body(), false);
+            visitFunction(function.params(), function.body(), inheritedByNormalFunction(bound) || binds(function.id()));
             return;
         }
         if (node instanceof FunctionExpression function) {
-            visitFunction(function.params(), function.body(), false);
+            visitFunction(function.params(), function.body(), inheritedByNormalFunction(bound) || binds(function.id()));
             return;
         }
         if (node instanceof ArrowFunctionExpression function) {
@@ -50,6 +71,17 @@ final class QinArgumentsBindingScanner {
         if (node instanceof BlockStatement block) {
             boolean scopeBound = bound || declaresDirectly(block.body());
             for (AstNode statement : block.body()) visit(statement, scopeBound);
+            return;
+        }
+        if (node instanceof StaticBlock block) {
+            boolean scopeBound = bound || declaresDirectly(block.body()) || declaresVar(block);
+            for (AstNode statement : block.body()) visit(statement, scopeBound);
+            return;
+        }
+        if (node instanceof SwitchStatement statement) {
+            visit(statement.discriminant(), bound);
+            boolean scopeBound = bound || statement.cases().stream().anyMatch(clause -> declaresDirectly(clause.consequent()));
+            for (var clause : statement.cases()) visit(clause, scopeBound);
             return;
         }
         if (node instanceof CatchClause clause) {
@@ -98,8 +130,9 @@ final class QinArgumentsBindingScanner {
             return;
         }
         if (node instanceof ClassExpression expression) {
-            visit(expression.superClass(), bound);
-            visit(expression.body(), bound || binds(expression.id()));
+            boolean classBound = bound || binds(expression.id());
+            visit(expression.superClass(), classBound);
+            visit(expression.body(), classBound);
             return;
         }
         // Loop-scoped declarations apply to the loop only, including its test and update.
@@ -108,6 +141,10 @@ final class QinArgumentsBindingScanner {
             bound = bound || children(node).stream().anyMatch(this::declaresBinding);
         }
         for (AstNode child : children(node)) visit(child, bound);
+    }
+
+    private boolean inheritedByNormalFunction(boolean bound) {
+        return bound && !"arguments".equals(name);
     }
 
     private void visitFunction(List<Pattern> parameters, AstNode body, boolean inherited) {
@@ -119,7 +156,7 @@ final class QinArgumentsBindingScanner {
 
     private boolean binds(AstNode pattern) {
         if (pattern == null) return false;
-        if (pattern instanceof Identifier identifier) return "arguments".equals(identifier.name());
+        if (pattern instanceof Identifier identifier) return name.equals(identifier.name());
         if (pattern instanceof AssignmentPattern assignment) return binds(assignment.left());
         if (pattern instanceof RestElement rest) return binds(rest.argument());
         if (pattern instanceof Property property) return binds(property.value());
@@ -153,6 +190,7 @@ final class QinArgumentsBindingScanner {
         if (node instanceof FunctionDeclaration declaration) return binds(declaration.id());
         if (node instanceof ClassDeclaration declaration) return binds(declaration.id());
         if (node instanceof ExportNamedDeclaration export) return declaresBinding(export.declaration());
+        if (node instanceof ExportDefaultDeclaration export) return declaresBinding(export.declaration());
         if (node instanceof ImportDeclaration declaration) {
             if (declaration.typeOnly()) return false;
             return declaration.specifiers().stream().anyMatch(specifier -> {
@@ -172,7 +210,7 @@ final class QinArgumentsBindingScanner {
         if (node instanceof VariableDeclaration declaration && "var".equals(declaration.kind())) {
             return declaresBinding(declaration);
         }
-        return children(node).stream().anyMatch(this::declaresVar);
+        return children(node).stream().filter(child -> !(child instanceof StaticBlock)).anyMatch(this::declaresVar);
     }
 
     private List<AstNode> children(AstNode node) {
@@ -190,7 +228,7 @@ final class QinArgumentsBindingScanner {
                     for (Object item : items) if (item instanceof AstNode child) result.add(child);
                 }
             } catch (ReflectiveOperationException error) {
-                throw new IllegalStateException("Cannot inspect arguments binding in " + node.type(), error);
+                throw new IllegalStateException("Cannot inspect lexical bindings in " + node.type(), error);
             }
         }
         return result;

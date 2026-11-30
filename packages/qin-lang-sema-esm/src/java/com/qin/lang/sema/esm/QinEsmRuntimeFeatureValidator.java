@@ -152,12 +152,13 @@ public final class QinEsmRuntimeFeatureValidator {
             }
         }
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
+            boolean regexpConstructorCandidate = module.source().contains("RegExp") || module.source().contains("\\u");
             if (module.source().contains("async") || module.source().contains("await")
                     || module.source().contains("undefined") || module.source().contains("void")
-                    || module.source().contains("\\u")
+                    || regexpConstructorCandidate
                     || (runtimeSyntaxFeatures != null && runtimeSyntaxFeatures.hasRegExpCandidate())) {
                 diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(),
-                        new QinParserFacade().parseSource(module.source()).requireProgram(), true));
+                        new QinParserFacade().parseSource(module.source()).requireProgram(), true, regexpConstructorCandidate));
             }
             if (runtimeSyntaxFeatures == null) {
                 runtimeSyntaxFeatures = inspectRuntimeSyntax(module);
@@ -184,7 +185,7 @@ public final class QinEsmRuntimeFeatureValidator {
             return;
         }
         if ("QIN_JS_UNSUPPORTED_ARGUMENTS_OBJECT".equals(rule.code())) {
-            var identifier = new QinArgumentsBindingScanner().firstUnbound(source);
+            var identifier = QinLexicalBindingScanner.firstUnboundArguments(source);
             if (identifier != null) {
                 int[] position = lineCol(source, identifier.location().start().index());
                 diagnostics.add(new QinEsmDiagnostic(rule.code(), messageFor(module, rule), module.file(),

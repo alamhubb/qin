@@ -113,6 +113,33 @@ public final class QinEsmRuntimeFeatureParserScanSmokeTestMain {
 
                 export const worker = new Worker();
                 """);
+        expectNoDiagnostic("""
+                import { Builder as RegExp } from "./dep.js";
+                export const result = new RegExp("(", "d");
+                """);
+        expectNoDiagnostic("""
+                class RegExp {}
+                function nested() { return () => new RegExp("(", "d"); }
+                """);
+        expectNoDiagnostic("""
+                function scoped({ value: RegExp }) { return new RegExp("(", "d"); }
+                function inside(value) {
+                    switch (value) {
+                        case 1: { const RegExp = value; return new RegExp("(", "d"); }
+                        default: return null;
+                    }
+                }
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR", """
+                import type { RegExp } from "./dep.js";
+                export const result = new RegExp("(", "d");
+                """);
+        expectDiagnostic("QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR", """
+                function scoped() {
+                    { const RegExp = null; new RegExp("(", "d"); }
+                    return new RegExp("(", "d");
+                }
+                """);
         System.out.println("QinEsmRuntimeFeatureParserScanSmokeTestMain passed.");
     }
 

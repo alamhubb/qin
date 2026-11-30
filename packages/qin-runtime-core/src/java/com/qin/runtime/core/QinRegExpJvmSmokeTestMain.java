@@ -51,6 +51,10 @@ public final class QinRegExpJvmSmokeTestMain {
                     try { RegExp.escape(null); return false; }
                     catch (error) { return error.message.includes('RegExp.escape'); }
                 }
+                function dynamicFlags(flags) {
+                    try { new RegExp('a', flags); return false; }
+                    catch (error) { return error.message.includes("flag 'd'"); }
+                }
                 export const result = [
                     RegExp.escape(input) === String.fromCharCode(92) + 'x61' + String.fromCharCode(92) + '.b',
                     literal.test('a.b'), !literal.test('axb'),
@@ -72,7 +76,7 @@ public final class QinRegExpJvmSmokeTestMain {
                     plainMatch.groups === null && plainMatch.index === 1 && plainMatch.input === 'za',
                     globalMatch[0] === 'a' && globalMatch.groups === null && globalMatch.index === null,
                     namedReplace === 'z<a::>', 'a'.replace(/(a)/, '$<word>') === '$<word>',
-                    callbackReplace === 'zok', plainCallback === 'zok', localNamedMatch(),
+                    callbackReplace === 'zok', plainCallback === 'zok', localNamedMatch(), dynamicFlags('d'),
                     new RegExp(RegExp.escape('\\u000b')).test('\\u000b'),
                     !new RegExp(RegExp.escape('\\u000b')).test('\\n')
                 ];
@@ -84,7 +88,7 @@ public final class QinRegExpJvmSmokeTestMain {
         try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
                 QinRegExpJvmSmokeTestMain.class.getClassLoader())) {
             Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
-            require(result instanceof List<?> && ((List<?>) result).size() == 36, "Unexpected result " + result);
+            require(result instanceof List<?> && ((List<?>) result).size() == 37, "Unexpected result " + result);
             List<?> assertions = (List<?>) result;
             for (int index = 0; index < assertions.size(); index++) {
                 require(Boolean.TRUE.equals(assertions.get(index)), "RegExp case " + (index + 1) + " failed: " + assertions);
@@ -96,10 +100,17 @@ public final class QinRegExpJvmSmokeTestMain {
         rejectLiteral(root, "/a/gg", "Duplicate RegExp flag");
         rejectLiteral(root, "/(/", "Unclosed group");
         rejectSource(root, "export default /a/d;\n", 1, 16, "flag 'd'");
+        rejectSource(root, "export const result = new RegExp('a', 'd');\n", 1, 23,
+                "QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR", "flag 'd'");
+        rejectSource(root, "export function value() {\n    return new RegExp('(');\n}\n", 2, 12,
+                "QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR", "Unclosed group");
+        require(QinViteCompiler.compileQinModule(root, entry, "export const matcher = new RegExp('a', 'd');",
+                SlimeGenerator.OutputLanguage.JAVASCRIPT).code().code().contains("new RegExp("),
+                "The browser target must retain its RegExp constructor");
         require(QinViteCompiler.compileQinModule(root, entry, "export const matcher = /a/d;",
                 SlimeGenerator.OutputLanguage.JAVASCRIPT).code().code().contains("/a/d"),
                 "The browser target must retain its RegExp flag");
-        System.out.println("QinRegExpJvmSmokeTestMain passed 36 execution, 9 escape, and 6 compile rejection checks.");
+        System.out.println("QinRegExpJvmSmokeTestMain passed 37 execution, 9 escape, and 8 compile rejection checks.");
     }
 
     private static void rejectLiteral(Path root, String literal, String messagePart) throws Exception {
@@ -108,6 +119,11 @@ public final class QinRegExpJvmSmokeTestMain {
 
     private static void rejectSource(Path root, String source, int line, int column, String messagePart)
             throws Exception {
+        rejectSource(root, source, line, column, "QIN_JS_UNSUPPORTED_REGEXP_LITERAL", messagePart);
+    }
+
+    private static void rejectSource(Path root, String source, int line, int column, String code, String messagePart)
+            throws Exception {
         Path entry = Files.writeString(root.resolve("rejected.qin"), source);
         QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM,
                 "probe.QinInvalidRegExp", root.resolve("rejected-classes"), root.resolve("bad.js"), false);
@@ -115,7 +131,7 @@ public final class QinRegExpJvmSmokeTestMain {
             new QinBuildCoordinator().build(request);
         } catch (QinEsmSemanticException error) {
             require(error.diagnostics().stream().anyMatch(diagnostic ->
-                            diagnostic.code().equals("QIN_JS_UNSUPPORTED_REGEXP_LITERAL")
+                            diagnostic.code().equals(code)
                                     && diagnostic.line() == line && diagnostic.column() == column
                                     && diagnostic.message().contains(messagePart)),
                     "Unexpected diagnostic for " + source + ": " + error.getMessage());

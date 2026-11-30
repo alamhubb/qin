@@ -758,6 +758,7 @@ public final class QinInMemoryJvmRunner {
                 "com.qin.lang.pipeline.cfa.QinCfaIrStage",
                 "com.qin.lang.sema.esm.QinEsmRuntimeFeatureValidator",
                 "com.qin.lang.sema.esm.QinSourceSyntaxValidator",
+                "com.qin.lang.sema.esm.QinLexicalBindingScanner",
                 QinCfaJvmClassFileBackend.class.getName(),
                 QinFrontendLowerer.class.getName(),
                 QinIrLowerer.class.getName(),

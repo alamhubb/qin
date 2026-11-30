@@ -190,7 +190,7 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 | `eval`、`new Function`、`with`、`new Proxy`、`Reflect.*`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。匹配的具体形态见校验器。 |
 | 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、`new WeakMap`、`function*`、进阶 Symbol 和 `Intl.*`。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` | 范围外政策与当前实现有差异。2026-12-01 重新运行 JVM 拒绝专项时，`invalid-object-define-property.js` 编译成功，测试期待的 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY` 缺失。 |
-| JVM 正则字面量 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、同名捕获组和已测试的非法模式。 |
+| JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
 | Promise 与浏览器宿主 | 在已运行的 JVM 探针中，普通 Promise 样例返回内部 `ImmediatePromise`，`Promise.try` 运行失败，读取 `window` 的样例返回 `null`。这些形态仍缺统一的编译期诊断验收。 |
 | 其余隐式转换和历史对象行为 | 以规范边界与逐项验收记录为准。完整语义属于非目标，当前仍可能接受其中部分写法。 |
 
