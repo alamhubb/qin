@@ -122,6 +122,7 @@ import java.util.regex.Pattern;
  */
 public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
     private static final int FUNCTION_AST_ENCODING_DEPTH_LIMIT = 512;
+    private int moduleOptionalChainCounter;
 
     private final QinParserFacade qinParserFacade = new QinParserFacade();
 
@@ -3887,6 +3888,28 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                 extractMemberPropertyName(memberExpressionAst.property()));
     }
 
+    private QinIrExpression lowerRuntimeOptionalReceiver(
+            QinDeclarationIrLowerer.DeclarationOptionalChainStep chain,
+            Map<String, String> javaImportLookup,
+            Map<String, QinIrExpression> declarationLookup) {
+        QinIrExpression receiver = lowerRuntimeExpression(chain.receiver(), javaImportLookup, declarationLookup);
+        String localName;
+        do {
+            localName = "__qin_module_optional_chain_" + moduleOptionalChainCounter++;
+        } while (declarationLookup.containsKey(localName) || javaImportLookup.containsKey(localName)
+                || currentSourceText.contains(localName));
+        QinIrIdentifierReference reference = new QinIrIdentifierReference(localName);
+        Map<String, QinIrExpression> scoped = new LinkedHashMap<>(declarationLookup);
+        scoped.put(localName, reference);
+        QinIrExpression body = lowerRuntimeExpression(chain.rebuild().apply(new Identifier(localName, null)),
+                javaImportLookup, scoped);
+        QinIrExpression empty = new QinIrBuiltinCallExpression("Global", "__qin_binary__",
+                List.of(new QinIrStringLiteral("==="), reference, new QinIrNullLiteral()));
+        QinIrExpression result = new QinIrBuiltinCallExpression("Global", "__qin_conditional__",
+                List.of(empty, new QinIrNullLiteral(), body));
+        return new QinIrLetExpression(List.of(new QinIrLocalVariableDeclaration(localName, receiver)), List.of(), result);
+    }
+
     private QinIrExpression lowerRuntimeMemberAccessExpression(
             Object memberExpressionAst,
             Map<String, String> javaImportLookup,
@@ -4019,6 +4042,12 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
         }
         if (expressionAst instanceof TSAsExpression asExpression) {
             return lowerRuntimeAsExpression(asExpression, javaImportLookup, declarationLookup);
+        }
+        if (expressionAst instanceof MemberExpression || expressionAst instanceof CallExpression) {
+            var chain = QinDeclarationIrLowerer.findDeclarationOptionalChainStep((Expression) expressionAst);
+            if (chain != null && !chain.callable()) {
+                return lowerRuntimeOptionalReceiver(chain, javaImportLookup, declarationLookup);
+            }
         }
         if (expressionAst instanceof Literal literal) {
             return lowerLiteralExpression(literal);

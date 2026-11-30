@@ -56,10 +56,17 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 const empty = null;
                 const map = new Map();
                 const json = JSON.parse('{"n":null}');
+                let effects = 0;
+                function key() { effects += 1; return "missing"; }
+                const moduleIndex = empty?.[key()].value;
+                const moduleCall = empty?.method(key()).value;
+                const shape = { nested: { count: 2 }, add(n) { return this.nested.count + n; } };
+                const modulePresent = shape?.add(3);
                 export const result = missing() && defaulted() === 23 && defaulted(null, null) === 23
                     && defaulted(0, null) === 1 && noResult() === null && bareReturn() === null
                     && arrow(null) === 7 && arrow(0) === 0 && object.undefined === 42
                     && object.absent === null && list[9] === null
+                    && moduleIndex === null && moduleCall === null && effects === 0 && modulePresent === 5
                     && list.find(x => x === 8) === null && map.get('missing') === null
                     && empty?.x === null && (empty?.x ?? 42) === 42
                     && json.n === null && JSON.stringify({ n: null }) === '{"n":null}';
@@ -83,7 +90,7 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 export { noResult, bareReturn, missing };
                 const counter = { total: 1, add(value) { this.total += value; return this.total; } };
                 let evaluated = 0;
-                function key() { evaluated += 1; return "missing"; }
+                function browserKey() { evaluated += 1; return "missing"; }
                 list[0] += 2;
                 const one = { member: { count: 2 } };
                 class Ancestor { }
@@ -95,8 +102,8 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                     return value + outer;
                 }
                 export const browserChecks = list[0] === 3 && counter.add(2) === 3 && counter.total === 3
-                    && empty?.[key()].value === null && evaluated === 0 && one?.member.count === 2
-                    && object[key()] === null && evaluated === 1 && derived instanceof Ancestor && enclosingDefault(null) === 5;
+                    && empty?.[browserKey()].value === null && evaluated === 0 && one?.member.count === 2
+                    && object[browserKey()] === null && evaluated === 1 && derived instanceof Ancestor && enclosingDefault(null) === 5;
                 """;
         var generated = QinViteCompiler.compileQinModule(root, entry, browserSource, SlimeGenerator.OutputLanguage.JAVASCRIPT);
         Files.writeString(browser, generated.code().code()

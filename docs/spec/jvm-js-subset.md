@@ -126,6 +126,8 @@ Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects
 
 扩展 Java-to-JS 回归仍有独立缺口。`QinJavaAstJsBackendMethodCallSmokeTestMain` 在补充 Subhuti 运行时依赖后暴露生成 record 字段声明丢失，`QinJsBackendJavaArraysSmokeTestMain` 暴露 Arrays.stream 重载歧义，StringBuilder 测试的构造输出断言也待核对。这些入口尚未计入完整验收。
 
+Qin 模块层的可选接收者也按连续链求值。`receiver?.[key()].value` 和 `receiver?.method(arg()).value` 在接收者为空时返回 null，并跳过键、参数及余下链。现有专项验证模块初始化时的惰性和非空方法接收者。
+
 ## Common JVM built-ins
 
 These cases load and run the class files emitted by the normal JVM build. The bounds below are the tested Qin contract.

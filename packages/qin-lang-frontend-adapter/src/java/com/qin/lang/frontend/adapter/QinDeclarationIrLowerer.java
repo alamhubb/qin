@@ -7627,13 +7627,13 @@ final class QinDeclarationIrLowerer {
         return new QinIrShortCircuitExpression(left, operator, right);
     }
 
-    private record DeclarationOptionalChainStep(
+    record DeclarationOptionalChainStep(
             Expression receiver,
             boolean callable,
             java.util.function.Function<Expression, Expression> rebuild) {
     }
 
-    private DeclarationOptionalChainStep findDeclarationOptionalChainStep(Expression expression) {
+    static DeclarationOptionalChainStep findDeclarationOptionalChainStep(Expression expression) {
         if (expression instanceof MemberExpression member) {
             DeclarationOptionalChainStep inner = findDeclarationOptionalChainStep(member.object());
             if (inner != null) {
@@ -9931,6 +9931,7 @@ final class QinDeclarationIrLowerer {
                 || initializer instanceof QinIrIdentifierReference
                 || initializer instanceof QinIrMemberAccessExpression
                 || initializer instanceof QinIrBuiltinCallExpression
+                || initializer instanceof QinIrLetExpression
                 || initializer instanceof QinIrStaticMethodCallExpression
                 || initializer instanceof QinIrInstanceMethodCallExpression
                 || initializer instanceof com.qin.lang.ir.QinIrFunctionLiteral
