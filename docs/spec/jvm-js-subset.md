@@ -108,6 +108,8 @@ Qin 的 `interface` 声明保留到 IR 并生成 JVM interface `.class`。`class
 
 缺失实现、错误参数或返回类型、缺失属性、对普通类使用 implements、接口继承普通类和循环继承报告 `QJS2031`。可选接口方法当前也报告 `QJS2031`。泛型接口的完整签名/桥接、readonly 检查、结构对象到接口的赋值和跨模块类型仍需验收。
 
+2026-12-01 JVM 类字段初始化现已执行有类型的数字和布尔表达式。专项通过实际 .class 验证静态字段按顺序读取同类静态字段，初始化器可用算术和比较，实例字段可从静态字段读取。正常入口及七个类与字段回归通过，总验收进度 55% → 55%。
+
 ## Null-only source values
 
 Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑定和 `undefined` 类型在编译期报告 `QIN_UNSUPPORTED_UNDEFINED`。`void` 表达式报告 `QIN_UNSUPPORTED_VOID_EXPRESSION`。无返回值方法的 `void` 类型标注继续用于声明方法签名。

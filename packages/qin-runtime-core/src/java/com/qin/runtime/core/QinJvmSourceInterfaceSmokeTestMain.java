@@ -37,7 +37,16 @@ public final class QinJvmSourceInterfaceSmokeTestMain {
                       && this.repository.active === false && this.repository.count() === 3;
                   }
                 }
-                export const result = new Service(new Memory()).run() && new User().name === 'qin';
+                class PrimitiveFields {
+                  static base: number = 3;
+                  static total: number = PrimitiveFields.base + 5;
+                  static ready: boolean = PrimitiveFields.total === 8;
+                  value: number = PrimitiveFields.total;
+                  active: boolean = PrimitiveFields.ready;
+                  run(): boolean { return this.value === 8 && this.active; }
+                }
+                export const result = new Service(new Memory()).run() && new User().name === 'qin'
+                  && new PrimitiveFields().run();
                 """);
         QinBuildRequest request = request(root, entry);
         QinBuildResult build = new QinBuildCoordinator().build(request);

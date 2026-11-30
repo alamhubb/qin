@@ -2933,6 +2933,13 @@ public final class QinJvmDeclarationClassEmitter {
             QinIrTypeRef fieldType,
             QinIrExpression value,
             String fieldName) {
+        if (isPrimitiveFieldType(fieldType)
+                && !(value instanceof QinIrNullLiteral)
+                && !(value instanceof QinIrBooleanLiteral)
+                && !(value instanceof QinIrNumberLiteral)) {
+            emitTypedFieldExpression(code, ownerDeclaration, method, declarationIndex, localFrame, fieldType, value);
+            return;
+        }
         switch (fieldType.kind()) {
             case STRING, CLASS -> emitReferenceInitializer(
                     code,
@@ -3031,18 +3038,29 @@ public final class QinJvmDeclarationClassEmitter {
             return;
         }
         if (ownerDeclaration != null) {
-            QinIrTypeRef actualType = emitDeclarationExpression(
-                    code,
-                    ownerDeclaration,
-                    method,
-                    declarationIndex == null ? Map.of() : declarationIndex,
-                    localFrame == null ? LocalFrame.forMethodParameters(method) : localFrame,
-                    value);
-            coerceValueForTargetType(code, actualType, fieldType);
+            emitTypedFieldExpression(code, ownerDeclaration, method, declarationIndex, localFrame, fieldType, value);
             return;
         }
         throw new IllegalArgumentException(
                 "Unsupported reference field initializer for `" + fieldName + "`: " + value.getClass().getSimpleName());
+    }
+
+    private void emitTypedFieldExpression(
+            java.lang.classfile.CodeBuilder code,
+            QinIrClassDeclaration ownerDeclaration,
+            QinIrMethodDeclaration method,
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            LocalFrame localFrame,
+            QinIrTypeRef fieldType,
+            QinIrExpression value) {
+        QinIrTypeRef actualType = emitDeclarationExpression(
+                code,
+                ownerDeclaration,
+                method,
+                declarationIndex == null ? Map.of() : declarationIndex,
+                localFrame == null ? LocalFrame.forMethodParameters(method) : localFrame,
+                value);
+        coerceValueForTargetType(code, actualType, fieldType);
     }
 
     private void emitBooleanInitializer(
