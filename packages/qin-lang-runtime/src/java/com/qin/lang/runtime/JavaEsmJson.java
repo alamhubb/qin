@@ -27,6 +27,13 @@ public final class JavaEsmJson {
         return out.toString();
     }
 
+    public static Object parse(Object json) {
+        if (json == null || json instanceof String) {
+            return parse((String) json);
+        }
+        throw new IllegalArgumentException("JSON.parse expects a string");
+    }
+
     public static Object parse(String json) {
         if (json == null) {
             return null;

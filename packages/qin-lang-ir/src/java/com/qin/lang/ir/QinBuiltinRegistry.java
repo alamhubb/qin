@@ -153,8 +153,8 @@ public final class QinBuiltinRegistry {
                             "parse",
                             "com.qin.lang.runtime.JavaEsmJson",
                             "parse",
-                            MethodTypeDesc.ofDescriptor("(Ljava/lang/String;)Ljava/lang/Object;"),
-                            List.of(BuiltinArgKind.STRING))),
+                            MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)Ljava/lang/Object;"),
+                            List.of(BuiltinArgKind.ANY))),
             Map.entry(key("__QinJavaLangString", "length", 1),
                     new BuiltinMethod(
                             "__QinJavaLangString",
