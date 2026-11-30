@@ -4,6 +4,8 @@
 
 Qin 保留可静态确定的 JS 风格写法。普通对象成员编译为固定字段、方法或接口调用。集合的动态键由容器 API 管理。编译器可以为某个特性生成状态机或运行时辅助代码，是否采用取决于它引入的语言语义、运行时成本和 Java 互操作契约。本文覆盖项目已明确排除的能力及留待独立评估的兼容语义。每节的 Java 做法解决同一业务需求，具体行为由对应 API 定义。 [静态准入规则](../../packages/qin-runtime-core/QIN_JS_COMPATIBILITY_MODEL.md#111-static-admission-gate)
 
+编译状态以实际验收为准。**编译期拒绝**表示正常 JVM 构建已报告诊断。**部分支持**表示指定形态有出类和执行证据。**待验收**表示暂时没有足够证据承诺行为。接收语法、生成类文件、加载运行并返回预期结果是三个独立检查点。
+
 ## 1. 同步、并发与模块初始化
 
 | JS 特性 | Qin JVM 的取舍与原因 | Java 中完成同类需求 |
@@ -43,6 +45,8 @@ static String applyDisplayName(Map<String, String> patch, String previous) {
     return patch.containsKey("displayName") ? patch.get("displayName") : previous;
 }
 ```
+
+空值规则还影响配置和更新接口。读取普通属性或查询容器时，Qin 的缺失结果可以归一为 `null`。如果业务需要区分“找不到”和“找到了，值为空”，应让 API 提供存在性检查或显式状态。Java 的 `Optional.ofNullable(map.get(key))` 也会合并这两种状态，应在转换前调用 `containsKey`。`Map.of` 和 `Map.copyOf` 拒绝 null 值，PATCH 示例用支持 null 的映射。
 
 ## 3. 动态执行、词法作用域与函数调用
 
@@ -151,6 +155,8 @@ if (match.find()) {
 | `Worker`、`postMessage`、结构化克隆和 Transferable | Worker 拥有独立的 JS 执行环境，消息传递可克隆数据或转移资源所有权。JVM 线程通常共享堆对象。 | JVM 后台计算用 executor。跨任务消息用不可变 DTO 和 `BlockingQueue`，跨独立进程用明确的 RPC 或消息格式。 |
 | WebSocket、地理位置、摄像头和剪贴板 | WebSocket 客户端受页面环境约束。设备 API 还需要用户所在机器与浏览器权限。 | 客户端连接可用 `HttpClient.newWebSocketBuilder()`，服务端连接使用 Java WebSocket 容器。需用户授权的设备操作由浏览器执行，再把业务结果交给 Java 服务。 |
 | 内建 Node 全量语义、事件循环和原生扩展 | 这些是另一套宿主和 ABI。兼容层里的少量适配器只覆盖各自公布的范围。 | JVM 文件与路径用 `Files`、`Path`，进程用 `ProcessBuilder`，原生交互按所用 JDK 版本选择 FFM API 或 JNI。 |
+| `Blob`、`File`、浏览器文件选择与对象 URL | 数据可能来自用户选择的文件，访问权限和对象 URL 的释放关联页面生命周期。服务端可以接收文件字节和业务元数据。以下 Java 做法适用于服务端自身管理的文件，具体浏览器名称的编译诊断以已验收清单为准。 | 浏览器提取已授权的数据并上传。Java 接收后按体积和用途使用 `InputStream`、`Path` 或 `Files`，用 try-with-resources 管理文件句柄。预览由前端管理对象 URL，或由服务端返回受控访问地址。 |
+| 浏览器 `ReadableStream`、`WritableStream` 和流式传输 | Web Streams 的排队策略、锁、取消与背压属于完整浏览器 API 契约。JVM 端可以使用自己的同步流或明确的异步订阅。具体名称的编译诊断以已验收清单为准。 | 阻塞文件和网络读取用 `InputStream` 或 `ReadableByteChannel`。需要背压的异步接口用 `Flow.Publisher`，HTTP 响应流可以用 `HttpResponse.BodyHandlers.ofInputStream()` 并按调用协议关闭。 |
 | 浏览器 JS 引擎级堆栈和 Source Map 精度 | JVM 异常栈、调试器、类文件行号与浏览器脚本运行位置模型不同。Qin 可以保留源文件和语句位置，为 Java 调试器提供可信映射。 | JVM 输出使用 `SourceFile`、`LineNumberTable`、Java 调试器和 `Throwable.getStackTrace()`。浏览器输出单独生成 Source Map。 |
 
 ## 7. TypeScript 写法的边界
@@ -190,6 +196,7 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 | `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。由运行时值决定的键及跨模块转发仍需单独验收。 |
 | 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、弱引用家族的四种内置构造、`function*`、类与对象的生成器方法、进阶 Symbol 和内置 `Intl` 的引用。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` / `defineProperties` | 内置方法的纯属性标志字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。简单 `value` 和已有 getter 路径通过执行测试，包括从 getter 访问接收者的方法。动态描述符和完整的变更、继承与枚举契约仍在已验收范围之外。 |
+| 兼容行为的运行时名称选择 | JVM 对可证明的内置引用给出诊断，包括静态全局键。只有在执行时才知道的键及多步别名传播仍需逐项验收。Java 中允许用户选择的动作通常由枚举、带类型的注册表或 SPI 提供。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
 | Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断覆盖 `globalThis.name`、`globalThis['name']` 及已测的常量字符串拼接键。此前 12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。运行时值决定的全局键仍待验收。 |
 | 其余隐式转换和历史对象行为 | 以规范边界与逐项验收记录为准。完整语义属于非目标，当前仍可能接受其中部分写法。 |
