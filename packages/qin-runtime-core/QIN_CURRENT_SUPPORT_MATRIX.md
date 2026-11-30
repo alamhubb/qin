@@ -89,7 +89,7 @@ Related documents:
 - `String`: selected member operations including `substr`, `lastIndexOf`, `valueOf`, and template/tagged-template paths.
 - `Array`: selected mutation/iteration operations including `concat`, `flat`, `shift`, `unshift`, `forEach`-style callback paths, length assignment, spread, and `for...of`.
 - `Object`: `keys`, `values`, `entries`, `hasOwn`, `assign`, `create`, `defineProperty`, descriptors, symbols, and selected prototype calls.
-- `Map` and `Set`: Qin runtime object implementations with identity-aware key handling.
+- `Map` and `Set`: Qin runtime object implementations with identity-aware key handling. `QinMapEntriesAndNullSmokeTestMain` verifies Map entry construction, duplicate-key updates, keys/values/entries, for-of, forEach, null keys/values, copy construction and deletion through emitted `.class` execution.
 - Set-to-Set `union`, `intersection`, `difference`, `symmetricDifference`, `isSubsetOf`, `isSupersetOf`, `isDisjointFrom` are verified through emitted `.class` execution by `QinSetOperationsSmokeTestMain`. Operations preserve receiver insertion order and return new sets. Inputs use Qin Set objects.
 - `Date.now`.
 - `RegExp`: selected literal and replace/capture paths.

@@ -1,6 +1,7 @@
 package com.qin.lang.runtime;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.AbstractMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +14,20 @@ public final class JavaEsmMapObject {
     public int size;
 
     private final LinkedHashMap<JavaEsmIdentityKey, Object> entries = new LinkedHashMap<>();
+
+    public JavaEsmMapObject() {
+    }
+
+    public JavaEsmMapObject(Object initialEntries) {
+        if (initialEntries == null) return;
+        for (Object entry : JavaEsmGlobal.asIterableForOf(initialEntries)) {
+            if (entry == null || entry instanceof CharSequence || entry instanceof Number
+                    || entry instanceof Boolean || entry instanceof Character) {
+                throw new IllegalArgumentException("Map constructor expects key/value entries");
+            }
+            set(JavaEsmGlobal.__qin_member_get__(entry, 0), JavaEsmGlobal.__qin_member_get__(entry, 1));
+        }
+    }
 
     public JavaEsmMapObject set(Object key, Object value) {
         entries.put(JavaEsmIdentityKey.of(key), value);
@@ -33,9 +48,10 @@ public final class JavaEsmMapObject {
     }
 
     public boolean delete(Object key) {
-        Object removed = entries.remove(JavaEsmIdentityKey.of(key));
+        int previousSize = entries.size();
+        entries.remove(JavaEsmIdentityKey.of(key));
         size = entries.size();
-        return removed != null;
+        return size != previousSize;
     }
 
     public void clear() {
@@ -58,9 +74,16 @@ public final class JavaEsmMapObject {
     public List<Object> entries() {
         List<Object> rows = new ArrayList<>();
         for (Map.Entry<JavaEsmIdentityKey, Object> entry : entries.entrySet()) {
-            rows.add(new ArrayList<>(List.of(entry.getKey().value(), entry.getValue())));
+            rows.add(new ArrayList<>(Arrays.asList(entry.getKey().value(), entry.getValue())));
         }
         return rows;
+    }
+
+    public Object forEach(Object callback) {
+        for (Map.Entry<JavaEsmIdentityKey, Object> entry : entries.entrySet()) {
+            JavaEsmGlobal.callRuntimeCallable(callback, entry.getValue(), entry.getKey().value(), this);
+        }
+        return null;
     }
 
     List<Map.Entry<Object, Object>> rawEntryList() {

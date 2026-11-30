@@ -8806,7 +8806,7 @@ public final class JavaEsmGlobal {
             return switch (text) {
                 case "Array" -> new ArrayList<>(List.of(args));
                 case "Object" -> new LinkedHashMap<String, Object>();
-                case "Map", "WeakMap" -> new JavaEsmMapObject();
+                case "Map", "WeakMap" -> new JavaEsmMapObject(args.length == 0 ? null : args[0]);
                 case "Set", "WeakSet" -> new JavaEsmSetObject(args.length == 0 ? null : args[0]);
                 case "Proxy" -> createProxyObject(args);
                 case "URLSearchParams" -> new JavaEsmUrlSearchParams(args.length == 0 ? null : args[0]);
