@@ -105,6 +105,20 @@ class with `component` too, or use Spring configuration to import it. Frontend
 resource handling runs after application route mappings, preserving API 404/405
 responses and allowing the two declaration styles to share a path across verbs.
 
+`@RestController` methods can return a Qin object literal directly. Spring MVC
+serializes it with Jackson. Leave the type inferred or declare the actual
+return type. A `ResponseEntity<string>` method returns a Spring response
+envelope containing a string. For an existing JSON document held in a string,
+use `QinWeb.jsonResponse(json)` in annotated routes. It returns the original
+UTF-8 JSON body with `application/json`, preserving number text and precision.
+
+```ts
+@GetMapping("/health")
+health() {
+    return { ok: true }
+}
+```
+
 Saving backend `.qin` or Java sources compiles a new generation. A write lock
 waits for current synchronous requests, closes the previous generation's hooks
 and Spring context, and starts the replacement. A failed build leaves the active

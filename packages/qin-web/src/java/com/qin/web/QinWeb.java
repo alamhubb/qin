@@ -1,8 +1,15 @@
 package com.qin.web;
 
 import com.qin.runtime.core.QinHttpResponse;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 
 public final class QinWeb {
+    private static final MediaType JSON_UTF8 = new MediaType("application", "json", StandardCharsets.UTF_8);
+
     private QinWeb() {
     }
 
@@ -16,6 +23,11 @@ public final class QinWeb {
 
     public static QinWebResult jsonRaw(int status, String json) {
         return QinWebResult.jsonRaw(status, json);
+    }
+
+    /** Sends a JSON document already encoded by the caller from a Spring MVC controller. */
+    public static ResponseEntity<String> jsonResponse(String json) {
+        return ResponseEntity.ok().contentType(JSON_UTF8).body(Objects.requireNonNullElse(json, "null"));
     }
 
     public static QinHttpResponse text(String text) {
