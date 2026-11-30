@@ -32,10 +32,29 @@ public final class QinGenericDeclarationSmokeTestMain {
                 class Consumer {
                     echo(value: Box<string>): Box<string> { return value; }
                 }
+                interface Slot<T> {
+                    item: T;
+                    echo(value: T): T;
+                }
+                interface ChildSlot<U> extends Slot<U> {}
+                class TextSlot implements ChildSlot<string> {
+                    constructor(public item: string) {}
+                    echo(value: string): string { return this.item + value; }
+                }
+                class NumberSlot implements Slot<number> {
+                    constructor(public item: number) {}
+                    echo(value: number): number { return this.item + value; }
+                }
+                class SlotConsumer {
+                    text(slot: ChildSlot<string>): string { return slot.echo('!'); }
+                    number(slot: Slot<number>): number { return slot.echo(2); }
+                }
                 const box = new Box<string>('qin');
                 export const result = new Consumer().echo(box).get() === 'qin'
                     && new Box<number>(42).get() === 42
-                    && new Bounded<string>('qin').length() === 3;
+                    && new Bounded<string>('qin').length() === 3
+                    && new SlotConsumer().text(new TextSlot('qin')) === 'qin!'
+                    && new SlotConsumer().number(new NumberSlot(40)) === 42;
                 """);
         QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe.GenericDeclaration",
                 root.resolve("classes"), root.resolve("app.js"), false);
@@ -70,10 +89,69 @@ public final class QinGenericDeclarationSmokeTestMain {
             var echo = consumer.getMethod("echo", box);
             require(parameterized(echo.getGenericReturnType(), box, String.class)
                     && parameterized(echo.getGenericParameterTypes()[0], box, String.class), "Applied type");
+            Class<?> slot = Class.forName("Slot", true, loader);
+            Class<?> text = Class.forName("TextSlot", true, loader);
+            Class<?> number = Class.forName("NumberSlot", true, loader);
+            assertBridgeInvocation(slot, text, String.class, "qin", "!", "qin!", "new");
+            assertBridgeInvocation(slot, number, double.class, 40.0, 2.0, 42.0, 1.0);
             Object actual = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
             require(Boolean.TRUE.equals(actual), "Qin program returned " + actual);
         }
+        assertRejected(root, "wrongImplementation", """
+                interface Slot<T> { echo(value: T): T; }
+                class Wrong implements Slot<string> { echo(value: string): number { return 42; } }
+                export const result = true;
+                """, "must implement");
+        assertRejected(root, "wrongArity", """
+                interface Slot<T> { get(): T; }
+                class Wrong implements Slot<string, number> { get(): string { return 'qin'; } }
+                export const result = true;
+                """, "Wrong number of type arguments");
+        assertRejected(root, "wrongBound", """
+                import { CharSequence } from 'java:java.lang';
+                interface Slot<T extends CharSequence> { get(): T; }
+                class Wrong implements Slot<number> { get(): number { return 42; } }
+                export const result = true;
+                """, "does not satisfy bound");
+        assertRejected(root, "genericCycle", """
+                interface Loop<T> extends Loop<T[]> {}
+                class Wrong implements Loop<string> {}
+                export const result = true;
+                """, "Cyclic interface inheritance");
         System.out.println("QinGenericDeclarationSmokeTestMain passed class and interface generic signature checks.");
+    }
+
+    private static void assertRejected(Path root, String name, String source, String message) throws Exception {
+        Path entry = Files.writeString(root.resolve(name + ".qin"), source);
+        QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe." + name,
+                root.resolve("classes-" + name), root.resolve(name + ".js"), false);
+        try {
+            new QinBuildCoordinator().build(request);
+        } catch (IllegalArgumentException failure) {
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                String detail = String.valueOf(cause.getMessage());
+                if (detail.contains("QJS2031") && detail.contains(message)) {
+                    return;
+                }
+            }
+            throw failure;
+        }
+        throw new IllegalStateException(name + " expected " + message);
+    }
+
+    private static void assertBridgeInvocation(Class<?> contract, Class<?> implementation, Class<?> concrete,
+            Object initial, Object argument, Object expected, Object updated) throws Exception {
+        require(contract.isAssignableFrom(implementation), "JVM interface identity");
+        require(implementation.getMethod("echo", Object.class).isBridge(), "Erased echo bridge");
+        require(implementation.getMethod("echo", concrete).getReturnType() == concrete, "Concrete echo method");
+        require(implementation.getMethod("setItem", Object.class).isBridge(), "Erased setter bridge");
+        require(List.of(implementation.getMethods()).stream().anyMatch(method ->
+                method.getName().equals("getItem") && method.isBridge()), "Erased getter bridge");
+        Object receiver = implementation.getConstructor(concrete).newInstance(initial);
+        require(expected.equals(contract.getMethod("echo", Object.class).invoke(receiver, argument)),
+                "Erased JVM interface invocation");
+        contract.getMethod("setItem", Object.class).invoke(receiver, updated);
+        require(updated.equals(contract.getMethod("getItem").invoke(receiver)), "Erased property access");
     }
 
     private static boolean parameterized(java.lang.reflect.Type type, Class<?> raw, java.lang.reflect.Type argument) {

@@ -1106,28 +1106,56 @@ public final class QinJvmDeclarationClassEmitter {
             QinIrClassDeclaration implementation,
             QinIrTypeRef interfaceType,
             Map<String, QinIrClassDeclaration> declarationIndex,
-            java.util.Set<String> visited) {
+            Set<QinIrTypeRef> visited,
+            List<GenericInterfaceBridge> bridges) {
         QinIrClassDeclaration contract = resolveIndexedDeclaration(declarationIndex, interfaceType.binaryName());
-        if (contract == null || !visited.add(contract.binaryName())) {
+        if (contract == null || !visited.add(interfaceType)) {
             return;
         }
         if (!contract.interfaceClass()) {
             throw new IllegalArgumentException("[QJS2031] implements target must be an interface " + interfaceType.binaryName());
+        }
+        Map<String, QinIrTypeRef> substitutions = new LinkedHashMap<>();
+        if (!interfaceType.typeArguments().isEmpty()
+                && interfaceType.typeArguments().size() != contract.typeParameters().size()) {
+            throw new IllegalArgumentException("[QJS2031] Wrong number of type arguments for " + contract.binaryName());
+        }
+        for (int i = 0; i < contract.typeParameters().size(); i++) {
+            QinIrTypeRef parameter = contract.typeParameters().get(i);
+            QinIrTypeRef argument = interfaceType.typeArguments().isEmpty()
+                    ? QinIrTypeRef.classType(parameter.binaryName(), parameter.typeArguments())
+                    : interfaceType.typeArguments().get(i);
+            String boundName = parameter.binaryName();
+            String argumentName = boxForObjectStorage(argument).binaryName();
+            if (argumentName == null || (!"java.lang.Object".equals(boundName)
+                    && !isLocalClassAssignableTo(argumentName, boundName, declarationIndex)
+                    && !isReflectedClassAssignableTo(argumentName, boundName))) {
+                throw new IllegalArgumentException("[QJS2031] Type argument " + argument
+                        + " does not satisfy bound " + boundName + " of " + contract.binaryName());
+            }
+            substitutions.put(parameter.typeVariableName(), argument);
         }
         QinIrTypeRef implementationType = QinIrTypeRef.classType(implementation.binaryName());
         for (QinIrMethodDeclaration required : contract.methods()) {
             if (!required.abstractMethod() || required.staticMethod()) {
                 continue;
             }
-            List<QinIrTypeRef> parameters = required.parameters().stream().map(parameter -> parameter.type()).toList();
+            List<QinIrTypeRef> erasedParameters = required.parameters().stream().map(QinIrParameter::type).toList();
+            List<QinIrTypeRef> parameters = erasedParameters.stream()
+                    .map(type -> substituteInterfaceType(type, substitutions)).toList();
+            QinIrTypeRef returnType = substituteInterfaceType(required.returnType(), substitutions);
             ResolvedInstanceMethodCall actual = resolveInstanceMethodCall(
                     implementationType, required.name(), parameters, declarationIndex);
             if (actual == null || actual.ownerInterface()
                     || !actual.parameterTypes().equals(parameters)
-                    || !actual.returnType().equals(required.returnType())) {
+                    || !actual.returnType().equals(returnType)) {
                 throw new IllegalArgumentException("[QJS2031] " + implementation.binaryName()
                         + " must implement " + contract.binaryName() + "." + required.name()
-                        + parameters + " returning " + required.returnType());
+                        + parameters + " returning " + returnType);
+            }
+            if (!substitutions.isEmpty()) {
+                bridges.add(new GenericInterfaceBridge(required.name(), erasedParameters, required.returnType(),
+                        parameters, returnType));
             }
         }
         for (QinIrFieldDeclaration property : contract.fields()) {
@@ -1136,16 +1164,78 @@ public final class QinJvmDeclarationClassEmitter {
             }
             ResolvedPropertyAccess getter = resolvePropertyAccess(implementationType, property.name(), declarationIndex);
             ResolvedMutablePropertyAccess setter = resolveMutablePropertyAccess(implementationType, property.name(), declarationIndex);
-            if (getter == null || getter.ownerInterface() || !getter.propertyType().equals(property.type())
-                    || setter == null || setter.ownerInterface() || !setter.propertyType().equals(property.type())) {
+            QinIrTypeRef propertyType = substituteInterfaceType(property.type(), substitutions);
+            if (getter == null || getter.ownerInterface() || !getter.propertyType().equals(propertyType)
+                    || setter == null || setter.ownerInterface() || !setter.propertyType().equals(propertyType)) {
                 throw new IllegalArgumentException("[QJS2031] " + implementation.binaryName()
                         + " must implement property " + contract.binaryName() + "." + property.name()
-                        + " with type " + property.type());
+                        + " with type " + propertyType);
+            }
+            if (!substitutions.isEmpty()) {
+                bridges.add(new GenericInterfaceBridge(getter.accessorName(), List.of(), property.type(),
+                        List.of(), propertyType));
+                bridges.add(new GenericInterfaceBridge(setter.setterName(), List.of(property.type()), QinIrTypeRef.voidType(),
+                        List.of(propertyType), QinIrTypeRef.voidType()));
             }
         }
         for (QinIrTypeRef parent : contract.implementsTypes()) {
-            validateInterfaceContract(implementation, parent, declarationIndex, visited);
+            validateInterfaceContract(implementation, substituteInterfaceType(parent, substitutions),
+                    declarationIndex, visited, bridges);
         }
+    }
+
+    private QinIrTypeRef substituteInterfaceType(QinIrTypeRef type, Map<String, QinIrTypeRef> substitutions) {
+        if (type.typeVariableName() != null) {
+            return substitutions.getOrDefault(type.typeVariableName(), type);
+        }
+        if (substitutions.isEmpty()) {
+            return type;
+        }
+        List<QinIrTypeRef> arguments = type.typeArguments().stream()
+                .map(argument -> substituteInterfaceType(argument, substitutions)).toList();
+        QinIrTypeRef callableReturn = type.callableReturnType() == null
+                ? null : substituteInterfaceType(type.callableReturnType(), substitutions);
+        return new QinIrTypeRef(type.kind(), type.binaryName(), arguments, callableReturn);
+    }
+
+    private record GenericInterfaceBridge(String name, List<QinIrTypeRef> erasedParameters, QinIrTypeRef erasedReturn,
+            List<QinIrTypeRef> targetParameters, QinIrTypeRef targetReturn) {}
+
+    private Set<String> emitGenericInterfaceBridges(ClassBuilder builder, QinIrClassDeclaration declaration,
+            String binaryName, List<GenericInterfaceBridge> bridges) {
+        Map<String, MethodTypeDesc> emitted = new LinkedHashMap<>();
+        for (GenericInterfaceBridge bridge : bridges) {
+            MethodTypeDesc erased = MethodTypeDesc.of(toClassDesc(bridge.erasedReturn()),
+                    bridge.erasedParameters().stream().map(this::toClassDesc).toList());
+            MethodTypeDesc target = MethodTypeDesc.of(toClassDesc(bridge.targetReturn()),
+                    bridge.targetParameters().stream().map(this::toClassDesc).toList());
+            if (erased.equals(target)) {
+                continue;
+            }
+            String key = bridge.name() + erased.descriptorString();
+            MethodTypeDesc existing = emitted.putIfAbsent(key, target);
+            if (existing != null || declaration.methods().stream().anyMatch(method ->
+                    method.name().equals(bridge.name()) && toMethodDescriptor(method).equals(erased))) {
+                if (target.equals(existing)) {
+                    continue;
+                }
+                throw new IllegalArgumentException("[QJS2031] Generic interface bridge conflicts with " + key);
+            }
+            builder.withMethodBody(bridge.name(), erased,
+                    ClassFile.ACC_PUBLIC | ClassFile.ACC_BRIDGE | ClassFile.ACC_SYNTHETIC, code -> {
+                        code.aload(0);
+                        int slot = 1;
+                        for (int i = 0; i < bridge.erasedParameters().size(); i++) {
+                            QinIrTypeRef type = bridge.erasedParameters().get(i);
+                            loadLocalForType(code, type, slot, "bridge argument");
+                            coerceValueForTargetType(code, type, bridge.targetParameters().get(i));
+                            slot += localSlotWidth(type);
+                        }
+                        code.invokevirtual(ClassDesc.of(binaryName), bridge.name(), target);
+                        emitReturnForType(code, bridge.targetReturn(), bridge.erasedReturn());
+                    });
+        }
+        return emitted.keySet();
     }
 
     private byte[] compileClass(
@@ -1156,11 +1246,18 @@ public final class QinJvmDeclarationClassEmitter {
         Objects.requireNonNull(binaryClassName, "binaryClassName cannot be null");
         Objects.requireNonNull(declarationIndex, "declarationIndex cannot be null");
 
+        List<GenericInterfaceBridge> genericInterfaceBridges = new ArrayList<>();
         if (declaration.interfaceClass()) {
             validateInterfaceHierarchy(declaration, declarationIndex, new java.util.LinkedHashSet<>());
         } else if (!hasAbstractMethod(declaration)) {
+            Set<QinIrTypeRef> visitedInterfaces = new LinkedHashSet<>();
             for (QinIrTypeRef interfaceType : declaration.implementsTypes()) {
-                validateInterfaceContract(declaration, interfaceType, declarationIndex, new java.util.LinkedHashSet<>());
+                QinIrClassDeclaration contract = resolveIndexedDeclaration(declarationIndex, interfaceType.binaryName());
+                if (contract != null && contract.interfaceClass()) {
+                    validateInterfaceHierarchy(contract, declarationIndex, new LinkedHashSet<>());
+                }
+                validateInterfaceContract(declaration, interfaceType, declarationIndex,
+                        visitedInterfaces, genericInterfaceBridges);
             }
         }
         List<FunctionDefinitionHelper> functionDefinitionHelpers =
@@ -1494,7 +1591,10 @@ public final class QinJvmDeclarationClassEmitter {
                             });
                         });
             }
-            emitReturnDescriptorOverrideBridges(builder, declaration, binaryClassName, declarationIndex);
+            Set<String> interfaceBridgeDescriptors = emitGenericInterfaceBridges(
+                    builder, declaration, binaryClassName, genericInterfaceBridges);
+            emitReturnDescriptorOverrideBridges(builder, declaration, binaryClassName, declarationIndex,
+                    interfaceBridgeDescriptors);
             emitInheritedObjectArrayDispatcherBridges(builder, declaration, binaryClassName, declarationIndex);
             });
         } finally {
@@ -2130,11 +2230,12 @@ public final class QinJvmDeclarationClassEmitter {
             ClassBuilder builder,
             QinIrClassDeclaration declaration,
             String binaryClassName,
-            Map<String, QinIrClassDeclaration> declarationIndex) {
+            Map<String, QinIrClassDeclaration> declarationIndex,
+            Set<String> interfaceBridgeDescriptors) {
         if (declaration == null || declaration.interfaceClass()) {
             return;
         }
-        Set<String> localDescriptors = new LinkedHashSet<>();
+        Set<String> localDescriptors = new LinkedHashSet<>(interfaceBridgeDescriptors);
         for (QinIrMethodDeclaration method : declaration.methods()) {
             if (isConstructorMethod(method) || method.staticMethod()) {
                 continue;
