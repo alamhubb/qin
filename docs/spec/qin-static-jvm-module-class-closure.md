@@ -317,3 +317,16 @@ QinLocalNullConstructorSmokeTestMain executes null and non-null local calls and
 an explicit super(null). Collection-copy, typed-factory, static-null-reference
 and direct-class-import regressions pass. Qin L1 test/function-arguments.qin
 now passes its first complete function and resource verification run.
+
+### Sorted collection generic declarations
+
+Imported TreeMap, SortedMap and NavigableMap declarations retain both generic
+arguments and their declared receiver class. TreeSet, SortedSet and NavigableSet
+retain element types. Map classification includes these sorted map types so
+collection value inference selects the value argument. Existing Map, HashMap
+and concurrent map imports retain their concrete receiver identity as well.
+
+QinGenericMapFieldSmokeTestMain asserts the field IR and runs chained map value
+field access, a SortedMap parameter and TreeSet iterator access. Null and copy
+constructors, generic list access and constructor-field typing pass. Qin L1
+function arguments and private entry resource checks pass with the correction.

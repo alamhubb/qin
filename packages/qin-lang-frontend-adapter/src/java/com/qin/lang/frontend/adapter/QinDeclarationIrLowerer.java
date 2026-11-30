@@ -3613,6 +3613,9 @@ final class QinDeclarationIrLowerer {
                     "java.util.ArrayDeque",
                     "java.util.Set",
                     "java.util.HashSet",
+                    "java.util.SortedSet",
+                    "java.util.NavigableSet",
+                    "java.util.TreeSet",
                     "java.util.LinkedHashSet" ->
                     QinIrTypeRef.classType(
                             canonicalName,
@@ -3622,16 +3625,19 @@ final class QinDeclarationIrLowerer {
                                     localDeclarationNames,
                                     typeParameterBounds)));
             case "java.util.Map",
+                    "java.util.SortedMap",
+                    "java.util.NavigableMap",
+                    "java.util.TreeMap",
                     "java.util.HashMap",
                     "java.util.LinkedHashMap",
                     "java.util.IdentityHashMap",
                     "java.util.concurrent.ConcurrentHashMap",
                     "java.util.concurrent.ConcurrentMap" ->
-                    javaSdkMapType(
+                    QinIrTypeRef.classType(canonicalName, javaSdkMapType(
                             typeReference,
                             javaImportLookup,
                             localDeclarationNames,
-                            typeParameterBounds);
+                            typeParameterBounds).typeArguments());
             case "java.util.Map$Entry", "java.util.Map.Entry" ->
                     javaSdkMapEntryType(
                             typeReference,
@@ -5251,6 +5257,9 @@ final class QinDeclarationIrLowerer {
         }
         String binaryName = QinJavaSdkAliasSupport.canonicalBinaryName(type.binaryName());
         return "java.util.Map".equals(binaryName)
+                || "java.util.SortedMap".equals(binaryName)
+                || "java.util.NavigableMap".equals(binaryName)
+                || "java.util.TreeMap".equals(binaryName)
                 || "java.util.LinkedHashMap".equals(binaryName)
                 || "java.util.ArrayList".equals(binaryName)
                 || "java.lang.Object[]".equals(binaryName);
@@ -6141,6 +6150,9 @@ final class QinDeclarationIrLowerer {
 
     private boolean isDeclarationJavaUtilMapType(String binaryName) {
         return "java.util.Map".equals(binaryName)
+                || "java.util.SortedMap".equals(binaryName)
+                || "java.util.NavigableMap".equals(binaryName)
+                || "java.util.TreeMap".equals(binaryName)
                 || "java.util.HashMap".equals(binaryName)
                 || "java.util.LinkedHashMap".equals(binaryName)
                 || "java.util.IdentityHashMap".equals(binaryName)
