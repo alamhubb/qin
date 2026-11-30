@@ -15,7 +15,7 @@ import java.util.List;
 
 final class QinFileElementType extends IStubFileElementType<QinFileStub> {
     static final QinFileElementType INSTANCE = new QinFileElementType();
-    private static final int STUB_VERSION = 1;
+    private static final int STUB_VERSION = 2;
     private static final String EXTERNAL_ID = "qin.FILE";
     private final StubBuilder builder = new QinFileStubBuilder();
 

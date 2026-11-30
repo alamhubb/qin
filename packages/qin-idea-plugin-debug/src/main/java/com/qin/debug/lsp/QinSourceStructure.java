@@ -22,7 +22,8 @@ final class QinSourceStructure {
         List<ImportDeclaration> imports = new ArrayList<>();
         for (int index = 0; index < tokens.size(); index++) {
             QinLexicalToken token = tokens.get(index);
-            if (QinTokenFacts.isObjectDeclarationKeyword(content, token)) {
+            if (QinTokenFacts.isObjectDeclarationKeyword(content, token)
+                    || QinTokenFacts.isClassDeclarationKeyword(content, tokens, index)) {
                 QinLexicalToken nameToken = QinTokenFacts.nextMeaningfulToken(tokens, index);
                 if (nameToken != null && QinTokenFacts.isDeclarationIdentifierToken(nameToken)) {
                     String name = QinTokenFacts.slice(content, nameToken).toString();

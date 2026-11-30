@@ -36,7 +36,8 @@ public final class QinParserDefinition implements ParserDefinition {
             while (!builder.eof()) {
                 if (QinTokenFacts.isKeyword(builder, "import")) {
                     parseImportDeclaration(builder, sourceStructure);
-                } else if (QinTokenFacts.isKeyword(builder, "object")) {
+                } else if (QinTokenFacts.isKeyword(builder, "object")
+                        || sourceStructure.objectDeclarationAtKeywordOffset(builder.getCurrentOffset()) != null) {
                     parseObjectDeclaration(builder, sourceStructure);
                 } else if (QinTokenFacts.isThisMemberAccessStart(builder)) {
                     parseThisMemberAccess(builder);

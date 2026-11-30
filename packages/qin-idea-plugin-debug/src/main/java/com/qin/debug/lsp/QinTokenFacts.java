@@ -150,6 +150,19 @@ final class QinTokenFacts {
         return isKeyword(content, token, "object");
     }
 
+    static boolean isClassDeclarationKeyword(
+            @NotNull CharSequence content, @NotNull List<QinLexicalToken> tokens, int tokenIndex) {
+        if (!isKeyword(content, tokens.get(tokenIndex), "class")) {
+            return false;
+        }
+        QinLexicalToken previous = previousMeaningfulToken(tokens.subList(0, tokenIndex));
+        return previous == null || previous.type() == QinTokenTypes.SEMICOLON
+                || isKeyword(content, previous, "export") || isKeyword(content, previous, "default")
+                || isKeyword(content, previous, "abstract") || isCloseBrace(content, previous)
+                || (previous.type() != QinTokenTypes.OPERATOR && previous.type() != QinTokenTypes.DOT
+                    && hasLineTerminatorBetween(content, previous.endOffset(), tokens.get(tokenIndex).startOffset()));
+    }
+
     static boolean isFieldDeclarationName(
             @NotNull CharSequence content,
             @NotNull List<QinLexicalToken> tokens,
@@ -161,7 +174,9 @@ final class QinTokenFacts {
             @NotNull CharSequence content,
             @NotNull List<QinLexicalToken> tokens,
             int tokenIndex) {
-        return isMethodDeclarationName(new LexicalTokenSequence(content, tokens), tokenIndex);
+        QinLexicalToken previous = previousMeaningfulToken(tokens.subList(0, tokenIndex));
+        return (previous == null || !tokenStartsWith(content, previous, '@'))
+                && isMethodDeclarationName(new LexicalTokenSequence(content, tokens), tokenIndex);
     }
 
     static boolean isFollowedByCallParenthesis(@NotNull List<QinPsiToken> tokens, int tokenIndex) {

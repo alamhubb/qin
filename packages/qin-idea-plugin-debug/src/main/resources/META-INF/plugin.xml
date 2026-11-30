@@ -43,6 +43,9 @@
         <lang.parserDefinition
                 language="Qin"
                 implementationClass="com.qin.debug.lsp.QinParserDefinition"/>
+        <lang.findUsagesProvider
+                language="Qin"
+                implementationClass="com.qin.debug.lsp.QinFindUsagesProvider"/>
         <lang.syntaxHighlighterFactory
                 language="Qin"
                 implementationClass="com.qin.debug.lsp.QinSyntaxHighlighterFactory"/>
