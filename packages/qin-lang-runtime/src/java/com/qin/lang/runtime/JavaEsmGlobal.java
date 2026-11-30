@@ -7809,8 +7809,9 @@ public final class JavaEsmGlobal {
                 return generatedOverload;
             }
         }
-        Method varArgsCandidate = null;
-        boolean varArgsCandidateCacheable = false;
+        Method fallbackCandidate = null;
+        boolean fallbackCandidateCacheable = false;
+        int fallbackMissingParameters = Integer.MAX_VALUE;
         boolean cacheableMiss = true;
         List<Method> candidates = new ArrayList<>(candidateMethods(ownerClass, name, args.length, staticOnly));
         candidates.sort(Comparator.comparingInt(method -> runtimeArgumentPenalty(method, args)));
@@ -7822,23 +7823,28 @@ public final class JavaEsmGlobal {
             if (!areCompatibleArguments(args, method)) {
                 continue;
             }
-            if (!method.isVarArgs()) {
+            int fixedParameters = method.getParameterCount() - (method.isVarArgs() ? 1 : 0);
+            if (!method.isVarArgs() && fixedParameters == args.length) {
                 if (cacheableCompatibility) {
                     TYPED_METHOD_LOOKUP_CACHE.put(cacheKey, method);
                 }
                 return method;
             }
-            if (varArgsCandidate == null) {
-                varArgsCandidate = method;
-                varArgsCandidateCacheable = cacheableCompatibility;
+            int missingParameters = Math.max(0, fixedParameters - args.length);
+            if (missingParameters < fallbackMissingParameters
+                    || (missingParameters == fallbackMissingParameters
+                            && fallbackCandidate != null && fallbackCandidate.isVarArgs() && !method.isVarArgs())) {
+                fallbackCandidate = method;
+                fallbackCandidateCacheable = cacheableCompatibility;
+                fallbackMissingParameters = missingParameters;
             }
         }
-        if (varArgsCandidate != null && varArgsCandidateCacheable) {
-            TYPED_METHOD_LOOKUP_CACHE.put(cacheKey, varArgsCandidate);
-        } else if (varArgsCandidate == null && cacheableMiss) {
+        if (fallbackCandidate != null && fallbackCandidateCacheable) {
+            TYPED_METHOD_LOOKUP_CACHE.put(cacheKey, fallbackCandidate);
+        } else if (fallbackCandidate == null && cacheableMiss) {
             TYPED_METHOD_LOOKUP_CACHE.put(cacheKey, METHOD_LOOKUP_MISS);
         }
-        return varArgsCandidate;
+        return fallbackCandidate;
     }
 
     private static int functionalReturnPenalty(Executable method, Object[] args) {

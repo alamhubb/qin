@@ -738,6 +738,7 @@ public final class QinCfaJvmClassFileBackend {
                 code,
                 javaNewExpression.arguments(),
                 resolvedConstructor.parameterTypes(),
+                resolvedConstructor.descriptor().parameterArray(),
                 generatedClassDesc,
                 bindings,
                 localBindings,

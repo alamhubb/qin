@@ -1003,12 +1003,14 @@ public final class QinJvmDeclarationClassEmitter {
                 }
             }
             QinIrTypeRef superType = declaration.superType();
-            if (superType != null
-                    && superType.kind() == QinIrTypeKind.CLASS
-                    && superType.binaryName() != null
-                    && !superType.binaryName().isBlank()
-                    && !"java.lang.Object".equals(effectiveSuperclassBinaryName(superType))) {
-                superClasses.put(classDesc, toReferenceClassDesc(effectiveSuperclassBinaryName(superType)));
+            if (!declaration.interfaceClass()) {
+                ClassDesc superClass = superType != null
+                        && superType.kind() == QinIrTypeKind.CLASS
+                        && superType.binaryName() != null
+                        && !superType.binaryName().isBlank()
+                        ? toReferenceClassDesc(effectiveSuperclassBinaryName(superType))
+                        : OBJECT_DESC;
+                superClasses.put(classDesc, superClass);
             }
         }
         return ClassHierarchyResolver.of(interfaceDescs, superClasses)
@@ -7378,7 +7380,8 @@ public final class QinJvmDeclarationClassEmitter {
         int argumentCount = methodCallExpression.arguments().size();
         return switch (methodCallExpression.methodName()) {
             case "get" -> argumentCount == 1 ? javaMapValueType(receiverType) : null;
-            case "put", "getOrDefault", "computeIfAbsent" -> argumentCount == 2 ? javaMapValueType(receiverType) : null;
+            case "put" -> argumentCount == 2 ? javaMapPutReturnType(javaMapValueType(receiverType)) : null;
+            case "getOrDefault", "computeIfAbsent" -> argumentCount == 2 ? javaMapValueType(receiverType) : null;
             case "containsKey" -> argumentCount == 1 ? QinIrTypeRef.booleanType() : null;
             case "clear" -> argumentCount == 0 ? QinIrTypeRef.voidType() : null;
             case "size" -> argumentCount == 0 ? QinIrTypeRef.intType() : null;
@@ -7395,6 +7398,18 @@ public final class QinJvmDeclarationClassEmitter {
                             List.of(javaMapKeyType(receiverType), javaMapValueType(receiverType)))))
                     : null;
             default -> null;
+        };
+    }
+
+    private QinIrTypeRef javaMapPutReturnType(QinIrTypeRef valueType) {
+        // Map.put returns null on initial insertion even for a typed numeric map.
+        if (valueType.kind() == QinIrTypeKind.CLASS && isBoxedNumericBinaryName(valueType.binaryName())) {
+            return QinIrTypeRef.classType("java.lang.Number");
+        }
+        return switch (valueType.kind()) {
+            case BOOLEAN -> QinIrTypeRef.classType("java.lang.Boolean");
+            case INT, DOUBLE -> QinIrTypeRef.classType("java.lang.Number");
+            default -> valueType;
         };
     }
 

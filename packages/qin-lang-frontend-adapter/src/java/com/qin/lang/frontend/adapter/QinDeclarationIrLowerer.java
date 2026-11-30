@@ -4163,10 +4163,28 @@ final class QinDeclarationIrLowerer {
         if (function == null || function.body() == null || function.body().body() == null) {
             return List.of();
         }
-        if (!containsStatementBodySignal(function.body().body())) {
+        if (!containsStatementBodySignal(function.body().body())
+                && !hasStraightLineNamedLocals(function.body().body())) {
             return List.of();
         }
         return lowerDeclarationStatements(function.body().body(), javaImportLookup, classContext, parameterLocals);
+    }
+
+    private boolean hasStraightLineNamedLocals(List<? extends Statement> statements) {
+        boolean hasLocal = false;
+        for (Statement statement : statements) {
+            if (statement instanceof VariableDeclaration declaration) {
+                if (declaration.declarations() == null || declaration.declarations().isEmpty()
+                        || declaration.declarations().stream().anyMatch(item -> !(item.id() instanceof Identifier))) {
+                    return false;
+                }
+                hasLocal = true;
+            } else if (!(statement instanceof ExpressionStatement) && !(statement instanceof EmptyStatement)) {
+                return false;
+            }
+        }
+        // Real local slots preserve their declared types and evaluate each initializer once.
+        return hasLocal;
     }
 
     private QinIrExpression singleReturnExpressionOrNull(List<QinIrStatement> bodyStatements) {
@@ -4186,6 +4204,7 @@ final class QinDeclarationIrLowerer {
             if (statement instanceof ReturnStatement
                     || statement instanceof ThrowStatement
                     || statement instanceof TryStatement
+                    || statement instanceof IfStatement
                     || statement instanceof SwitchStatement
                     || statement instanceof ForStatement
                     || "ForOfStatement".equals(QinSlimeFrontendAdapter.simpleName(statement))
@@ -4201,11 +4220,6 @@ final class QinDeclarationIrLowerer {
             }
             if (statement instanceof ExpressionStatement expressionStatement
                     && isGeneratedConstructorDelegationIife(expressionStatement.expression())) {
-                return true;
-            }
-            if (statement instanceof IfStatement ifStatement
-                    && (containsStatementBodySignal(statementList(ifStatement.consequent()))
-                    || containsStatementBodySignal(statementList(ifStatement.alternate())))) {
                 return true;
             }
             if (statement instanceof BlockStatement blockStatement
