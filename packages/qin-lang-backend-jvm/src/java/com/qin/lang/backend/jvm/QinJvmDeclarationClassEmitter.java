@@ -14977,11 +14977,15 @@ public final class QinJvmDeclarationClassEmitter {
         return new ResolvedInstanceMethodCall(
                 "java.util.List",
                 methodName,
-                List.of(QinIrTypeRef.intType(), QinIrTypeRef.classType("java.lang.Object")),
+                argumentCount == 1
+                        ? List.of(QinIrTypeRef.intType())
+                        : List.of(QinIrTypeRef.intType(), QinIrTypeRef.classType("java.lang.Object")),
                 returnType,
                 true,
-                MethodTypeDesc.ofDescriptor("(ILjava/lang/Object;)Ljava/lang/Object;"),
-                List.of(int.class, Object.class),
+                MethodTypeDesc.ofDescriptor(argumentCount == 1
+                        ? "(I)Ljava/lang/Object;"
+                        : "(ILjava/lang/Object;)Ljava/lang/Object;"),
+                argumentCount == 1 ? List.of(int.class) : List.of(int.class, Object.class),
                 false);
     }
 
@@ -14998,10 +15002,14 @@ public final class QinJvmDeclarationClassEmitter {
             QinIrTypeRef ownerType,
             String methodName,
             int argumentCount) {
-        if (!"set".equals(methodName) || argumentCount != 2 || !isJavaListType(ownerType)) {
+        if (!isJavaListType(ownerType)) {
             return null;
         }
-        return staticCollectionElementType(ownerType);
+        return switch (methodName) {
+            case "get" -> argumentCount == 1 ? staticCollectionElementType(ownerType) : null;
+            case "set" -> argumentCount == 2 ? staticCollectionElementType(ownerType) : null;
+            default -> null;
+        };
     }
 
     private QinIrTypeRef javaIterableMethodReturnType(
