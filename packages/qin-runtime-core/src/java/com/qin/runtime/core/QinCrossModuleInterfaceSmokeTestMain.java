@@ -14,12 +14,14 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
         Files.writeString(root.resolve("model.qin"), """
                 export class User { constructor(public name: string) {} }
                 export interface Repository { find(id: string): User | null; }
+                export default User;
                 """);
         Files.writeString(root.resolve("type-barrel.qin"),
                 "export type { Repository as Store } from './model.qin';");
         Files.writeString(root.resolve("value-barrel.qin"),
                 "export { Repository as Store, User as Person } from './model.qin';");
         Files.writeString(root.resolve("star-barrel.qin"), "export * from './model.qin';");
+        Files.writeString(root.resolve("type-star-barrel.qin"), "export type * from './model.qin';");
         int cases = 0;
         assertService(root, "inlineType", "import { User, type Repository } from './model.qin';", "Repository");
         cases++;
@@ -41,6 +43,15 @@ public final class QinCrossModuleInterfaceSmokeTestMain {
         assertService(root, "inherit", "import { User } from './model.qin'; "
                 + "import type { Repository as Parent } from './model.qin'; "
                 + "interface Extended extends Parent {}", "Extended");
+        cases++;
+        assertService(root, "typeStar", "import { User } from './model.qin'; "
+                + "import type { Repository } from './type-star-barrel.qin';", "Repository");
+        cases++;
+        assertRejected(root, "typeStarValue", "import { User } from './type-star-barrel.qin'; "
+                + "export const result = new User('bad');", "ESM2003");
+        cases++;
+        assertRejected(root, "starDefault", "import User from './star-barrel.qin'; "
+                + "export const result = new User('bad');", "ESM2003");
         cases++;
         assertService(root, "classTypeAlias", "import { User } from './model.qin'; "
                 + "import type { Repository } from './model.qin'; "

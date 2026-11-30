@@ -50,7 +50,7 @@ public final class QinLinkedModuleSourceEmitter {
             "(^|(?<=[;}])|\\R)\\s*export\\s+type\\s*\\{([^}]*)}\\s*(?:from\\s*[\"']([^\"']+)[\"'])?(?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*;?",
             Pattern.MULTILINE);
     private static final Pattern EXPORT_ALL_PATTERN = Pattern.compile(
-            "(?m)(?:^|(?<=[;}]))\\s*export\\s*\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
+            "(?m)(?:^|(?<=[;}]))\\s*export\\s*(?:(type)\\s+)?\\*\\s*(?:as\\s+([A-Za-z_$][\\w$]*)\\s*)?from\\s*[\"']([^\"']+)[\"'](?:[ \\t]*with\\s*\\{\\s*(?:type|\"type\"|'type')\\s*:\\s*(?:\"json\"|'json')\\s*,?\\s*})?\\s*(?:;|$)");
     private static final Pattern TOP_LEVEL_TYPE_ALIAS_DECL_PATTERN = Pattern.compile(
             "(?m)(?:^|(?<=[;}]))\\s*(?:export\\s+)?type\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern TOP_LEVEL_DECLARE_DECL_PATTERN = Pattern.compile(
@@ -2345,6 +2345,7 @@ public final class QinLinkedModuleSourceEmitter {
             }
 
             ExportResolution found = ExportResolution.notResolvedResult();
+            if ("default".equals(exportName)) return found;
             for (ParsedExport star : stars) {
                 if (star.resolvedModule() == null) {
                     continue;
@@ -2803,13 +2804,14 @@ public final class QinLinkedModuleSourceEmitter {
             if (!isModuleStatementMatch(source, exportAllMatcher)) {
                 continue;
             }
-            String namespace = exportAllMatcher.group(1);
-            String moduleSpecifier = exportAllMatcher.group(2).trim();
+            boolean typeOnly = exportAllMatcher.group(1) != null;
+            String namespace = exportAllMatcher.group(2);
+            String moduleSpecifier = exportAllMatcher.group(3).trim();
             Path resolvedModule = resolveTargetModule(module, moduleSpecifier);
             if (namespace != null && !namespace.isBlank()) {
-                exports.add(new ParsedExport(ExportKind.RE_EXPORT_NAMESPACE, namespace, "*", resolvedModule, false, false));
+                exports.add(new ParsedExport(ExportKind.RE_EXPORT_NAMESPACE, namespace, "*", resolvedModule, typeOnly, false));
             } else {
-                exports.add(new ParsedExport(ExportKind.RE_EXPORT_ALL, "*", "*", resolvedModule, false, false));
+                exports.add(new ParsedExport(ExportKind.RE_EXPORT_ALL, "*", "*", resolvedModule, typeOnly, false));
             }
         }
         return exports;
