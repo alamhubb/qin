@@ -6508,7 +6508,7 @@ final class QinDeclarationIrLowerer {
                 return localDeclarationClass;
             }
             String importedBinaryName = javaImportLookup.get(identifier.name());
-            if (importedBinaryName != null && QinJavaSdkAliasSupport.isKnownAlias(identifier.name())) {
+            if (importedBinaryName != null) {
                 return new QinIrJavaClassLiteralExpression(identifier.name(), importedBinaryName);
             }
             QinIrExpression moduleBinding = classContext.moduleBinding(identifier.name());
@@ -6604,7 +6604,7 @@ final class QinDeclarationIrLowerer {
                     return localDeclarationClass;
                 }
                 String importedBinaryName = javaImportLookup.get(identifierName);
-                if (importedBinaryName != null && QinJavaSdkAliasSupport.isKnownAlias(identifierName)) {
+                if (importedBinaryName != null) {
                     return new QinIrJavaClassLiteralExpression(identifierName, importedBinaryName);
                 }
                 QinIrExpression moduleBinding = classContext.moduleBinding(identifierName);
