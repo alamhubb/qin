@@ -29,13 +29,13 @@ Related documents:
 - Bare npm package import for Qin-compatible packages.
 - Scoped package specifiers such as `@scope/pkg`.
 - Workspace module graph resolution across mixed source files.
-- `import.meta.url` is rewritten to a Qin runtime shim.
+- JVM source rejects `import.meta` with `QIN_JS_UNSUPPORTED_IMPORT_META`.
 
 ### Partial / Target-Specific
 
 - Dynamic `import(...)` is allowed only for browser/frontend module output paths today. The JVM runtime now has a module namespace/registry foundation, but JVM source compilation still rejects `import(...)` with `ESM3001` until module-level/class-cache compilation can register loadable module artifacts.
 - Qin source rejects `async` functions and `await` expressions before JVM and browser Qin lowering. `QinSynchronousSyntaxSmokeTestMain` verifies these diagnostics and synchronous calls.
-- CommonJS `require` is supported only as a selected compatibility shape for package execution, not as Qin's normative module system.
+- JVM source rejects CommonJS `require` with `QIN_JS_UNSUPPORTED_REQUIRE`.
 
 ### Not Current Scope
 
@@ -94,15 +94,14 @@ Related documents:
 - `Date.now`.
 - `RegExp`: selected literal and replace/capture paths.
 - `Error`, `TypeError`, `RangeError`, and selected error-message behavior.
-- `Symbol`: selected creation, registry, key lookup, and property-key support.
+- `Symbol.iterator` and `Symbol.hasInstance` have selected runtime paths. Advanced Symbol source shapes are rejected with `QIN_JS_UNSUPPORTED_SYMBOL`.
 - `TextDecoder`.
 - Typed arrays: selected `Uint8Array`/typed-array construction, proto/member, and `subarray` paths.
-- `Proxy`: selected Qin runtime proxy object support.
+- JVM source rejects `new Proxy(...)` with `QIN_JS_UNSUPPORTED_PROXY`.
 
 ### Partial
 
 - Prototypes, descriptors, accessors, and inherited members are Qin-owned implementations with growing smoke coverage, not V8 identity.
-- `Proxy` exists for selected object get/set/method scenarios, but it is not a promise of full ECMAScript Proxy trap parity.
 - Qin uses synchronous source calls. Explicit Java concurrency APIs provide JVM task execution.
 - Qin source uses `null`. `undefined` values, bindings and types, and `void` expressions are rejected before JVM and browser Qin lowering. `QinNullOnlySyntaxSmokeTestMain` verifies diagnostics and selected JVM empty-value behavior.
 
@@ -182,3 +181,22 @@ The long-term Qin-compatible npm path should be:
 - cache generated classes per package/module
 - compile function bodies to JVM methods/classes where practical
 - keep function-model interpretation as a compatibility tool, not the only large-package execution path
+
+## Qin JVM core acceptance, 2026-12-01
+
+`QinCoreFeatureAcceptanceSmokeTestMain` builds real JVM `.class` files, loads the generated entry and checks 51 named examples. Each example covers its listed inputs.
+
+| Area | Verified examples |
+| --- | --- |
+| String | length, slice, includes, startsWith, endsWith, split, replace, toUpperCase, toLowerCase, interpolation |
+| Array | length, push/pop, slice, map/filter/find, some/every/reduce, for-of, rest/spread, empty pop/find, empty some/every/reduce |
+| Object | literals, spread, destructuring and defaults |
+| Functions | default parameters, closures, lexical state updates |
+| Control flow | if/else, for, while, switch, break/continue, throw/catch/finally, return through finally |
+| Map/Set | basic mutation and membership, Map entry construction and for-of |
+| JSON | parse/stringify composition |
+| Math | abs, floor, ceil, min/max, round including negative halves, sqrt, pow, trunc |
+| RegExp | test, exec capture, match capture, global replacement with captures |
+| Empty values | nullish coalescing, optional call, strict equality |
+
+Additional focused acceptance entries cover synchronous source rejection, null-only source rejection, Set algebra, Map null entries, JSON static import attributes and JSON computed input. The complete attachment also requires type/class and Java interoperability checks, numeric policy, regular-expression boundaries and further module forms. Those checks remain in progress.
