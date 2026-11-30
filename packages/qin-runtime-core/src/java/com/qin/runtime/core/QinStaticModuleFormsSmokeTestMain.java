@@ -77,13 +77,14 @@ public final class QinStaticModuleFormsSmokeTestMain {
                 import absent from './absent.qin';
                 export const fake = 99;
                 export { fake };
+                type Fake = string;
                 end`;
                 /*
                 import absent from './absent.qin';
                 export default 99;
                 */
                 export const result = text.includes("import absent") && text.includes("export const fake")
-                    && text.includes("export { fake }");
+                    && text.includes("export { fake }") && text.includes("type Fake = string");
                 """);
         checks++;
         assertRun(root, "fakeInlineStatements", "const text = 'start; export const fake = 99; end'; "

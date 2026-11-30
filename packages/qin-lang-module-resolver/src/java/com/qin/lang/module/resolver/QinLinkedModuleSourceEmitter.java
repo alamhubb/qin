@@ -260,7 +260,7 @@ public final class QinLinkedModuleSourceEmitter {
         while (keyword < matcher.end() && Character.isWhitespace(source.charAt(keyword))) {
             keyword++;
         }
-        return isTopLevelCodePosition(source, keyword);
+        return isTopLevelSourcePosition(source, keyword);
     }
 
     private String stripTypeOnlyAbstractClassMembers(String source) {
@@ -447,108 +447,6 @@ public final class QinLinkedModuleSourceEmitter {
         return null;
     }
 
-    private boolean isTopLevelSourcePosition(String source, int index) {
-        int braceDepth = 0;
-        boolean inSingle = false;
-        boolean inDouble = false;
-        boolean inTemplate = false;
-        boolean escaping = false;
-        boolean inLineComment = false;
-        boolean inBlockComment = false;
-
-        for (int i = 0; i < index && i < source.length(); i++) {
-            char ch = source.charAt(i);
-            char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
-
-            if (inLineComment) {
-                if (ch == '\n' || ch == '\r') {
-                    inLineComment = false;
-                }
-                continue;
-            }
-            if (inBlockComment) {
-                if (ch == '*' && next == '/') {
-                    inBlockComment = false;
-                    i++;
-                }
-                continue;
-            }
-            if (inSingle) {
-                if (escaping) {
-                    escaping = false;
-                    continue;
-                }
-                if (ch == '\\') {
-                    escaping = true;
-                    continue;
-                }
-                if (ch == '\'') {
-                    inSingle = false;
-                }
-                continue;
-            }
-            if (inDouble) {
-                if (escaping) {
-                    escaping = false;
-                    continue;
-                }
-                if (ch == '\\') {
-                    escaping = true;
-                    continue;
-                }
-                if (ch == '"') {
-                    inDouble = false;
-                }
-                continue;
-            }
-            if (inTemplate) {
-                if (escaping) {
-                    escaping = false;
-                    continue;
-                }
-                if (ch == '\\') {
-                    escaping = true;
-                    continue;
-                }
-                if (ch == '`') {
-                    inTemplate = false;
-                }
-                continue;
-            }
-
-            if (ch == '/' && next == '/') {
-                inLineComment = true;
-                i++;
-                continue;
-            }
-            if (ch == '/' && next == '*') {
-                inBlockComment = true;
-                i++;
-                continue;
-            }
-            if (ch == '\'') {
-                inSingle = true;
-                continue;
-            }
-            if (ch == '"') {
-                inDouble = true;
-                continue;
-            }
-            if (ch == '`') {
-                inTemplate = true;
-                continue;
-            }
-            if (ch == '{') {
-                braceDepth++;
-                continue;
-            }
-            if (ch == '}' && braceDepth > 0) {
-                braceDepth--;
-            }
-        }
-        return braceDepth == 0;
-    }
-
     private int findDeclareDeclarationEnd(String source, int afterDeclareIndex) {
         int next = skipTrivia(source, afterDeclareIndex);
         if (next >= source.length()) {
@@ -592,7 +490,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                     if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0 && angleDepth == 0) {
                         int nextStatement = skipTrivia(source, i + 1);
@@ -867,7 +765,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
@@ -1017,7 +915,7 @@ public final class QinLinkedModuleSourceEmitter {
         return index;
     }
 
-    private boolean isTopLevelCodePosition(String source, int index) {
+    private boolean isTopLevelSourcePosition(String source, int index) {
         int braceDepth = 0;
         int parenDepth = 0;
         int bracketDepth = 0;
@@ -1033,7 +931,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
@@ -1316,7 +1214,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
@@ -1420,7 +1318,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
@@ -1518,7 +1416,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
@@ -1647,7 +1545,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
@@ -1745,7 +1643,7 @@ public final class QinLinkedModuleSourceEmitter {
             char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
 
             if (inLineComment) {
-                if (ch == '\n') {
+                if (ch == '\n' || ch == '\r') {
                     inLineComment = false;
                 }
                 continue;
