@@ -116,12 +116,12 @@ final class LoggingUserService implements UserService {
 | --- | --- | --- |
 | 稀疏数组和数组空洞 | JS 可以扩张 `length`、跳号写入或删除槽位。不同方法对空洞的跳过、迭代和 JSON 表示有独立规则。Qin 数组扩展时用 null 填充槽位，实测 `length` 扩展后的 `map` 会访问这些槽位。 | 稠密序列用 `ArrayList<T>`。允许空值时填入显式 `null`。真正稀疏的序列用 `Map<Integer, T>` 加逻辑长度，按需选有序映射。 |
 | 数组的特殊构造和派生规则，如通过原型或 `Symbol.species` 决定结果对象 | JS 数组的方法可以通过运行时构造器改变派生对象。JVM 编译需要明确定义产物类型、元素类型和构造规则。 | 使用 `List<T>` 和显式工厂，例如 `stream.collect(Collectors.toCollection(ArrayList::new))`。需要专用返回类型时由方法签名公开。 |
-| `WeakMap`、`WeakSet` 的 JS 语义 | 弱键可达性、对象身份和回收后的可观察范围依赖 GC。Java `WeakHashMap` 使用 Java 键比较规则，值还可能强引用该键。 | 用 `WeakHashMap<K,V>` 实现适合 Java 弱键语义的缓存。需要身份比较或不同生命周期策略时，用专门缓存或显式生命周期管理。 |
-| `WeakRef`、`FinalizationRegistry` | 回收时间不可预测，也不适合成为业务资源管理或事务语义。Java 的可达性队列与 JS 的调度契约有差异。 | 使用 `WeakReference<T>`、`ReferenceQueue<T>` 做可达性通知。资源释放用 `AutoCloseable` 与 try-with-resources。 |
+| `WeakMap`、`WeakSet` 的 JS 语义 | 内置构造在 JVM 编译期拒绝。弱键可达性、对象身份和回收后的可观察范围依赖 GC。Java `WeakHashMap` 使用 Java 键比较规则，值还可能强引用该键。 | 用 `WeakHashMap<K,V>` 实现适合 Java 弱键语义的缓存。需要身份比较或不同生命周期策略时，用专门缓存或显式生命周期管理。 |
+| `WeakRef`、`FinalizationRegistry` | 内置构造在 JVM 编译期拒绝。回收时间不可预测，也不适合成为业务资源管理或事务语义。Java 的可达性队列与 JS 的调度契约有差异。 | 使用 `WeakReference<T>`、`ReferenceQueue<T>` 做可达性通知。资源释放用 `AutoCloseable` 与 try-with-resources。 |
 | `function*`、`yield`、`yield*` 和完整生成器协议 | 生成器可挂起局部状态，并接受 `next(value)`、`return()`、`throw()` 调用。支持全套协议需要状态机、异常注入和清理规则。 | 简单惰性读取用 `Iterator<T>` 或 `Stream.iterate`。带恢复输入的流程建模为显式状态机，资源型迭代器按接口实现关闭。Qin 仍可支持普通 `for...of`。 |
 | 自定义 JS iterator protocol 的完整行为 | `[Symbol.iterator]`、`next()` 返回形状、异常退出时 `return()` 都涉及 JS 的对象协议。Qin 的常用容器迭代可独立稳定支持。 | `Iterable<T>` 配合 `Iterator<T>` 和增强 for。需要拆分或流式处理时用 `Spliterator<T>` 或 `Stream<T>`。 |
 | 完整的 TypedArray、可调整 ArrayBuffer、`SharedArrayBuffer`、`Atomics` 协议 | JVM 已有局部 typed-array 路径。完整协议还需处理重叠视图、分离缓冲、共享内存可见性及原子等待。 | 独占二进制数据用原始数组或 `ByteBuffer`，明确边界与字节序。共享整数用 `AtomicIntegerArray`，细粒度内存访问用 `VarHandle`，任务协调使用锁、条件变量或队列。 |
-| `Intl.*` | JVM 有相应本地化 API。完整 ECMA-402 需要定义 locale 回退、选项、数据版本与各方法的精确输出。 | 时间格式用 `DateTimeFormatter` 与 `Locale`，数值与货币用 `NumberFormat`，排序用 `Collator`，语言资源用 `ResourceBundle`。需要特定 ICU 能力时引入匹配版本的 ICU4J。 |
+| `Intl.*` | 内置 `Intl` 引用在 JVM 编译期拒绝。完整 ECMA-402 需要定义 locale 回退、选项、数据版本与各方法的精确输出。 | 时间格式用 `DateTimeFormatter` 与 `Locale`，数值与货币用 `NumberFormat`，排序用 `Collator`，语言资源用 `ResourceBundle`。需要特定 ICU 能力时引入匹配版本的 ICU4J。 |
 | 完整 `Date` 解析、隐式时区及历史行为 | JS Date 的输入解析、环境时区和可变状态有隐含规则。Qin 可以独立支持 `Date.now` 等固定 API。 | 时间点用 `Instant`，本地日期用 `LocalDate`，含时区日程用 `ZonedDateTime` 配合显式 `ZoneId`，注入 `Clock` 便于测试。 |
 | 全部 ECMAScript RegExp 语义，包括 Unicode 集合、匹配索引和同名捕获组 | JVM `Pattern` 有自身模式语言。常用匹配、捕获和 `RegExp.escape` 已分项验收。JVM 字面量拒绝 `v`、`d` 与重复命名捕获组。`v` 改变 Unicode 字符集合及字符串成员的解释，`d` 增加每组的匹配区间数据，重复命名则允许特定互斥分支共用结果键。 | 使用 `Pattern.compile`、`Matcher.start/end` 为需要的组获取位置，未参与匹配时区间端点为 `-1`。互斥分支使用不同组名并选取已匹配的结果。Unicode 集合需按 Java 的集合语法重新表达。把文本作为 Java 正则字面量时用 `Pattern.quote(text)`。替换文本转义用 `Matcher.quoteReplacement(text)`。 |
 
@@ -181,14 +181,14 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 
 ## 9. 编译器当前的拒绝覆盖
 
-2026-12-01，JVM 拒绝专项的 32 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
+2026-12-01，JVM 拒绝专项的 38 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
 
 | 形态 | 已登记诊断或状态 |
 | --- | --- |
 | `async`、`await`、`undefined`、`void` 值表达式 | `QIN_UNSUPPORTED_ASYNC`、`QIN_UNSUPPORTED_AWAIT`、`QIN_UNSUPPORTED_UNDEFINED`、`QIN_UNSUPPORTED_VOID_EXPRESSION`。同步和 null-only 两个专项已执行通过。 |
 | 动态 `import()`、`import.meta`、顶层 `await` | 样例得到 `ESM3001`、`QIN_JS_UNSUPPORTED_IMPORT_META`、`QIN_JS_UNSUPPORTED_TOP_LEVEL_AWAIT`。 |
 | `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。由运行时值决定的键及跨模块转发仍需单独验收。 |
-| 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、`new WeakMap`、`function*`、进阶 Symbol 和 `Intl.*`。其他形态以校验器与逐项测试为准。 |
+| 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、弱引用家族的四种内置构造、`function*`、进阶 Symbol 和内置 `Intl` 的引用。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` / `defineProperties` | 内置方法的纯属性标志字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。简单 `value` 和已有 getter 路径通过执行测试，包括从 getter 访问接收者的方法。动态描述符和完整的变更、继承与枚举契约仍在已验收范围之外。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
 | Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断覆盖 `globalThis.name`、`globalThis['name']` 及已测的常量字符串拼接键。此前 12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。运行时值决定的全局键仍待验收。 |

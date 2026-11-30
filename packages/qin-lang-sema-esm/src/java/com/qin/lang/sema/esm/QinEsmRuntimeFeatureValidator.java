@@ -84,12 +84,12 @@ public final class QinEsmRuntimeFeatureValidator {
                     "mutating builtin prototypes changes member lookup globally after compilation, so admitted method owners cannot remain fixed",
                     "prototype", "setPrototypeOf"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\bnew\\s+(?:WeakMap|WeakSet|WeakRef|FinalizationRegistry)\\s*\\("),
+                    null,
                     "QIN_JS_UNSUPPORTED_WEAK_REF",
                     "weak reference collections are not supported by the Qin JVM target",
                     "new WeakMap/WeakSet/WeakRef/FinalizationRegistry(...)",
                     "weak lifetime and finalization semantics are host-runtime behavior outside Qin's current deterministic JVM collection subset",
-                    "Weak"),
+                    "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry"),
             new UnsupportedFeatureRule(
                     Pattern.compile("\\b(?:async\\s+)?function\\s*\\*"),
                     "QIN_JS_UNSUPPORTED_GENERATOR",
@@ -112,7 +112,7 @@ public final class QinEsmRuntimeFeatureValidator {
                     "advanced Symbol values create non-string dynamic member keys beyond the current fixed Qin member/index model",
                     "Symbol"),
             new UnsupportedFeatureRule(
-                    Pattern.compile("\\bIntl\\s*\\."),
+                    null,
                     "QIN_JS_UNSUPPORTED_INTL",
                     "Intl is not supported by the Qin JVM target",
                     "Intl.*",
@@ -389,15 +389,19 @@ public final class QinEsmRuntimeFeatureValidator {
     private void addStrictJvmFeatureDiagnostics(QinModuleSource module, AstNode program,
             List<QinEsmDiagnostic> diagnostics) {
         for (UnsupportedFeatureRule rule : STRICT_JVM_RULES) {
-            String global = rule.pattern() == null ? rule.triggers().getFirst() : null;
-            if (global == null) {
+            if (rule.pattern() != null) {
                 addIfMatched(module, diagnostics, rule);
             } else if (program != null && (rule.mayMatch(module.source()) || module.source().contains("\\u")
                     || module.source().contains("globalThis"))) {
                 if ("QIN_JS_UNSUPPORTED_BUILTIN_PROTOTYPE_MUTATION".equals(rule.code())) {
                     addPrototypeMutationDiagnostics(module, program, diagnostics, rule);
                 } else {
-                    addDynamicGlobalDiagnostic(module, program, diagnostics, global, rule);
+                    for (String global : rule.triggers()) {
+                        if (module.source().contains(global) || module.source().contains("globalThis")
+                                || module.source().contains("\\u")) {
+                            addDynamicGlobalDiagnostic(module, program, diagnostics, global, rule);
+                        }
+                    }
                 }
             }
         }

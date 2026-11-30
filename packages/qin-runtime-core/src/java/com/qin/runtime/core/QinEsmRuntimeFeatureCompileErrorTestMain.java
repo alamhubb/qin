@@ -53,8 +53,15 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(source, "export const result = globalThis['Pro' + 'mise'];", "QIN_JS_UNSUPPORTED_PROMISE");
         expectJvmError(source, "export const result = globalThis['docu' + 'ment'];",
                 "QIN_JS_UNSUPPORTED_BROWSER_GLOBAL");
+        expectJvmError(source, "new WeakSet();", "QIN_JS_UNSUPPORTED_WEAK_REF");
+        expectJvmError(source, "new WeakRef({});", "QIN_JS_UNSUPPORTED_WEAK_REF");
+        expectJvmError(source, "new FinalizationRegistry(x => x);", "QIN_JS_UNSUPPORTED_WEAK_REF");
+        expectJvmError(source, "const Factory = globalThis['Finalization' + 'Registry'];",
+                "QIN_JS_UNSUPPORTED_WEAK_REF");
+        expectJvmError(source, "const localization = Intl;", "QIN_JS_UNSUPPORTED_INTL");
+        expectJvmError(source, "globalThis['In' + 'tl'].Collator();", "QIN_JS_UNSUPPORTED_INTL");
         assertLocalBindings(project, source);
-        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 32 rejections and local binding checks.");
+        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 38 rejections and local binding checks.");
     }
 
     private static void assertLocalBindings(Path root, Path source) throws Exception {
@@ -63,8 +70,11 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
                 const Function = (x: number) => x + 2;
                 const Proxy = { value: 3 };
                 const Reflect = { value: 4 };
+                const WeakMap = { value: 0 };
+                const Intl = { value: 0 };
                 const globalThis = { Proxy: 5 };
-                export const result = eval(0) + Function(0) + Proxy.value + Reflect.value + globalThis.Proxy;
+                export const result = eval(0) + Function(0) + Proxy.value + Reflect.value + globalThis.Proxy
+                  + WeakMap.value + Intl.value;
                 """);
         QinBuildRequest request = new QinBuildRequest(root, source, QinBuildTarget.JVM, "probe.LocalFeatureNames",
                 root.resolve("local-classes"), root.resolve("app.js"), false);
