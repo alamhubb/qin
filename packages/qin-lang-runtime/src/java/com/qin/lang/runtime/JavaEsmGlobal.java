@@ -12424,7 +12424,9 @@ public final class JavaEsmGlobal {
                 pushInterpretedThis(thisValue);
                 bindExpressionSelfName(env);
                 Object result = evalFunctionBody(ast(), env);
-                return result instanceof ReturnSignal signal ? signal.value() : result;
+                if (result instanceof ReturnSignal signal) return signal.value();
+                return "ArrowFunctionExpression".equals(ast().get("type"))
+                        && Boolean.TRUE.equals(ast().get("expression")) ? result : null;
             } finally {
                 popInterpretedThis();
                 exitInterpretedCall();

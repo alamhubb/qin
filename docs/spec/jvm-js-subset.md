@@ -120,7 +120,7 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 `QinDeclaredBooleanStringSmokeTestMain` 通过 12 项 `.class` 断言验收 boolean 的 `toString()`，覆盖 primitive false/true、可空 Boolean、连续可选链、空值异常和接收者单次求值。primitive boolean 直接调用 JVM Boolean.toString，引用接收者使用普通 Java 方法调用。
 
-`QinNullOnlySyntaxSmokeTestMain` 对 JVM `.class` 和浏览器 `.qin` 输出验证了省略的普通实参为 null，`null` 触发简单默认参数，默认值按参数次序求值，0 保持原值。函数的裸 `return` 和自然结束产生 null，浏览器原生 JS 对导出的 Qin 函数直接调用也通过。JVM 与浏览器的解构形参、构造器参数属性、集合全部方法及 Java 互操作的空值边界仍需逐项验收。
+`QinNullOnlySyntaxSmokeTestMain` 对 JVM `.class` 和浏览器 `.qin` 输出验证了省略的普通实参为 null，`null` 触发简单默认参数，默认值按参数次序求值，0 保持原值。函数的裸 `return` 和自然结束产生 null，即使最后一条表达式语句计算出值。箭头函数的表达式体继续返回该表达式的值。浏览器原生 JS 对导出的 Qin 函数直接调用也通过。JVM 与浏览器的解构形参、构造器参数属性、集合全部方法及 Java 互操作的空值边界仍需逐项验收。
 
 Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects.toString 使用 null-only 可接受的值表达式。Objects.toString 使用剩余参数保留单参重载与显式 null 默认值的差别。`QinJsBackendJavaObjectsSmokeTestMain` 检查 String/Integer/Long/Arrays/Objects 生成源码通过 null-only AST 校验，并实际执行默认值、显式 null、isNull/nonNull 的结果。
 

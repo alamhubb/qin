@@ -49,7 +49,7 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 class Names { undefined() { return null; } }
                 function missing(x) { return x === null; }
                 function defaulted(a = 2, b = a + 1) { return a * 10 + b; }
-                function noResult() { }
+                function noResult() { [1].push(2); }
                 function bareReturn() { return; }
                 const arrow = (value = 7) => value;
                 const list = [1];
