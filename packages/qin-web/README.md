@@ -84,6 +84,17 @@ HTTP verbs, RPC and Vite frontend serving on the same listener.
 
 ## Spring annotation integration
 
+For Qinall applications that compose business modules, depend on
+`com.qin:qin-pluginx` and use `QinPluginX.create(...).use(...).load(...)`
+in the backend entry. Each selection resolves its dependency closure before
+registering Spring components or lifecycle hooks. Register cleanup with the
+module that owns the corresponding resources.
+
+For local development, install `pluginx-core` from the PluginX checkout with
+`mvnw.cmd install` and declare `m2Local` in `qin.config.js` under
+`repositories`. The application dependency resolution and the compilation of
+the adapter each use their own repository declarations.
+
 Run `qin dev` in `examples/apps/qin-web-unified` to use fluent routes and real
 Spring annotations together on port 19329. Register controllers and other
 Spring components explicitly in the application declaration.

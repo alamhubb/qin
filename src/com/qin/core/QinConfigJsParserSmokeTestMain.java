@@ -42,6 +42,10 @@ public final class QinConfigJsParserSmokeTestMain {
                     '@vitejs/plugin-vue': '^6.0.7',
                     vite: '^8.0.13'
                   },
+                  repositories: [
+                    'https://repo.maven.apache.org/maven2',
+                    { id: 'maven-local', url: 'm2Local', releases: false, snapshots: true }
+                  ],
                   java: {
                     version: '25',
                     outputDir: 'build/classes',
@@ -85,6 +89,12 @@ public final class QinConfigJsParserSmokeTestMain {
         require("server/Main.java".equals(config.backend().entry()), "backend.entry");
         require("^3.5.34".equals(config.dependencies().get("@vue/compiler-sfc")), "scoped dependency");
         require("^6.0.7".equals(config.devDependencies().get("@vitejs/plugin-vue")), "scoped devDependency");
+        require(config.repositories().size() == 2, "repositories");
+        require("https://repo.maven.apache.org/maven2".equals(config.repositories().getFirst().url()),
+                "repository URL shorthand");
+        var localRepository = config.repositories().getLast();
+        require("maven-local".equals(localRepository.id()) && "m2Local".equals(localRepository.url())
+                && !localRepository.releases() && localRepository.snapshots(), "repository object");
         require("25".equals(config.java().version()), "java.version");
         require("qin dev --port 19097".equals(config.scripts().get("dev")), "scripts.dev");
         require(config.generated() != null && "java".equals(config.generated().source()), "generated.source");
