@@ -226,9 +226,6 @@ final class QinDeclarationIrLowerer {
             Map<String, QinIrTypeRef> bindings = new LinkedHashMap<>();
             for (int i = 0; i < parameters.size(); i++) {
                 TSTypeParameter parameter = (TSTypeParameter) parameters.get(i);
-                if (parameter.constraint() != null) {
-                    throw qjsError("QJS2032", "Constrained type alias parameters require constraint checking: " + name);
-                }
                 QinIrTypeRef argument;
                 if (i < argumentTypes.size()) {
                     argument = argumentTypes.get(i);
@@ -236,6 +233,14 @@ final class QinDeclarationIrLowerer {
                     argument = lowerTypeNodeRef(parameter.defaultType(), aliasTypes, aliasLocalNames, bindings);
                 } else {
                     throw qjsError("QJS2032", "Missing type argument " + parameter.name().name() + " for alias " + name);
+                }
+                if (parameter.constraint() != null) {
+                    QinIrTypeRef bound = lowerTypeNodeRef(parameter.constraint(), aliasTypes, aliasLocalNames, bindings);
+                    if (!satisfiesAliasBound(argument, bound)) {
+                        throw qjsError("QJS2032", "Type argument " + describeType(argument)
+                                + " does not satisfy bound " + describeType(bound)
+                                + " of " + parameter.name().name() + " in alias " + name);
+                    }
                 }
                 bindings.put(parameter.name().name(), argument);
             }
@@ -245,6 +250,40 @@ final class QinDeclarationIrLowerer {
             declarationTypeParameters = previousTypeParameters;
             resolvingTypeAliases.remove(binding);
         }
+    }
+
+    private boolean satisfiesAliasBound(QinIrTypeRef argument, QinIrTypeRef bound) {
+        if (bound.kind() == QinIrTypeKind.DOUBLE || bound.kind() == QinIrTypeKind.INT
+                || bound.kind() == QinIrTypeKind.BOOLEAN) {
+            return argument.kind() == bound.kind();
+        }
+        if (argument.kind() == QinIrTypeKind.VOID || bound.kind() == QinIrTypeKind.VOID) {
+            return false;
+        }
+        QinIrTypeRef boxedArgument = boxForObjectStorage(argument);
+        String binaryName = boxedArgument.binaryName();
+        String boundName = bound.binaryName();
+        if (binaryName == null || boundName == null) return false;
+        if (!bound.typeArguments().isEmpty() && !bound.typeArguments().equals(argument.typeArguments())) return false;
+        if (boundName.equals(binaryName) || "java.lang.Object".equals(boundName)) return true;
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (loader == null) loader = QinDeclarationIrLowerer.class.getClassLoader();
+        try {
+            return Class.forName(boundName, false, loader).isAssignableFrom(Class.forName(binaryName, false, loader));
+        } catch (ClassNotFoundException | LinkageError unresolved) {
+            return false;
+        }
+    }
+
+    private String describeType(QinIrTypeRef type) {
+        return switch (type.kind()) {
+            case STRING -> "string";
+            case BOOLEAN -> "boolean";
+            case DOUBLE -> "number";
+            case INT -> "int";
+            case VOID -> "void";
+            case CLASS -> type.binaryName();
+        };
     }
 
     private Map<String, QinIrTypeRef> lowerDeclarationTypeParameters(AstNode node,

@@ -91,7 +91,21 @@ public final class QinTypeAliasSmokeTestMain {
         cases++;
         assertRejected(root, "extraArgument", "type Item = string;", "Item<number>");
         cases++;
+        assertAlias(root, "constrainedString", "type Item<T extends string> = T;", "Item<string>", String.class,
+                "'qin'", "holder.value === 'qin'");
+        cases++;
+        assertAlias(root, "constrainedNumber", "type Item<T extends number = number> = T;", "Item", double.class,
+                "42", "holder.value === 42");
+        cases++;
+        assertAlias(root, "dependentBound", "type Item<T = string, U extends T = T> = U;", "Item", String.class,
+                "'qin'", "holder.value === 'qin'");
+        cases++;
+        assertAlias(root, "javaBound", "import { CharSequence } from 'java:java.lang'; type Item<T extends CharSequence> = T;",
+                "Item<string>", String.class, "'qin'", "holder.value === 'qin'");
+        cases++;
         assertRejected(root, "constrainedArgument", "type Item<T extends string> = T;", "Item<number>");
+        cases++;
+        assertRejected(root, "constrainedDefault", "type Item<T extends string = number> = T;", "Item");
         cases++;
         assertRejected(root, "duplicate", "type Item = string; type Item = number;", "Item");
         cases++;
@@ -102,6 +116,11 @@ public final class QinTypeAliasSmokeTestMain {
                 "Alias environment reset");
         cases++;
         cases += assertImportedAliases(root);
+        assertAlias(root, "importedBound", "import type { Text } from './types.qin';", "Text", String.class,
+                "'qin'", "holder.value === 'qin'");
+        cases++;
+        assertRejected(root, "badImportedBound", "import type { Text } from './types.qin';", "Text<number>");
+        cases++;
         assertJavaGenericSignatures(root);
         cases++;
         System.out.println("QinTypeAliasSmokeTestMain passed " + cases + " cases with JVM signature checks.");
@@ -115,6 +134,8 @@ public final class QinTypeAliasSmokeTestMain {
                 export type Nullable<T = Internal> = T | null;
                 export type BuilderType = Builder;
                 export type Items<T> = T[];
+                import { CharSequence } from 'java:java.lang';
+                export type Text<T extends CharSequence = Internal> = T;
                 """);
         Files.writeString(root.resolve("named.qin"), "export type { Label as Renamed } from './types.qin';");
         Files.writeString(root.resolve("star.qin"), "export * from './types.qin';");
