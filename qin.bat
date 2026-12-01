@@ -14,7 +14,7 @@ if not "%JAVA_HOME%"=="" (
 )
 
 if "%QIN_JAVA_OPTS%"=="" (
-    set "QIN_JAVA_OPTS=-Xms64m -Xmx2g -Xshare:off -XX:+UseSerialGC -XX:-UseJVMCICompiler -XX:TieredStopAtLevel=1"
+    set "QIN_JAVA_OPTS=-Xms64m -Xmx2g -Xshare:off -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
 )
 
 set "QIN_ARGS_FILE=%TEMP%\qin-launch-%RANDOM%%RANDOM%.args"
