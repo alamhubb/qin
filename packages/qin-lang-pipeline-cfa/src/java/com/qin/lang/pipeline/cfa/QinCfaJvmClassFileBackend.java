@@ -736,7 +736,7 @@ public final class QinCfaJvmClassFileBackend {
         code.dup();
         List<QinCfaProgram.Expression> arguments = javaNewExpression.arguments();
         if (lookupStaticDeclaration(ownerBinaryName) != null && !resolvedConstructor.varArgs()) {
-            arguments = padGeneratedConstructorArguments(arguments, resolvedConstructor.parameterTypes());
+            arguments = padGeneratedArguments(arguments, resolvedConstructor.parameterTypes());
         }
         emitArgumentsForParameters(
                 code,
@@ -816,7 +816,7 @@ public final class QinCfaJvmClassFileBackend {
 
         code.getstatic(generatedClassDesc, binding.fieldName(), OBJECT_DESC);
         emitJavaReceiverCast(code, resolvedMethod);
-        emitArgumentsForParameters(code, javaInstanceMethodCall.arguments(), resolvedMethod.parameterTypes(),
+        emitArgumentsForParameters(code, resolvedCallArguments(javaInstanceMethodCall.arguments(), resolvedMethod), resolvedMethod.parameterTypes(),
                 resolvedMethod.parameterDescs(), generatedClassDesc, bindings, Map.of(), 0, resolvedMethod.varArgs());
         invokeInstanceMethod(code, resolvedMethod);
         discardReturnValue(code, resolvedMethod.returnType());
@@ -829,7 +829,7 @@ public final class QinCfaJvmClassFileBackend {
                 javaStaticCall.methodName(),
                 javaStaticCall.arguments());
 
-        emitArgumentsForParameters(code, javaStaticCall.arguments(), resolvedMethod.parameterTypes());
+        emitArgumentsForParameters(code, resolvedCallArguments(javaStaticCall.arguments(), resolvedMethod), resolvedMethod.parameterTypes());
         emitStaticMethodInvoke(code, ownerBinaryName, javaStaticCall.methodName(), resolvedMethod);
 
         emitBoxIfNeeded(code, resolvedMethod.returnType());
@@ -860,7 +860,7 @@ public final class QinCfaJvmClassFileBackend {
         emitJavaReceiverCast(code, resolvedMethod);
         emitArgumentsForParameters(
                 code,
-                javaInstanceMethodCallExpression.arguments(),
+                resolvedCallArguments(javaInstanceMethodCallExpression.arguments(), resolvedMethod),
                 resolvedMethod.parameterTypes(),
                 resolvedMethod.parameterDescs(),
                 generatedClassDesc,
@@ -887,7 +887,7 @@ public final class QinCfaJvmClassFileBackend {
 
         code.getstatic(generatedClassDesc, binding.fieldName(), OBJECT_DESC);
         emitJavaReceiverCast(code, resolvedMethod);
-        emitArgumentsForParameters(code, javaInstanceConsoleLog.arguments(), resolvedMethod.parameterTypes(),
+        emitArgumentsForParameters(code, resolvedCallArguments(javaInstanceConsoleLog.arguments(), resolvedMethod), resolvedMethod.parameterTypes(),
                 resolvedMethod.parameterDescs(), generatedClassDesc, bindings, Map.of(), 0, resolvedMethod.varArgs());
         invokeInstanceMethod(code, resolvedMethod);
         emitBoxIfNeeded(code, resolvedMethod.returnType());
@@ -1386,7 +1386,7 @@ public final class QinCfaJvmClassFileBackend {
 
         emitArgumentsForParameters(
                 code,
-                staticMethodCallExpression.arguments(),
+                resolvedCallArguments(staticMethodCallExpression.arguments(), resolvedMethod),
                 resolvedMethod.parameterTypes(),
                 resolvedMethod.parameterDescs(),
                 generatedClassDesc,
@@ -2021,7 +2021,7 @@ public final class QinCfaJvmClassFileBackend {
         emitJavaReceiverCast(code, resolvedMethod);
         emitArgumentsForParameters(
                 code,
-                staticCallMethod.arguments(),
+                resolvedCallArguments(staticCallMethod.arguments(), resolvedMethod),
                 resolvedMethod.parameterTypes(),
                 resolvedMethod.parameterDescs(),
                 generatedClassDesc,
@@ -2979,7 +2979,7 @@ public final class QinCfaJvmClassFileBackend {
         emitJavaReceiverCast(code, resolvedMethod);
         emitArgumentsForParameters(
                 code,
-                staticCallMethod.arguments(),
+                resolvedCallArguments(staticCallMethod.arguments(), resolvedMethod),
                 resolvedMethod.parameterTypes(),
                 resolvedMethod.parameterDescs(),
                 generatedClassDesc,
@@ -3420,7 +3420,7 @@ public final class QinCfaJvmClassFileBackend {
                     .map(parameter -> runtimeClassForType(parameter.type()))
                     .toArray(Class<?>[]::new);
             List<QinCfaProgram.Expression> matchArguments = hasVarArgsParameter(constructor) ? arguments
-                    : padGeneratedConstructorArguments(arguments, runtimeParameterTypes);
+                    : padGeneratedArguments(arguments, runtimeParameterTypes);
             int score = compatibilityScore(
                     matchArguments,
                     runtimeParameterTypes,
@@ -3461,10 +3461,16 @@ public final class QinCfaJvmClassFileBackend {
                 hasVarArgsParameter(selected));
     }
 
-    private List<QinCfaProgram.Expression> padGeneratedConstructorArguments(
+    private List<QinCfaProgram.Expression> resolvedCallArguments(
+            List<QinCfaProgram.Expression> arguments, ResolvedMethod method) {
+        return method.method() == null && !method.varArgs()
+                ? padGeneratedArguments(arguments, method.parameterTypes()) : arguments;
+    }
+
+    private List<QinCfaProgram.Expression> padGeneratedArguments(
             List<QinCfaProgram.Expression> arguments,
             Class<?>[] parameterTypes) {
-        if (arguments.size() >= parameterTypes.length
+        if (arguments == null || arguments.size() >= parameterTypes.length
                 || arguments.stream().anyMatch(argument -> argument instanceof QinCfaProgram.SpreadArgumentExpression)) {
             return arguments;
         }
@@ -3556,6 +3562,13 @@ public final class QinCfaJvmClassFileBackend {
         }
         List<QinIrParameter> parameters = method.parameters();
         boolean varArgs = hasVarArgsParameter(method);
+        int suppliedCount = arguments.size();
+        if (!varArgs && suppliedCount < parameters.size()) {
+            Class<?>[] runtimeParameterTypes = parameters.stream()
+                    .map(parameter -> runtimeClassForType(parameter.type()))
+                    .toArray(Class<?>[]::new);
+            arguments = padGeneratedArguments(arguments, runtimeParameterTypes);
+        }
         int fixedParameterCount = varArgs ? parameters.size() - 1 : parameters.size();
         if (!varArgs && arguments.size() != parameters.size()) {
             return -1;
@@ -3563,7 +3576,7 @@ public final class QinCfaJvmClassFileBackend {
         if (varArgs && arguments.size() < fixedParameterCount) {
             return -1;
         }
-        int score = 0;
+        int score = 10 * (arguments.size() - suppliedCount);
         int checkedParameterCount = varArgs ? fixedParameterCount : arguments.size();
         for (int i = 0; i < checkedParameterCount; i++) {
             int parameterScore = generatedLocalArgumentMatchScore(
@@ -3657,8 +3670,12 @@ public final class QinCfaJvmClassFileBackend {
             Class<?>[] runtimeParameterTypes = method.parameters().stream()
                     .map(parameter -> runtimeClassForType(parameter.type()))
                     .toArray(Class<?>[]::new);
-            int score = compatibilityScore(arguments, runtimeParameterTypes, hasVarArgsParameter(method));
+            boolean varArgs = hasVarArgsParameter(method);
+            List<QinCfaProgram.Expression> matchArguments = varArgs ? arguments
+                    : padGeneratedArguments(arguments, runtimeParameterTypes);
+            int score = compatibilityScore(matchArguments, runtimeParameterTypes, varArgs);
             if (score >= 0) {
+                score += 10 * (matchArguments.size() - argumentCount);
                 candidates.add(new GeneratedMethodCandidate(declaration, method, score, depth));
             }
         }
@@ -4450,6 +4467,9 @@ public final class QinCfaJvmClassFileBackend {
         if (parameterType.kind() == QinIrTypeKind.BOOLEAN && isBooleanLikeIrType(argumentType)) {
             return parameterType.kind() == argumentType.kind() ? 0 : 1;
         }
+        if (parameterType.kind() == QinIrTypeKind.CLASS && !isReferenceLikeIrType(argumentType)) {
+            return boxedPrimitiveArgumentScore(parameterType, argumentType);
+        }
         if (parameterType.kind() == QinIrTypeKind.CLASS && argumentType.kind() == QinIrTypeKind.CLASS) {
             String parameterBinaryName = effectiveStaticReferenceBinaryName(parameterType.binaryName());
             String argumentBinaryName = effectiveStaticReferenceBinaryName(argumentType.binaryName());
@@ -4461,6 +4481,19 @@ public final class QinCfaJvmClassFileBackend {
             }
         }
         return -1;
+    }
+
+    private int boxedPrimitiveArgumentScore(QinIrTypeRef parameterType, QinIrTypeRef argumentType) {
+        String boxedName = switch (argumentType.kind()) {
+            case DOUBLE -> "java.lang.Double";
+            case INT -> "java.lang.Integer";
+            case BOOLEAN -> "java.lang.Boolean";
+            default -> null;
+        };
+        if (boxedName == null) return -1;
+        String parameterName = effectiveStaticReferenceBinaryName(parameterType.binaryName());
+        if (boxedName.equals(parameterName)) return 1;
+        return isReflectedAssignable(boxedName, parameterName) ? 5 : -1;
     }
 
     private QinIrTypeRef staticIrTypeForExpression(

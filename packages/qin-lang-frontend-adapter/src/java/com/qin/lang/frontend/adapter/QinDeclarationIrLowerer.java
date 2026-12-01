@@ -2281,7 +2281,8 @@ final class QinDeclarationIrLowerer {
         if (constructor == null) {
             return Set.of();
         }
-        List<QinIrParameter> parameters = lowerParameters(constructor.value(), javaImportLookup, localDeclarationNames);
+        List<QinIrParameter> parameters = lowerParameters(constructor.value(), javaImportLookup, localDeclarationNames,
+                lowerTypeParameterBounds(constructor.value(), javaImportLookup, localDeclarationNames), false);
         if (parameters.isEmpty()) {
             return Set.of();
         }
@@ -3144,6 +3145,15 @@ final class QinDeclarationIrLowerer {
             Map<String, String> javaImportLookup,
             Set<String> localDeclarationNames,
             Map<String, QinIrTypeRef> typeParameterBounds) {
+        return lowerParameters(function, javaImportLookup, localDeclarationNames, typeParameterBounds, true);
+    }
+
+    private List<QinIrParameter> lowerParameters(
+            FunctionExpression function,
+            Map<String, String> javaImportLookup,
+            Set<String> localDeclarationNames,
+            Map<String, QinIrTypeRef> typeParameterBounds,
+            boolean retainNullForDefaults) {
         if (function == null) {
             return List.of();
         }
@@ -3168,13 +3178,10 @@ final class QinDeclarationIrLowerer {
                 }
                 if (parameter.pattern() instanceof AssignmentPattern assignmentPattern
                         && assignmentPattern.left() instanceof Identifier identifier) {
-                    parameters.add(new QinIrParameter(
-                            identifier.name(),
-                            lowerParameterType(
-                                    parameter.typeAnnotation(),
-                                    javaImportLookup,
-                                    localDeclarationNames,
-                                    typeParameterBounds),
+                    QinIrTypeRef type = lowerParameterType(parameter.typeAnnotation(), javaImportLookup,
+                            localDeclarationNames, typeParameterBounds);
+                    parameters.add(new QinIrParameter(identifier.name(),
+                            retainNullForDefaults ? boxForObjectStorage(type) : type,
                             lowerAnnotations(parameter.decorators(), javaImportLookup)));
                     continue;
                 }
@@ -3213,14 +3220,11 @@ final class QinDeclarationIrLowerer {
             }
             if (pattern instanceof AssignmentPattern assignmentPattern
                     && assignmentPattern.left() instanceof Identifier identifier) {
-                parameters.add(new QinIrParameter(
-                        identifier.name(),
-                        lowerParameterType(
-                                parameterPatternTypeAnnotation(assignmentPattern.left(), assignmentPattern),
-                                javaImportLookup,
-                                localDeclarationNames,
-                                typeParameterBounds),
-                        List.of()));
+                QinIrTypeRef type = lowerParameterType(
+                        parameterPatternTypeAnnotation(assignmentPattern.left(), assignmentPattern),
+                        javaImportLookup, localDeclarationNames, typeParameterBounds);
+                parameters.add(new QinIrParameter(identifier.name(),
+                        retainNullForDefaults ? boxForObjectStorage(type) : type, List.of()));
                 continue;
             }
             if (!(pattern instanceof Identifier identifier)) {

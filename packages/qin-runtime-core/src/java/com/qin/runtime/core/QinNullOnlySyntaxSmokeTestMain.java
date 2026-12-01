@@ -90,6 +90,7 @@ public final class QinNullOnlySyntaxSmokeTestMain {
             result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
         }
         if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected null semantics: " + result);
+        assertJvmTypedDefaults(root);
         Path browser = root.resolve("supported.mjs");
         String browserSource = source + """
                 export { noResult, bareReturn, missing };
@@ -122,6 +123,45 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 .inheritIO().start().waitFor();
         if (browserExit != 0) throw new IllegalStateException("Browser output exited " + browserExit);
         System.out.println("QinNullOnlySyntaxSmokeTestMain passed.");
+    }
+
+    private static void assertJvmTypedDefaults(Path root) throws Exception {
+        Path entry = Files.writeString(root.resolve("typed-defaults.qin"), """
+                class Box {
+                    constructor(public value: number = 7, public ready: boolean = true) {}
+                    static defaultNumber(n: number = 18): number { return n; }
+                    accept(n: number = 8, enabled: boolean = true): boolean {
+                        return n === this.value + 1 && enabled === this.ready;
+                    }
+                }
+                function objectDefault({ a = 5 } = { a: 7 }) { return a; }
+                function arrayDefault([a = 5] = [7]) { return a; }
+                const box = new Box();
+                const explicitNull = new Box(null, null);
+                const explicitValues = new Box(0, false);
+                export const result = box.value === 7 && box.ready && box.accept() && box.accept(null, null)
+                    && Box.defaultNumber() === 18 && Box.defaultNumber(null) === 18 && Box.defaultNumber(0) === 0
+                    && explicitNull.value === 7 && explicitNull.ready
+                    && explicitValues.value === 0 && !explicitValues.ready && explicitValues.accept(1, false)
+                    && objectDefault() === 7 && objectDefault(null) === 7 && objectDefault({}) === 5
+                    && objectDefault({a: null}) === 5 && objectDefault({a: 0}) === 0
+                    && arrayDefault() === 7 && arrayDefault(null) === 7 && arrayDefault([]) === 5
+                    && arrayDefault([null]) === 5 && arrayDefault([0]) === 0;
+                """);
+        QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe.QinTypedDefaults",
+                root.resolve("typed-default-classes"), root.resolve("typed-defaults.js"), false);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        if (!Files.isRegularFile(build.classFile())) throw new IllegalStateException("Expected typed default class");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinNullOnlySyntaxSmokeTestMain.class.getClassLoader())) {
+            Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
+            if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected typed default result: " + result);
+            Class<?> box = Class.forName("Box", true, loader);
+            if (box.getField("value").getType() != double.class || box.getField("ready").getType() != boolean.class) {
+                throw new IllegalStateException("Constructor parameter fields must retain their declared JVM types");
+            }
+            box.getConstructor(Double.class, Boolean.class);
+        }
     }
 
     private static void requireCode(QinEsmSemanticException error, String code) {
