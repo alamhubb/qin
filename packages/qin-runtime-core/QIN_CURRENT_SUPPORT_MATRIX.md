@@ -72,7 +72,7 @@ Related documents:
 - Large function-heavy bundled npm packages stress the current function-model/classfile backend.
 - Generators and exact iterator protocol semantics are not yet a first-class verified surface.
 - TypeScript support is practical syntax compatibility, not a full TypeScript type-checker.
-- Tested same-module generic call and construction bounds have compile-time diagnostics. Named, default, and namespace imports have tested call-bound cases, including re-exported functions and imported constructors and methods with a Java upper bound. Tested alias bounds cover matching scalar types, Java reference assignability, defaults, definition-module resolution, and same-module classes that inherit or implement the required nominal type. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
+- Tested same-module generic call and construction bounds have compile-time diagnostics, including module constants with a type annotation or a statically known initializer. Local shadowing is respected. Named, default, and namespace imports have tested call-bound cases, including re-exported functions and imported constructors and methods with a Java upper bound. Tested alias bounds cover matching scalar types, Java reference assignability, defaults, definition-module resolution, and same-module classes that inherit or implement the required nominal type. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
 
 ### Not Current Scope
 

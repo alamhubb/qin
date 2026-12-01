@@ -177,6 +177,16 @@ public final class QinGenericDeclarationSmokeTestMain {
                 function identity<T>(value: T): T { return value; }
                 export const result = identity<string, number>('value');
                 """);
+        assertCallRejected(root, "invalidAnnotatedConstant", """
+                function text<T extends string>(value: T): T { return value; }
+                const value: number = 7;
+                export const result = text(value);
+                """);
+        assertCallRejected(root, "invalidInferredConstant", """
+                function text<T extends string>(value: T): T { return value; }
+                const value = 7;
+                export const result = text(value);
+                """);
         assertImportedGenericCalls(root);
         System.out.println("QinGenericDeclarationSmokeTestMain passed class, interface, and generic call checks.");
     }
@@ -197,8 +207,12 @@ public final class QinGenericDeclarationSmokeTestMain {
         Path entry = Files.writeString(root.resolve("imported-good.qin"), """
                 import { reader, TextBox, label } from './generic-barrel.qin';
                 const box = new TextBox<string>('box');
-                export const result = reader('text') === 'text' && box.value === 'box'
-                    && box.echo<string>('echo') === 'echo' && label('label') === 'label';
+                const text: string = 'text';
+                const shadowed = 42;
+                function readLocal(shadowed: string): string { return reader(shadowed); }
+                export const result = reader(text) === 'text' && box.value === 'box'
+                    && box.echo<string>('echo') === 'echo' && label('label') === 'label'
+                    && readLocal('local') === 'local' && shadowed === 42;
                 """);
         QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe.ImportedGeneric",
                 root.resolve("classes-imported-generic"), root.resolve("app-imported-generic.js"), false);
@@ -220,6 +234,11 @@ public final class QinGenericDeclarationSmokeTestMain {
         assertCallRejected(root, "invalidImportedDefault", """
                 import label from './generics.qin';
                 export const result = label(42);
+                """);
+        assertCallRejected(root, "invalidImportedConstant", """
+                import { reader } from './generic-barrel.qin';
+                const value = 42;
+                export const result = reader(value);
                 """);
         assertCallRejected(root, "invalidImportedConstructor", """
                 import { TextBox } from './generic-barrel.qin';

@@ -19,6 +19,7 @@ import com.slime.ast.nodes.misc.FunctionParameter;
 import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.MethodDefinition;
 import com.slime.ast.nodes.misc.Program;
+import com.slime.ast.nodes.misc.VariableDeclarator;
 import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
 import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 import com.slime.ast.nodes.modules.ImportDeclaration;
@@ -49,6 +50,9 @@ final class QinGenericCallValidator {
     private final Map<String, TSInterfaceDeclaration> interfaces = new LinkedHashMap<>();
     private final Map<String, String> javaTypes = new LinkedHashMap<>();
     private final Map<String, AstNode> typeAliases = new LinkedHashMap<>();
+    private final Map<String, VariableDeclarator> moduleConstants = new LinkedHashMap<>();
+    private final Set<String> checkedConstants = new HashSet<>();
+    private final Map<AstNode, String> constantReferenceTypes = new IdentityHashMap<>();
     private final Map<AstNode, Set<String>> callTypeVariables = new IdentityHashMap<>();
     private boolean collectedCallTypes;
 
@@ -75,6 +79,7 @@ final class QinGenericCallValidator {
             } else if (declaration instanceof VariableDeclaration variables && "const".equals(variables.kind())) {
                 for (var variable : variables.declarations()) {
                     if (!(variable.id() instanceof Identifier name)) continue;
+                    moduleConstants.put(name.name(), variable);
                     Signature signature = switch (variable.init()) {
                         case ArrowFunctionExpression arrow -> signature(arrow.typeParameters(), arrow.parameterMetadata());
                         case FunctionExpression function -> signature(function.typeParameters(), function.parameterMetadata());
@@ -370,6 +375,27 @@ final class QinGenericCallValidator {
     }
 
     private String expressionType(Expression expression) {
+        AstNode node = unwrap(expression);
+        if (node instanceof Identifier identifier) {
+            String name = identifier.name();
+            VariableDeclarator variable = moduleConstants.get(name);
+            if (variable != null && checkedConstants.add(name)) {
+                AstNode annotation = variable.typeAnnotation();
+                if (annotation instanceof TSTypeAnnotation wrapped) annotation = wrapped.typeAnnotation();
+                String type = annotation == null ? directExpressionType(variable.init())
+                        : typeName(annotation, Map.of(), new HashSet<>());
+                if (type != null) {
+                    QinLexicalBindingScanner.forEachModuleBindingReference(program, name, variable, reference -> {
+                        if (names(reference, name)) constantReferenceTypes.put(reference, type);
+                    });
+                }
+            }
+            return constantReferenceTypes.get(identifier);
+        }
+        return directExpressionType(node);
+    }
+
+    private String directExpressionType(AstNode expression) {
         AstNode node = unwrap(expression);
         if (node instanceof NewExpression created && unwrap(created.callee()) instanceof Identifier name) {
             return typeName(name, Map.of(), new HashSet<>());
