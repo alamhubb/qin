@@ -65,9 +65,16 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(source, "const intern = Symbol; intern('key');", "QIN_JS_UNSUPPORTED_SYMBOL");
         expectJvmError(source, "Symbol['f' + 'or']('key');", "QIN_JS_UNSUPPORTED_SYMBOL");
         expectJvmError(source, "globalThis.Symbol.for('key');", "QIN_JS_UNSUPPORTED_SYMBOL");
+        expectJvmError(source, "function read(key) { return globalThis[key]; }",
+                "QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY");
+        expectJvmError(source, "function read(key) { return (globalThis)[key]; }",
+                "QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY");
+        expectJvmError(source, "export const result = (globalThis)['Promise'];", "QIN_JS_UNSUPPORTED_PROMISE");
+        expectJvmError(source, "export const result = globalThis['Prom\\u0069se'];",
+                "QIN_JS_UNSUPPORTED_PROMISE");
         assertAllowedSymbolMembers(project, source);
         assertLocalBindings(project, source);
-        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 43 rejections and local binding checks.");
+        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 47 rejections and local binding checks.");
     }
 
     private static void assertAllowedSymbolMembers(Path root, Path source) throws Exception {
@@ -88,7 +95,8 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
                 const Intl = { value: 0 };
                 const Symbol = { for: value => value };
                 const globalThis = { Proxy: 5 };
-                export const result = eval(0) + Function(0) + Proxy.value + Reflect.value + globalThis.Proxy
+                const key = 'Proxy';
+                export const result = eval(0) + Function(0) + Proxy.value + Reflect.value + globalThis[key]
                   + WeakMap.value + Intl.value === 15 && Symbol.for('local') === 'local';
                 """);
         assertJvmResult(root, source, "LocalFeatureNames", true);

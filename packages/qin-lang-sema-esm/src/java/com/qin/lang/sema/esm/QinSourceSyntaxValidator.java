@@ -33,6 +33,8 @@ import java.util.Set;
 
 /** Validates Qin source rules and JVM-only restrictions on the original AST. */
 public final class QinSourceSyntaxValidator {
+    private static final java.util.regex.Pattern IDENTIFIER_KEY_ESCAPE = java.util.regex.Pattern.compile(
+            "\\\\(?:u(?:\\{([0-9a-fA-F]{1,6})}|([0-9a-fA-F]{4}))|x([0-9a-fA-F]{2}))");
     private static final Set<String> BROWSER_GLOBALS = Set.of(
             "window", "document", "navigator", "localStorage", "sessionStorage", "indexedDB",
             "fetch", "Request", "Response", "AbortController", "WebSocket",
@@ -125,13 +127,27 @@ public final class QinSourceSyntaxValidator {
                 && expression.callee() instanceof Identifier callee && name.equals(callee.name())) {
             validateRegExpConstructor(file, expression, diagnostics);
         } else if ("globalThis".equals(name) && node instanceof MemberExpression member
-                && member.object() instanceof Identifier receiver && name.equals(receiver.name())) {
-            addUnsupportedGlobalDiagnostic(file, member.property(), propertyName(member.property(), member.computed()), diagnostics);
+                && isGlobalThisReceiver(member.object())) {
+            String key = propertyName(member.property(), member.computed());
+            if (key == null && member.computed()) {
+                addDiagnostic(file, member.property(), "QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY",
+                        "Qin JVM globalThis member names must be known at compilation; use a typed map for dynamic keys",
+                        diagnostics);
+            } else {
+                addUnsupportedGlobalDiagnostic(file, member.property(), key, diagnostics);
+            }
         } else if ("Object".equals(name) && node instanceof CallExpression call) {
             validateDescriptorCall(file, call, diagnostics);
         } else if (node instanceof Identifier identifier && name.equals(identifier.name())) {
             addUnsupportedGlobalDiagnostic(file, identifier, name, diagnostics);
         }
+    }
+
+    private boolean isGlobalThisReceiver(AstNode node) {
+        while (node instanceof ParenthesizedExpression parentheses) {
+            node = parentheses.expression();
+        }
+        return node instanceof Identifier identifier && "globalThis".equals(identifier.name());
     }
 
     private String descriptorMethod(AstNode node) {
@@ -153,7 +169,26 @@ public final class QinSourceSyntaxValidator {
             String right = propertyName(binary.right(), true);
             return left != null && right != null ? left + right : null;
         }
-        return unescapedString(key);
+        String text = unescapedString(key);
+        if (text != null || !(key instanceof Literal literal)
+                || !(literal.value() instanceof String) || literal.regex() != null) return text;
+        String raw = literal.raw();
+        if (raw == null || raw.length() < 2) return null;
+        char quote = raw.charAt(0);
+        if ((quote != '\'' && quote != '"') || raw.charAt(raw.length() - 1) != quote) return null;
+        // Global capability names are identifiers. Resolve escaped identifier characters without
+        // interpreting other escape forms as names that might have different runtime values.
+        var escapes = IDENTIFIER_KEY_ESCAPE.matcher(raw.substring(1, raw.length() - 1));
+        StringBuffer decoded = new StringBuffer();
+        while (escapes.find()) {
+            String hex = escapes.group(1) != null ? escapes.group(1)
+                    : escapes.group(2) != null ? escapes.group(2) : escapes.group(3);
+            int codePoint = Integer.parseInt(hex, 16);
+            if (!Character.isValidCodePoint(codePoint) || !Character.isJavaIdentifierPart(codePoint)) return null;
+            escapes.appendReplacement(decoded, java.util.regex.Matcher.quoteReplacement(Character.toString(codePoint)));
+        }
+        escapes.appendTail(decoded);
+        return decoded.indexOf("\\") < 0 ? decoded.toString() : null;
     }
 
     private void validateDescriptorCall(Path file, CallExpression call, List<QinEsmDiagnostic> diagnostics) {

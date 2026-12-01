@@ -187,18 +187,18 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 
 ## 9. 编译器当前的拒绝覆盖
 
-2026-12-01，JVM 拒绝专项的 43 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
+2026-12-01，JVM 拒绝专项的 47 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
 
 | 形态 | 已登记诊断或状态 |
 | --- | --- |
 | `async`、`await`、`undefined` | `QIN_UNSUPPORTED_ASYNC`、`QIN_UNSUPPORTED_AWAIT`、`QIN_UNSUPPORTED_UNDEFINED`。同步和 null-only 两个专项已执行通过。`void expression` 的 JVM 和浏览器执行结果为 null。 |
 | 动态 `import()`、`import.meta`、顶层 `await` | 样例得到 `ESM3001`、`QIN_JS_UNSUPPORTED_IMPORT_META`、`QIN_JS_UNSUPPORTED_TOP_LEVEL_AWAIT`。 |
-| `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。由运行时值决定的键及跨模块转发仍需单独验收。 |
+| `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。直接从内置全局对象读取运行时键会报错。跨模块转发仍需单独验收。 |
 | 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、弱引用家族的四种内置构造、`function*`、类与对象的生成器方法、进阶 Symbol 和内置 `Intl` 的引用。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` / `defineProperties` | 内置方法的纯属性标志字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。简单 `value` 和已有 getter 路径通过执行测试，包括从 getter 访问接收者的方法。动态描述符和完整的变更、继承与枚举契约仍在已验收范围之外。 |
-| 兼容行为的运行时名称选择 | JVM 对可证明的内置引用给出诊断，包括静态全局键。只有在执行时才知道的键及多步别名传播仍需逐项验收。Java 中允许用户选择的动作通常由枚举、带类型的注册表或 SPI 提供。 |
+| 兼容行为的运行时名称选择 | JVM 对可证明的内置引用给出诊断，包括静态全局键。直接 `globalThis[key]` 中无法在编译期取得的键报告 `QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY`。多步别名传播仍需逐项验收。Java 中允许用户选择的动作通常由枚举、带类型的注册表或 SPI 提供。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
-| Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断覆盖 `globalThis.name`、`globalThis['name']` 及已测的常量字符串拼接键。此前 12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。运行时值决定的全局键仍待验收。 |
+| Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断覆盖 `globalThis.name`、`globalThis['name']` 及已测的常量字符串拼接键。此前 12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。括号接收者和带 Unicode 转义的标识符键也有编译期测试。 |
 | 其余隐式转换和历史对象行为 | 以规范边界与逐项验收记录为准。完整语义属于非目标，当前仍可能接受其中部分写法。 |
 
 已登记的源码和测试见 [通用语法校验器](../../packages/qin-lang-sema-esm/src/java/com/qin/lang/sema/esm/QinSourceSyntaxValidator.java)、[JVM 特性校验器](../../packages/qin-lang-sema-esm/src/java/com/qin/lang/sema/esm/QinEsmRuntimeFeatureValidator.java)、[JVM 拒绝专项](../../packages/qin-runtime-core/src/java/com/qin/runtime/core/QinEsmRuntimeFeatureCompileErrorTestMain.java)、[当前验收账本](jvm-js-subset.md#当前目标验收账本)。
