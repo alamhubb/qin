@@ -328,7 +328,7 @@ final class QinEsmAstBindingCollector {
         return null;
     }
 
-    private static String sourceValue(Literal literal) {
+    static String sourceValue(Literal literal) {
         return literal == null || literal.value() == null ? "" : String.valueOf(literal.value()).trim();
     }
 

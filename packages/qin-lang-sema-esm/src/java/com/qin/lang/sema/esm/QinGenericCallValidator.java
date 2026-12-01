@@ -1,5 +1,7 @@
 package com.qin.lang.sema.esm;
 
+import com.qin.lang.module.resolver.QinModuleGraph;
+import com.qin.parser.QinParserFacade;
 import com.slime.ast.AstNode;
 import com.slime.ast.Expression;
 import com.slime.ast.nodes.declarations.ClassDeclaration;
@@ -14,10 +16,12 @@ import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.ParenthesizedExpression;
 import com.slime.ast.nodes.misc.FunctionParameter;
+import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.MethodDefinition;
 import com.slime.ast.nodes.misc.Program;
 import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
 import com.slime.ast.nodes.modules.ExportNamedDeclaration;
+import com.slime.ast.nodes.modules.ImportDeclaration;
 import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
 import com.slime.ast.nodes.typescript.TSKeywordType;
 import com.slime.ast.nodes.typescript.TSTypeAliasDeclaration;
@@ -46,23 +50,24 @@ final class QinGenericCallValidator {
     private final Map<String, String> javaTypes = new LinkedHashMap<>();
     private final Map<String, AstNode> typeAliases = new LinkedHashMap<>();
     private final Map<AstNode, Set<String>> callTypeVariables = new IdentityHashMap<>();
+    private boolean collectedCallTypes;
 
     QinGenericCallValidator(Path file, Program program) {
         this.file = file;
         this.program = program;
-        for (var binding : QinEsmModuleBindings.fromProgram(program).imports()) {
-            if (binding.moduleSpecifier().startsWith("java:") && binding.kind() == QinEsmImportKind.NAMED) {
-                String owner = binding.moduleSpecifier().substring("java:".length()).split("@", 2)[0];
-                javaTypes.put(binding.localName(), owner + "." + binding.importedName());
-            }
-        }
         for (AstNode statement : program.body()) {
+            if (statement instanceof ImportDeclaration imported) collectJavaTypes(imported);
             AstNode declaration = declaration(statement);
             if (declaration instanceof FunctionDeclaration function && function.id() != null) {
                 Signature signature = signature(function.typeParameters(), function.parameterMetadata());
-                if (signature != null) functions.put(function.id().name(), new Declaration(function, signature));
+                if (signature != null) {
+                    var binding = new Declaration(function, signature);
+                    functions.put(function.id().name(), binding);
+                    if (statement instanceof ExportDefaultDeclaration) functions.put("default", binding);
+                }
             } else if (declaration instanceof ClassDeclaration type && type.id() != null) {
                 classes.put(type.id().name(), type);
+                if (statement instanceof ExportDefaultDeclaration) classes.put("default", type);
             } else if (declaration instanceof TSInterfaceDeclaration type) {
                 interfaces.put(type.id().name(), type);
             } else if (declaration instanceof TSTypeAliasDeclaration alias && alias.typeParameters() == null) {
@@ -81,28 +86,159 @@ final class QinGenericCallValidator {
         }
     }
 
+    private void collectJavaTypes(ImportDeclaration imported) {
+        String specifier = QinEsmAstBindingCollector.sourceValue(imported.source());
+        if (!specifier.startsWith("java:")) return;
+        String owner = specifier.substring("java:".length()).split("@", 2)[0];
+        for (AstNode binding : imported.specifiers()) {
+            if (binding instanceof ImportSpecifier named && named.imported() instanceof Identifier original) {
+                javaTypes.put(named.local().name(), owner + "." + original.name());
+            }
+        }
+    }
+
+    static void validateImports(QinModuleGraph graph, QinEsmSemanticModel semanticModel,
+            List<QinEsmDiagnostic> diagnostics) {
+        Map<Path, String> sources = new LinkedHashMap<>();
+        Map<Path, QinGenericCallValidator> parsed = new LinkedHashMap<>();
+        Set<Path> genericModules = new HashSet<>();
+        for (var module : graph.modules()) {
+            sources.put(module.file(), module.source());
+            if (module.source().contains("<") && module.source().contains(">")) genericModules.add(module.file());
+        }
+        if (genericModules.isEmpty()) return;
+        QinEsmLinkValidator linker = new QinEsmLinkValidator();
+        for (QinEsmModuleSemantic module : semanticModel.modules().values()) {
+            for (QinEsmImportBinding binding : module.imports()) {
+                if (binding.resolvedModule() == null || binding.kind() == QinEsmImportKind.SIDE_EFFECT) continue;
+                if (binding.kind() == QinEsmImportKind.NAMESPACE) {
+                    if (!sources.containsKey(binding.resolvedModule())) continue;
+                    QinGenericCallValidator caller = parsedModule(binding.sourceFile(), sources, parsed);
+                    caller.checkNamespaceImport(binding, semanticModel, linker, genericModules, sources, parsed, diagnostics);
+                    continue;
+                }
+                QinEsmExportBinding target = resolveImportedValue(linker, semanticModel, binding);
+                if (target == null || !genericModules.contains(target.sourceFile())) continue;
+                QinGenericCallValidator owner = parsedModule(target.sourceFile(), sources, parsed);
+                if (!owner.hasGenericBinding(target.localName())) continue;
+                QinGenericCallValidator caller = parsedModule(binding.sourceFile(), sources, parsed);
+                caller.checkImportedBinding(binding.localName(), target.localName(), owner, diagnostics);
+            }
+        }
+    }
+
+    private static QinEsmExportBinding resolveImportedValue(QinEsmLinkValidator linker, QinEsmSemanticModel model,
+            QinEsmImportBinding initial) {
+        Set<QinEsmImportBinding> visited = new HashSet<>();
+        QinEsmImportBinding binding = initial;
+        while (binding != null && visited.add(binding)) {
+            QinEsmExportBinding target = linker.resolveValueExport(model, binding.resolvedModule(), binding.importedName());
+            if (target == null) return null;
+            binding = model.modules().get(target.sourceFile()).imports().stream()
+                    .filter(candidate -> candidate.localName().equals(target.localName())).findFirst().orElse(null);
+            if (binding == null) return target;
+        }
+        return null;
+    }
+
+    private static QinGenericCallValidator parsedModule(Path file, Map<Path, String> sources,
+            Map<Path, QinGenericCallValidator> parsed) {
+        return parsed.computeIfAbsent(file, target -> new QinGenericCallValidator(target,
+                new QinParserFacade().parseSource(sources.get(target)).requireProgram()));
+    }
+
+    private boolean hasGenericBinding(String name) {
+        ClassDeclaration type = classes.get(name);
+        return functions.containsKey(name) || type != null && (type.typeParameters() != null || hasGenericMethod(type));
+    }
+
+    private void checkImportedBinding(String name, String sourceName, QinGenericCallValidator owner,
+            List<QinEsmDiagnostic> diagnostics) {
+        collectTypeScopes();
+        QinLexicalBindingScanner.forEachModuleBindingReference(program, name, null, node -> {
+            if (node instanceof CallExpression call && names(call.callee(), name)) {
+                checkImportedFunction(name, sourceName, owner, call, diagnostics);
+            } else if (node instanceof NewExpression call && names(call.callee(), name)) {
+                checkImportedConstructor(name, sourceName, owner, call, diagnostics);
+            }
+        });
+        ClassDeclaration type = owner.classes.get(sourceName);
+        if (type == null || !hasGenericMethod(type)) return;
+        QinLexicalBindingScanner.forEachModuleBindingReference(program, name, null, node -> {
+            if (node instanceof CallExpression call && call.callee() instanceof MemberExpression member) {
+                boolean staticCall = names(member.object(), name);
+                boolean instanceCall = member.object() instanceof NewExpression created && names(created.callee(), name);
+                if (staticCall || instanceCall) checkMethod(type, owner, member, staticCall, call, diagnostics);
+            }
+        });
+        for (AstNode statement : program.body()) {
+            if (!(declaration(statement) instanceof VariableDeclaration variables) || !"const".equals(variables.kind())) {
+                continue;
+            }
+            for (var variable : variables.declarations()) {
+                if (!(variable.id() instanceof Identifier receiver) || !(variable.init() instanceof NewExpression created)
+                        || !names(created.callee(), name)) continue;
+                QinLexicalBindingScanner.forEachModuleBindingReference(program, receiver.name(), variable, node -> {
+                    if (node instanceof CallExpression call && call.callee() instanceof MemberExpression member
+                            && names(member.object(), receiver.name())) checkMethod(type, owner, member, false, call, diagnostics);
+                });
+            }
+        }
+    }
+
+    private void checkNamespaceImport(QinEsmImportBinding binding, QinEsmSemanticModel model, QinEsmLinkValidator linker,
+            Set<Path> genericModules, Map<Path, String> sources, Map<Path, QinGenericCallValidator> parsed,
+            List<QinEsmDiagnostic> diagnostics) {
+        collectTypeScopes();
+        QinLexicalBindingScanner.forEachModuleBindingReference(program, binding.localName(), null, node -> {
+            Expression callee = switch (node) {
+                case CallExpression call -> call.callee();
+                case NewExpression call -> call.callee();
+                default -> null;
+            };
+            if (!(callee instanceof MemberExpression member) || !names(member.object(), binding.localName())) return;
+            String name = QinSourceSyntaxValidator.propertyName(member.property(), member.computed());
+            if (name == null) return;
+            QinEsmExportBinding target = linker.resolveValueExport(model, binding.resolvedModule(), name);
+            if (target == null || !genericModules.contains(target.sourceFile())) return;
+            QinGenericCallValidator owner = parsedModule(target.sourceFile(), sources, parsed);
+            if (node instanceof CallExpression call) checkImportedFunction(name, target.localName(), owner, call, diagnostics);
+            else if (node instanceof NewExpression call) checkImportedConstructor(name, target.localName(), owner, call, diagnostics);
+        });
+    }
+
+    private void checkImportedFunction(String name, String sourceName, QinGenericCallValidator owner, CallExpression call,
+            List<QinEsmDiagnostic> diagnostics) {
+        Declaration declaration = owner.functions.get(sourceName);
+        if (declaration != null) check(name, declaration.signature(), owner, call.typeParameters(),
+                call.arguments(), call, diagnostics);
+    }
+
+    private void checkImportedConstructor(String name, String sourceName, QinGenericCallValidator owner, NewExpression call,
+            List<QinEsmDiagnostic> diagnostics) {
+        ClassDeclaration type = owner.classes.get(sourceName);
+        Signature constructor = type == null ? null : owner.constructorSignature(type);
+        if (constructor != null) check(name, constructor, owner, call.typeParameters(), call.arguments(), call, diagnostics);
+    }
+
     void validate(List<QinEsmDiagnostic> diagnostics) {
-        collectCallTypeVariables(program, Set.of());
+        collectTypeScopes();
         functions.forEach((name, declaration) -> QinLexicalBindingScanner.forEachModuleBindingReference(
                 program, name, declaration.node(), node -> {
                     if (node instanceof CallExpression call && names(call.callee(), name)) {
-                        check(name, declaration.signature(), call.typeParameters(), call.arguments(), call, diagnostics);
+                        check(name, declaration.signature(), this, call.typeParameters(), call.arguments(), call, diagnostics);
                     }
                 }));
         classes.forEach((name, declaration) -> {
-            Signature constructor = signature(declaration.typeParameters(),
-                    declaration.body().body().stream().filter(MethodDefinition.class::isInstance)
-                            .map(MethodDefinition.class::cast)
-                            .filter(method -> method.value() != null && names(method.key(), "constructor"))
-                            .findFirst().map(method -> method.value().parameterMetadata()).orElse(List.of()));
+            Signature constructor = constructorSignature(declaration);
             if (constructor == null && !hasGenericMethod(declaration)) return;
             QinLexicalBindingScanner.forEachModuleBindingReference(program, name, declaration, node -> {
                 if (node instanceof NewExpression call && names(call.callee(), name) && constructor != null) {
-                    check(name, constructor, call.typeParameters(), call.arguments(), call, diagnostics);
+                    check(name, constructor, this, call.typeParameters(), call.arguments(), call, diagnostics);
                 } else if (node instanceof CallExpression call && call.callee() instanceof MemberExpression member) {
                     boolean staticCall = names(member.object(), name);
                     boolean instanceCall = member.object() instanceof NewExpression receiver && names(receiver.callee(), name);
-                    if (staticCall || instanceCall) checkMethod(declaration, member, staticCall, call, diagnostics);
+                    if (staticCall || instanceCall) checkMethod(declaration, this, member, staticCall, call, diagnostics);
                 }
             });
         });
@@ -117,10 +253,24 @@ final class QinGenericCallValidator {
                 if (owner == null || !hasGenericMethod(owner)) continue;
                 QinLexicalBindingScanner.forEachModuleBindingReference(program, name.name(), variable, node -> {
                     if (node instanceof CallExpression call && call.callee() instanceof MemberExpression member
-                            && names(member.object(), name.name())) checkMethod(owner, member, false, call, diagnostics);
+                            && names(member.object(), name.name())) checkMethod(owner, this, member, false, call, diagnostics);
                 });
             }
         }
+    }
+
+    private Signature constructorSignature(ClassDeclaration declaration) {
+        return signature(declaration.typeParameters(),
+                declaration.body().body().stream().filter(MethodDefinition.class::isInstance)
+                        .map(MethodDefinition.class::cast)
+                        .filter(method -> method.value() != null && names(method.key(), "constructor"))
+                        .findFirst().map(method -> method.value().parameterMetadata()).orElse(List.of()));
+    }
+
+    private void collectTypeScopes() {
+        if (collectedCallTypes) return;
+        collectCallTypeVariables(program, Set.of());
+        collectedCallTypes = true;
     }
 
     private void collectCallTypeVariables(AstNode node, Set<String> inherited) {
@@ -149,20 +299,22 @@ final class QinGenericCallValidator {
                 member instanceof MethodDefinition method && method.value() != null && method.value().typeParameters() != null);
     }
 
-    private void checkMethod(ClassDeclaration owner, MemberExpression member, boolean staticCall, CallExpression call,
+    private void checkMethod(ClassDeclaration owner, QinGenericCallValidator declarationScope,
+            MemberExpression member, boolean staticCall, CallExpression call,
             List<QinEsmDiagnostic> diagnostics) {
         if (member.computed() || !(member.property() instanceof Identifier name)) return;
         for (AstNode entry : owner.body().body()) {
             if (!(entry instanceof MethodDefinition method) || method.isStatic() != staticCall
                     || !names(method.key(), name.name()) || method.value() == null) continue;
             Signature signature = signature(method.value().typeParameters(), method.value().parameterMetadata());
-            if (signature != null) check(owner.id().name() + "." + name.name(), signature, call.typeParameters(),
-                    call.arguments(), call, diagnostics);
+            if (signature != null) check(owner.id().name() + "." + name.name(), signature, declarationScope,
+                    call.typeParameters(), call.arguments(), call, diagnostics);
             return;
         }
     }
 
-    private void check(String name, Signature signature, AstNode typeArguments, List<Expression> arguments, AstNode call,
+    private void check(String name, Signature signature, QinGenericCallValidator declarationScope,
+            AstNode typeArguments, List<Expression> arguments, AstNode call,
             List<QinEsmDiagnostic> diagnostics) {
         List<AstNode> explicit = typeArguments instanceof TSTypeParameterInstantiation parameters
                 ? parameters.params() : List.of();
@@ -174,7 +326,8 @@ final class QinGenericCallValidator {
         for (int i = 0; i < signature.parameters().size(); i++) {
             TSTypeParameter parameter = signature.parameters().get(i);
             String variable = parameter.name().name();
-            String bound = typeName(parameter.constraint(), bindings, new HashSet<>());
+            String bound = declarationScope.typeName(parameter.constraint(), bindings, new HashSet<>());
+            if (declarationScope != this && declarationScope.isLocalType(bound)) bound = null;
             String supplied = i < explicit.size() ? explicitTypeName(explicit.get(i), call) : null;
             String inferred = null;
             for (int j = 0; j < Math.min(arguments.size(), signature.arguments().size()); j++) {
@@ -196,7 +349,8 @@ final class QinGenericCallValidator {
                 if (inferred == null) inferred = actual;
             }
             if (i >= explicit.size()) {
-                supplied = inferred != null ? inferred : typeName(parameter.defaultType(), bindings, new HashSet<>());
+                supplied = inferred != null ? inferred
+                        : declarationScope.typeName(parameter.defaultType(), bindings, new HashSet<>());
             }
             if (supplied != null && bound != null && !assignable(supplied, bound, new HashSet<>())) {
                 report(call, supplied + " does not satisfy bound " + bound + " of " + variable + " in " + name,
@@ -249,6 +403,10 @@ final class QinGenericCallValidator {
         if (classes.containsKey(name) || interfaces.containsKey(name)) return name;
         if (javaTypes.containsKey(name)) return javaTypes.get(name);
         return aliases.add(name) ? typeName(typeAliases.get(name), bindings, aliases) : null;
+    }
+
+    private boolean isLocalType(String name) {
+        return name != null && (classes.containsKey(name) || interfaces.containsKey(name));
     }
 
     private boolean assignable(String source, String target, Set<String> visited) {

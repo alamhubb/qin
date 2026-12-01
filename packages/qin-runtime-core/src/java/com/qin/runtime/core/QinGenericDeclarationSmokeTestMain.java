@@ -177,7 +177,59 @@ public final class QinGenericDeclarationSmokeTestMain {
                 function identity<T>(value: T): T { return value; }
                 export const result = identity<string, number>('value');
                 """);
+        assertImportedGenericCalls(root);
         System.out.println("QinGenericDeclarationSmokeTestMain passed class, interface, and generic call checks.");
+    }
+
+    private static void assertImportedGenericCalls(Path root) throws Exception {
+        Files.writeString(root.resolve("generics.qin"), """
+                import { CharSequence as Text } from 'java:java.lang';
+                export function read<T extends Text>(value: T): T { return value; }
+                export default function label<T extends string>(value: T): T { return value; }
+                export class TextBox<T extends Text> {
+                    constructor(public value: T) {}
+                    echo<U extends Text>(value: U): U { return value; }
+                }
+                """);
+        Files.writeString(root.resolve("generic-barrel.qin"), """
+                export { read as reader, TextBox, default as label } from './generics.qin';
+                """);
+        Path entry = Files.writeString(root.resolve("imported-good.qin"), """
+                import { reader, TextBox, label } from './generic-barrel.qin';
+                const box = new TextBox<string>('box');
+                export const result = reader('text') === 'text' && box.value === 'box'
+                    && box.echo<string>('echo') === 'echo' && label('label') === 'label';
+                """);
+        QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe.ImportedGeneric",
+                root.resolve("classes-imported-generic"), root.resolve("app-imported-generic.js"), false);
+        var build = new QinBuildCoordinator().build(request);
+        require(Files.isRegularFile(build.classFile()), "Imported generic class output");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinGenericDeclarationSmokeTestMain.class.getClassLoader())) {
+            Object result = Class.forName(request.className(), true, loader).getMethod("run").invoke(null);
+            require(Boolean.TRUE.equals(result), "Imported generic call result " + result);
+        }
+        assertCallRejected(root, "invalidImportedInferred", """
+                import { reader } from './generic-barrel.qin';
+                export const result = reader(42);
+                """);
+        assertCallRejected(root, "invalidImportedNamespace", """
+                import * as Api from './generic-barrel.qin';
+                export const result = Api.reader<number>('text');
+                """);
+        assertCallRejected(root, "invalidImportedDefault", """
+                import label from './generics.qin';
+                export const result = label(42);
+                """);
+        assertCallRejected(root, "invalidImportedConstructor", """
+                import { TextBox } from './generic-barrel.qin';
+                export const result = new TextBox<number>('text');
+                """);
+        assertCallRejected(root, "invalidImportedMethod", """
+                import { TextBox } from './generic-barrel.qin';
+                const box = new TextBox<string>('box');
+                export const result = box.echo<number>('text');
+                """);
     }
 
     private static void assertCallRejected(Path root, String name, String source) throws Exception {

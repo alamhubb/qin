@@ -71,6 +71,7 @@ public final class QinCfaSemanticStage {
         logPhase("sema start", startNanos, sourceFile.toString());
         QinEsmSemanticModel semanticModel = semanticAnalyzer.analyze(moduleGraph);
         linkValidator.validate(semanticModel);
+        runtimeFeatureValidator.validateGenericImports(moduleGraph, semanticModel);
         logPhase("sema done", startNanos, sourceFile.toString());
         return new QinCfaSemanticStageResult(linkedSource, semanticModel);
     }
@@ -97,6 +98,7 @@ public final class QinCfaSemanticStage {
         logPhase("sema start", startNanos, sourceFile.toString());
         QinEsmSemanticModel semanticModel = semanticAnalyzer.analyze(moduleGraph);
         linkValidator.validate(semanticModel);
+        runtimeFeatureValidator.validateGenericImports(moduleGraph, semanticModel);
         logPhase("sema done", startNanos, sourceFile.toString());
         return new QinCfaSemanticStageResult(linkedSource, semanticModel);
     }

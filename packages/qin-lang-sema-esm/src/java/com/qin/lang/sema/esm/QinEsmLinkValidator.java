@@ -181,6 +181,14 @@ public final class QinEsmLinkValidator {
         }
     }
 
+    QinEsmExportBinding resolveValueExport(QinEsmSemanticModel model, Path moduleFile, String exportName) {
+        ExportResolution resolution = resolveExportName(model, moduleFile, exportName, Set.of(), new HashSet<>(), 0);
+        if (!resolution.exists() || resolution.isAmbiguous()) return null;
+        return model.modules().get(resolution.owner()).exports().stream()
+                .filter(binding -> !binding.typeOnly() && binding.exportName().equals(resolution.exportName()))
+                .findFirst().orElse(null);
+    }
+
     private ExportResolution resolveExportName(
             QinEsmSemanticModel model,
             Path moduleFile,

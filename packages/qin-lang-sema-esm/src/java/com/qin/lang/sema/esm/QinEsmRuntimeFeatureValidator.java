@@ -151,6 +151,13 @@ public final class QinEsmRuntimeFeatureValidator {
         }
     }
 
+    public void validateGenericImports(QinModuleGraph graph, QinEsmSemanticModel semanticModel) {
+        if (!strictJvmFeatureSubset || graph.modules().size() < 2) return;
+        List<QinEsmDiagnostic> diagnostics = new ArrayList<>();
+        QinGenericCallValidator.validateImports(graph, semanticModel, diagnostics);
+        if (!diagnostics.isEmpty()) throw new QinEsmSemanticException(diagnostics);
+    }
+
     private void scanOne(QinModuleSource module, List<QinEsmDiagnostic> diagnostics) {
         RuntimeSyntaxFeatures runtimeSyntaxFeatures = null;
         if (!allowRuntimeDynamicImport) {
