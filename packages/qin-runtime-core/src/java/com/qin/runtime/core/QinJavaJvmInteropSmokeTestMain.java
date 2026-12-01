@@ -39,13 +39,23 @@ public final class QinJavaJvmInteropSmokeTestMain {
 
                 const parser = new Parser(16);
                 const text = new String('123');
+                const largeEven = Long.parseLong('9007199254740992');
+                const largeOdd = Long.parseLong('9007199254740993');
+                const nan = Double.parseDouble('NaN');
+                const negativeZero = Double.parseDouble('-0.0');
                 export const result = parser.base === 16
                     && parser.read('ff') === 255 && parser.read('xyz') === -1
                     && parser.describe(parser.values()) === '[a, b]'
                     && Base64.getEncoder().encodeToString(new String('abc').getBytes(StandardCharsets.UTF_8)) === 'YWJj'
                     && text.substring(1) === '23' && text.substring(0, 1) === '1'
                     && Long.toString(Long.parseLong('9007199254740993')) === '9007199254740993'
-                    && Double.isNaN(Double.parseDouble('NaN'))
+                    && Double.isNaN(nan) && nan !== nan && nan != nan
+                    && largeEven !== largeOdd && largeEven != largeOdd
+                    && largeEven === 9007199254740992 && largeOdd !== 9007199254740992
+                    && negativeZero === 0 && negativeZero == 0
+                    && 1 == '1' && 1 !== '1'
+                    && [largeEven].includes(largeEven) && ![largeEven].includes(largeOdd)
+                    && [nan].includes(nan)
                     && Integer.toString(new String('A').charAt(0)) === '65'
                     && new BigDecimal('0.10').add(new BigDecimal('0.20')).toPlainString() === '0.30';
                 """);

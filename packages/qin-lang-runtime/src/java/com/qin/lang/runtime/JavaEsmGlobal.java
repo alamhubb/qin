@@ -2219,9 +2219,8 @@ public final class JavaEsmGlobal {
 
     private static boolean strictEquals(Object left, Object right) {
         if (left instanceof Number leftNumber && right instanceof Number rightNumber) {
-            double leftValue = leftNumber.doubleValue();
-            double rightValue = rightNumber.doubleValue();
-            return !Double.isNaN(leftValue) && !Double.isNaN(rightValue) && leftValue == rightValue;
+            return !isFloatingNaN(leftNumber) && !isFloatingNaN(rightNumber)
+                    && sameValueZero(leftNumber, rightNumber);
         }
         if (generatedJavaEnumValueEquals(left, right)) {
             return true;
@@ -9385,22 +9384,27 @@ public final class JavaEsmGlobal {
     }
 
     private static boolean looseEquals(Object left, Object right) {
+        if (left instanceof Number leftNumber && right instanceof Number rightNumber) {
+            return strictEquals(leftNumber, rightNumber);
+        }
         if (sameValueZero(left, right)) {
             return true;
         }
         Double leftNumber = asNumber(left);
         Double rightNumber = asNumber(right);
-        return leftNumber != null && rightNumber != null && Double.compare(leftNumber, rightNumber) == 0;
+        return leftNumber != null && rightNumber != null && leftNumber.doubleValue() == rightNumber.doubleValue();
+    }
+
+    private static boolean isFloatingNaN(Number value) {
+        return (value instanceof Float || value instanceof Double) && Double.isNaN(value.doubleValue());
     }
 
     static boolean sameValueZero(Object left, Object right) {
         if (left == right) {
             return true;
         }
-        if (left instanceof Number leftNumber && right instanceof Number rightNumber) {
-            double leftValue = leftNumber.doubleValue();
-            double rightValue = rightNumber.doubleValue();
-            return Double.isNaN(leftValue) && Double.isNaN(rightValue) || leftValue == rightValue;
+        if (left instanceof Number && right instanceof Number) {
+            return JavaEsmIdentityKey.of(left).equals(JavaEsmIdentityKey.of(right));
         }
         if (isObjectLike(left) || isObjectLike(right)) {
             return false;
