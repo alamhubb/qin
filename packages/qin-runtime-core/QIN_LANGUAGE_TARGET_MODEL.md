@@ -60,7 +60,7 @@ They share:
 - the same frontend/lowering pipeline
 - the same core language semantics
 - the same default execution model
-- the same explicit async language forms
+- the same source rules for synchronous calls and `null`
 
 They differ in:
 
@@ -231,43 +231,14 @@ Project-level manifest note:
 - package identity, dependency declarations, workspace shape, and entry selection belong to `qin.config.js`
 - see `QIN_PACKAGE_MANIFEST_MODEL.md`
 
-## 6. Sync And Async Model
+## 6. Execution And Concurrency
 
-Qin execution is synchronous by default in every zone.
-
-That means:
-
-- `shared/` defaults to synchronous semantics
-- `main/` defaults to synchronous semantics
-- `app/` defaults to synchronous semantics
-
-Async is not inherited from JavaScript runtime assumptions.
-Async is a Qin language feature and must be explicit.
-
-Preferred surface:
-
-- `async expr`
-- `async { ... }`
-
-Unified semantic intent:
-
-- both forms produce `Task<T>`
-- `async expr` is sugar over `async { return expr }`
-
-Target mapping:
-
-- JVM backend maps explicit async to Java/JVM host concurrency
-- JS backend maps explicit async to JS/web-side async machinery
-
-So async is:
-
-- Qin-owned at the language level
-- target-specific at the runtime/backend implementation level
-- not contagious through ordinary call chains
-- introduced only at the exact explicit `async` or `Task<T>` boundary
-
-A caller does not become async merely because a callee performs internal async work and joins it before returning.
-Qin must not import JavaScript's "mark every caller async so it can await" model as a core language rule.
+Ordinary Qin source calls are synchronous and `null` is the sole empty value
+across `shared/`, `main/`, and browser `.qin` in `app/`. Source `async`,
+`await`, and use of `undefined` as a value, binding, or type receive
+compile-time diagnostics. JVM code can use Java concurrency APIs directly.
+Ordinary browser JS/TS uses the browser toolchain. Qin browser RPC lowers to
+asynchronous HTTP transport after source validation. [Execution and concurrency](QIN_ASYNC_MODEL.md)
 
 ## 7. Backend Neutrality Rule
 
@@ -312,7 +283,7 @@ This model is successful when:
 3. `shared/` code is genuinely portable across JS and JVM targets.
 4. `main/` integrates naturally with JVM frameworks.
 5. `app/` emits clean browser-usable JS.
-6. Async remains explicit and language-owned instead of ambient and Promise-driven.
+6. Qin source has a consistent synchronous call and empty-value contract across targets.
 
 ## 10. Gap To Final Qin
 

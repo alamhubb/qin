@@ -1,4 +1,4 @@
-﻿# Qin Product Positioning
+# Qin Product Positioning
 
 This document defines Qin as a product, not only as a parser/backend stack.
 
@@ -79,7 +79,7 @@ Today Qin already has important foundations:
 - ESM-style source syntax
 - JVM as primary backend/runtime kernel
 - JS emission as a real target
-- explicit async, sync by default
+- synchronous Qin source calls and explicit Java concurrency APIs on the JVM
 - working `.qin + Spring Boot` demo path
 - parser/lowering/backend separation that is increasingly Qin-owned
 - mixed-source workspace direction across `.ts`, `.js`, and `.qin`

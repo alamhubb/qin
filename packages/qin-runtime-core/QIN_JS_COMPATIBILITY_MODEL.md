@@ -26,7 +26,7 @@ Related documents:
 Qin is:
 
 - an ESM-style language platform
-- one mixed-source language across `.js`, `.ts`, and `.qin`
+- `.qin` source with Qin-compatible `.js`, `.mjs`, and `.ts` inputs on the JVM route
 - JVM-native on the backend
 - JS-emitting on the frontend
 
@@ -407,7 +407,8 @@ The following are not normative support goals in the current Qin architecture di
 - sparse-array fidelity
 - exact `this` / `arguments` edge-case parity
 - full coercion parity for `==`
-- full `undefined` / `null` / `NaN` edge-case parity
+- ECMAScript `undefined` values, bindings, and types
+- full ECMAScript `NaN` and numeric coercion parity
 - `Symbol`-heavy runtime semantics
 - full prototype-chain fidelity
 - full property descriptor semantics
@@ -429,7 +430,7 @@ These are expensive, high-instability areas that would pull Qin toward "rebuild 
 
 ## 4. Synchronous Execution And Empty Values
 
-Qin source functions use synchronous calls. The compiler rejects `async` functions and `await` expressions in JVM inputs and browser `.qin` source. Frontend RPC lowering generates the browser transport waits after source validation. Java concurrency APIs provide explicit JVM task execution.
+Qin source functions use synchronous calls. The compiler rejects `async` functions and `await` expressions in JVM inputs and browser `.qin` source. Frontend RPC lowering generates the browser transport waits after source validation. Java concurrency APIs provide explicit JVM task execution. Ordinary browser `.js` and `.ts` follow the frontend toolchain's rules. [Execution and concurrency](QIN_ASYNC_MODEL.md)
 
 Qin source uses `null` for empty values. `undefined` values, bindings and types receive a compile-time diagnostic. `void` expressions evaluate the operand once and produce `null`. Ordinary property names retain their member-name meaning.
 

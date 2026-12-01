@@ -3071,6 +3071,10 @@ public class QinCli {
                 Qin - Qin Native Build Tool
                 A modern Java build tool with zero XML configuration
 
+                JVM Qin inputs: .qin and Qin-compatible .js, .mjs, and .ts.
+                Qin source uses synchronous calls and null as its sole empty value.
+                Ordinary frontend JS/TS follows the browser toolchain.
+
                 Usage: qin <command> [options]
 
                 Commands:

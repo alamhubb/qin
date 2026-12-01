@@ -49,7 +49,7 @@ Always language-owned:
 - modules
 - declarations
 - expressions
-- explicit async surface
+- synchronous source calls
 - Qin builtin layer
 
 ### Layer 2: Qin Host-Neutral Capability APIs
@@ -169,18 +169,12 @@ So:
 - `app/` may target them
 - `shared/` should avoid them unless Qin later introduces an explicit portable abstraction
 
-## 6. Async Host Rule
+## 6. Execution And Host Concurrency
 
-Async behavior is Qin-owned at the language level and host-mapped at runtime.
-
-That means:
-
-- Qin surface should describe `Task<T>` and explicit `async`
-- JVM host may use Java 25 concurrency
-- JS host may use target-side async machinery
-- Node microtask semantics are not the normative definition
-- async does not propagate through ordinary Qin call chains by default
-- `await`, where supported for frontend or interop, must not redefine Qin core async semantics
+Qin source uses synchronous calls. JVM code can use Java concurrency APIs.
+Browser RPC can suspend the current execution through compiler-generated
+JavaScript after Qin source validation. Ordinary browser JS/TS can use the
+browser's Promise and scheduling APIs. [Execution and concurrency](QIN_ASYNC_MODEL.md)
 
 ## 7. Design Rule For New Capabilities
 

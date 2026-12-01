@@ -256,12 +256,9 @@ For backend development, the preferred priority should be:
 3. Java/JDK host implementation
 4. Direct `.class` ecosystem integration
 
-For concurrency, the preferred priority should be:
-
-1. synchronous business code by default
-2. explicit Qin async constructs when concurrency is needed
-3. Java 25 concurrency as the host substrate
-4. framework integration through normal JVM-visible types and adapters
+Ordinary backend business calls are synchronous. Concurrent work can use Java
+executor, virtual thread and task APIs through JVM-visible types and adapters.
+[Execution and concurrency](QIN_ASYNC_MODEL.md)
 
 So when asking "what supports Qin backend code?", the primary answer is:
 

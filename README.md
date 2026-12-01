@@ -1,4 +1,4 @@
-﻿# Qin - AI 鏃朵唬鐨勫叏鏍堝簲鐢ㄨ瑷€
+# Qin - AI 鏃朵唬鐨勫叏鏍堝簲鐢ㄨ瑷€
 
 > 鐢ㄤ竴濂?Qin 浠ｇ爜鎻忚堪搴旂敤锛岃 AI 鍐欎唬鐮侊紝璁?Qin 璐熻矗杩愯銆佹瀯寤哄拰閮ㄧ讲銆?
 [![Java Version](https://img.shields.io/badge/Java-25%20LTS-orange.svg)](https://openjdk.org/projects/jdk/25/)
@@ -908,7 +908,9 @@ So the most accurate short definition is:
 
 - ESM-first: Qin source uses ES-style syntax and ESM `import/export` as the primary module model.
 - Java/JVM kernel: backend compiles to JVM `.class` (and can also emit JS for web targets).
-- Mixed-source Qin input: Qin accepts `.ts`, `.js`, and `.qin` in the same workspace graph.
+- JVM source: `.qin` and Qin-compatible `.js`, `.mjs`, and `.ts` can share the same module graph. Each input follows Qin's synchronous, null-only source rules.
+- Browser source: ordinary frontend `.js` and `.ts` follow the frontend toolchain. Browser `.qin` modules follow Qin source rules and can use browser host APIs.
+- Shared source: project-local `shared/` uses portable `.qin` modules. [Language and target model](packages/qin-runtime-core/QIN_LANGUAGE_TARGET_MODEL.md)
 - `.java` remains host/interoperability code for backend projects, not a Qin source suffix.
 - Node compatibility is optional and incremental: it is a compatibility layer for third-party packages, not the platform definition.
 - Java-backed stdlib: runtime capabilities are implemented on top of Java standard library.
@@ -930,7 +932,7 @@ Backend architecture note:
 - CSSTS integration policy is documented in [packages/qin-runtime-core/QIN_CSSTS_INTEGRATION_MODEL.md](packages/qin-runtime-core/QIN_CSSTS_INTEGRATION_MODEL.md).
 - See [packages/qin-runtime-core/QIN_BACKEND_MODEL.md](packages/qin-runtime-core/QIN_BACKEND_MODEL.md).
 - Builtin object strategy is documented in [packages/qin-runtime-core/QIN_BUILTINS_STRATEGY.md](packages/qin-runtime-core/QIN_BUILTINS_STRATEGY.md).
-- Async/concurrency model is documented in [packages/qin-runtime-core/QIN_ASYNC_MODEL.md](packages/qin-runtime-core/QIN_ASYNC_MODEL.md).
+- Qin source rejects `async` and `await`. JVM concurrency is available through Java APIs. [Execution and concurrency](packages/qin-runtime-core/QIN_ASYNC_MODEL.md)
 
 ### Scope and Non-Goals
 

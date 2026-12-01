@@ -5,6 +5,8 @@ import com.qin.runtime.core.QinBuildRequest;
 import com.qin.runtime.core.QinBuildResult;
 import com.qin.runtime.core.QinBuildTarget;
 
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,7 +42,6 @@ public final class QinCompileMain {
 
         System.out.println("Source: " + sourceInput.sourceText());
 
-        byte[] classBytes = null;
         Path classFile = buildResult.classFile();
         Path jsFile = buildResult.jsFile();
 
@@ -54,17 +55,23 @@ public final class QinCompileMain {
         }
 
         if (options.runAfterCompile) {
-            if (options.target.emitJvm()) {
-                if (classFile == null) {
-                    throw new IllegalStateException("Missing class output for JVM run");
-                }
-                classBytes = Files.readAllBytes(classFile);
-                Class<?> generatedClass = new ByteArrayClassLoader(QinCompileMain.class.getClassLoader())
-                        .define(className, classBytes);
-                Object runResult = generatedClass.getMethod("run").invoke(null);
-                System.out.println("run() result: " + runResult);
-            } else {
+            if (!options.target.emitJvm()) {
                 throw new IllegalArgumentException("--run currently requires --target jvm or --target both");
+            }
+            if (classFile == null) {
+                throw new IllegalStateException("Missing class output for JVM run");
+            }
+            try (var loader = new GeneratedClassLoader(outputDir.toUri().toURL())) {
+                Thread thread = Thread.currentThread();
+                ClassLoader previousLoader = thread.getContextClassLoader();
+                thread.setContextClassLoader(loader);
+                try {
+                    Class<?> generatedClass = loader.loadEntry(className);
+                    Object runResult = generatedClass.getMethod("run").invoke(null);
+                    System.out.println("run() result: " + runResult);
+                } finally {
+                    thread.setContextClassLoader(previousLoader);
+                }
             }
         }
     }
@@ -116,7 +123,8 @@ public final class QinCompileMain {
     }
 
     private static void printHelp() {
-        System.out.println("QinCompileMain - compile Qin source to a .class");
+        System.out.println("QinCompileMain - compile Qin source to JVM classes or JavaScript");
+        System.out.println("JVM inputs use Qin syntax and semantics, including Qin-compatible .js, .mjs, and .ts.");
         System.out.println("Usage:");
         System.out.println(
                 "  --source \"const a = { age: 1 }\" [--target jvm|js|both] [--class com.qin.generated.Demo] [--out build/generated-classes] [--js-out build/generated-js/app.js] [--run]");
@@ -169,13 +177,13 @@ public final class QinCompileMain {
         }
     }
 
-    private static final class ByteArrayClassLoader extends ClassLoader {
-        private ByteArrayClassLoader(ClassLoader parent) {
-            super(parent);
+    private static final class GeneratedClassLoader extends URLClassLoader {
+        private GeneratedClassLoader(URL classOutput) {
+            super(new URL[]{classOutput}, QinCompileMain.class.getClassLoader());
         }
 
-        private Class<?> define(String binaryName, byte[] classBytes) {
-            return defineClass(binaryName, classBytes, 0, classBytes.length);
+        private Class<?> loadEntry(String binaryName) throws ClassNotFoundException {
+            return findClass(binaryName);
         }
     }
 }

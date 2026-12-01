@@ -1,12 +1,12 @@
 # Qin Current Support Matrix
 
-This document records the current Qin-on-JVM support surface.
+This document records the current Qin-on-JVM support surface. Each entry
+applies to the documented source forms and target.
 
-It is intentionally status-oriented:
-
-- `verified` means covered by current smoke tests or direct runtime paths
-- `partial` means implemented as a Qin-owned subset, not full JS/Node parity
-- `not current scope` means Qin should fail clearly instead of silently emulating Node/V8
+- **Parsed** means the parser produced syntax for the form. Source validation can still reject it.
+- **Class emitted** means the JVM build produced a `.class` artifact for the form.
+- **Runtime verified** means a test executed the emitted classes and checked the result.
+- **Partial** marks a documented subset or an unfinished stage. **Out of scope** records a language or host boundary.
 
 Related documents:
 
@@ -20,23 +20,27 @@ Related documents:
 
 ### Verified / Supported
 
-- `.js`, `.ts`, and `.qin` are intended mixed Qin source inputs.
+- JVM inputs can combine `.qin` with Qin-compatible `.js`, `.mjs`, and `.ts`. Each file follows Qin source rules.
+- Ordinary browser `.js` and `.ts` follow the frontend toolchain. Browser `.qin` also uses Qin source rules. Project-local `shared/` uses portable `.qin`.
 - ESM-first imports and exports.
 - Named import/export.
 - Default export/import.
-- Static JSON default import attributes are verified by `QinJsonImportAttributeSmokeTestMain`. `QinStaticModuleFormsSmokeTestMain` adds 18 checks for same-line imports/exports, aliases, adjacent functions, side-effect execution, JSON default/named/namespace imports and named/default/star/namespace re-exports with attributes. Successful cases execute emitted `.class` output. Missing imports and named re-exports fail with ESM2003. Template/string/regex/comment text survives linkage scanning and rewriting. Cross-module types remain pending.
+- Static JSON default import attributes are verified by `QinJsonImportAttributeSmokeTestMain`. `QinStaticModuleFormsSmokeTestMain` adds 18 checks for same-line imports/exports, aliases, adjacent functions, side-effect execution, JSON default/named/namespace imports and named/default/star/namespace re-exports with attributes. Successful cases execute emitted `.class` output. Missing imports and named re-exports fail with ESM2003. Template/string/regex/comment text survives linkage scanning and rewriting.
 - Re-export and export-all smoke coverage.
 - Alias import/export patterns.
 - Bare npm package import for Qin-compatible packages.
 - Scoped package specifiers such as `@scope/pkg`.
 - Workspace module graph resolution across mixed source files.
+
+### Verified compile-time diagnostics
+
 - JVM source rejects `import.meta` with `QIN_JS_UNSUPPORTED_IMPORT_META`.
+- Qin source rejects `async` functions and `await` expressions before JVM and browser Qin lowering. `QinSynchronousSyntaxSmokeTestMain` verifies these diagnostics and synchronous calls.
+- JVM source rejects CommonJS `require` with `QIN_JS_UNSUPPORTED_REQUIRE`.
 
 ### Partial / Target-Specific
 
 - Dynamic `import(...)` is allowed only for browser/frontend module output paths today. The JVM runtime now has a module namespace/registry foundation, but JVM source compilation still rejects `import(...)` with `ESM3001` until module-level/class-cache compilation can register loadable module artifacts.
-- Qin source rejects `async` functions and `await` expressions before JVM and browser Qin lowering. `QinSynchronousSyntaxSmokeTestMain` verifies these diagnostics and synchronous calls.
-- JVM source rejects CommonJS `require` with `QIN_JS_UNSUPPORTED_REQUIRE`.
 
 ### Not Current Scope
 
@@ -46,6 +50,22 @@ Related documents:
 - Runtime code loading through `eval` or `new Function`.
 
 ## 2. JS / TS Syntax Surface
+
+### JVM acceptance by stage
+
+| Source form | Parse | JVM class output | JVM execution |
+| --- | --- | --- | --- |
+| Static ESM and documented JSON attributes | Pass | Emitted | `QinStaticModuleFormsSmokeTestMain` checks linking, side effects, and values. |
+| Mixed `.qin`, `.js`, `.mjs`, and `.ts` static imports | Pass | Emitted as a module graph | `QinCompileRunSmokeTestMain` runs the output through the compiler CLI and checks the result. |
+| Typed classes and interfaces | Pass | Emitted with JVM declarations and signatures | `QinTypeAliasSmokeTestMain` and `QinGenericDeclarationSmokeTestMain` check runtime behavior and reflection. |
+| Ordinary functions and closures | Pass for tested forms | Emitted, with the Qin function model used by some forms | `QinCoreFeatureAcceptanceSmokeTestMain` checks calls and closure state. |
+| `async function`, `await`, use of `undefined` as a value, binding, or type | Syntax covered by source validation | Rejected before emission | Source diagnostics checked by the synchronous and null-only smoke tests. |
+| `Iterator.from(...).map(...)` and tested ES2025 Float16 calls | Pass in recorded probes | Emitted in recorded probes | Recorded probes fail at runtime. See the [ES2025 migration notes](../../docs/spec/jvm-js-non-goals-and-java-migration.md#8-es2025-检查项与-java-做法). |
+
+A runtime-verified case may call a Qin runtime helper. A direct JVM method or
+field is a separate claim, supported by an artifact inspection such as the
+signature checks above. For entries that cite only a parser smoke, the
+class-output and runtime stages are unverified. [Acceptance ledger](../../docs/spec/jvm-js-subset.md)
 
 ### Verified / Supported
 
@@ -70,13 +90,14 @@ Related documents:
 
 - Function runtime execution currently uses a Qin function model/interpreter path for many JS functions.
 - Large function-heavy bundled npm packages stress the current function-model/classfile backend.
-- Generators and exact iterator protocol semantics are not yet a first-class verified surface.
+- Qin collection iteration has runtime coverage. The full JavaScript iterator protocol is outside the verified surface.
 - TypeScript support is practical syntax compatibility, not a full TypeScript type-checker.
 - Tested same-module generic call and construction bounds have compile-time diagnostics, including module constants with a type annotation or a statically known initializer. Local shadowing is respected. Named, default, and namespace imports have tested call-bound cases, including re-exported functions and imported constructors and methods with a Java upper bound. Tested alias bounds cover matching scalar types, Java reference assignability, defaults, definition-module resolution, and same-module classes that inherit or implement the required nominal type. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
 
 ### Not Current Scope
 
 - Full TS type-level programming.
+- JavaScript generators and their suspension protocol. Tested generator forms receive a JVM source diagnostic.
 - Exact JS `this`/`arguments` historical edge-case parity.
 - Exact `==` coercion parity.
 - Exact sparse-array behavior.
@@ -97,11 +118,15 @@ Related documents:
 - Set-to-Set `union`, `intersection`, `difference`, `symmetricDifference`, `isSubsetOf`, `isSupersetOf`, `isDisjointFrom` are verified through emitted `.class` execution by `QinSetOperationsSmokeTestMain`. Operations preserve receiver insertion order and return new sets. Inputs use Qin Set objects.
 - `Date.now`.
 - `RegExp`: verified `escape`, selected literal and replace/capture paths, and `g/y` match position. `QinRegExpJvmSmokeTestMain` runs the emitted `.class` and checks null results, UTF-16 escaping, ordinary named captures, match metadata, named replacement text, callback arguments, sticky search and replacement, zero-width splitting, and Unicode advancement after an empty match.
-- Invalid JVM RegExp literals report `QIN_JS_UNSUPPORTED_REGEXP_LITERAL`. The smoke covers duplicate group names, unknown or duplicate flags, malformed patterns and exact source positions. Direct `new RegExp` with an unshadowed builtin and unescaped string literals reports `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR` for invalid patterns or flags. Browser output retains browser flags.
 - `Error`, `TypeError`, `RangeError`, and selected error-message behavior.
-- `Symbol.iterator` returns the same value with dot and bracket access in a compiled JVM module. `Symbol.hasInstance` is admitted and the standalone read probe returns null. Tested advanced Symbol references report `QIN_JS_UNSUPPORTED_SYMBOL`.
+- `Symbol.iterator` returns the same value with dot and bracket access in a compiled JVM module. `Symbol.hasInstance` is admitted and the standalone read probe returns null.
 - `TextDecoder`.
 - Typed arrays: selected `Uint8Array`/typed-array construction, proto/member, and `subarray` paths.
+
+### Verified compile-time diagnostics
+
+- Invalid JVM RegExp literals report `QIN_JS_UNSUPPORTED_REGEXP_LITERAL`. The smoke covers duplicate group names, unknown or duplicate flags, malformed patterns and exact source positions. Direct `new RegExp` with an unshadowed builtin and unescaped string literals reports `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR` for invalid patterns or flags. Browser output retains browser flags.
+- Tested advanced Symbol references report `QIN_JS_UNSUPPORTED_SYMBOL`.
 - JVM source rejects `new Proxy(...)` with `QIN_JS_UNSUPPORTED_PROXY`.
 
 ### Partial
@@ -190,7 +215,7 @@ The long-term Qin-compatible npm path should be:
 
 ## Qin JVM core acceptance, 2026-12-01
 
-`QinCoreFeatureAcceptanceSmokeTestMain` builds real JVM `.class` files, loads the generated entry and checks 51 named examples. Each example covers its listed inputs.
+`QinCoreFeatureAcceptanceSmokeTestMain` builds real JVM `.class` files, loads the generated entry and checks 113 named examples. Each example covers its listed inputs.
 
 | Area | Verified examples |
 | --- | --- |
@@ -209,6 +234,6 @@ Additional focused acceptance entries cover synchronous source rejection, null-o
 
 `QinDeclaredOptionalPropertySmokeTestMain` covers nine declared-method property-read cases through emitted classes, including null, zero, false, nested optional properties and single receiver evaluation. QinDeclaredOptionalInvocationSmokeTestMain adds 16 emitted-class checks for optional indexing and receiver calls, lazy dependent expressions, void-to-null results and nullish fallback. QinDeclaredOptionalCallableSmokeTestMain adds 15 emitted-class cases for nullable functions and bound methods, including callable properties, single callee evaluation, lazy arguments, statement position and object property values. QinDeclaredOptionalChainSmokeTestMain adds 33 emitted-class cases for continuous property, index and receiver-call chains, parenthesis boundaries, normal null-field exceptions, lazy dependent expressions and temporary-name collisions. Generated JavaScript conditionals are executed through the Qin module compiler to verify lazy branch selection. QinTypedCallableReturnSmokeTestMain adds 32 emitted-class cases for annotated callback return values, callback properties, local aliases/results, returned functions, bound methods and nullable call chains. Its IR serialization checks cover current and legacy type metadata. QinDeclaredBooleanStringSmokeTestMain adds 12 emitted-class cases for primitive/nullable boolean toString, optional chains, null exceptions and single receiver evaluation. Full callable parameter signatures and overload resolution remain pending. The current goal acceptance ledger is maintained in `docs/spec/jvm-js-subset.md`.
 
-`QinJvmSourceInterfaceSmokeTestMain` verifies actual JVM interfaces from Qin source, multiple interface inheritance, class implementation, typed nullable method returns, interface-typed constructor fields, abstract property accessors, inherited class implementation and constructor parameter properties/defaults. Eight invalid interface forms fail compilation with `QJS2031`. Generic interface bridges, readonly enforcement, structural object assignment and cross-module interface imports remain pending.
+`QinJvmSourceInterfaceSmokeTestMain` verifies actual JVM interfaces from Qin source, multiple interface inheritance, class implementation, typed nullable method returns, interface-typed constructor fields, abstract property accessors, inherited class implementation and constructor parameter properties/defaults. Eight invalid interface forms fail compilation with `QJS2031`. Readonly enforcement and general structural object assignment remain pending. The generic declaration and cross-module tests cover the documented interface bridges and imports.
 
-QinCrossModuleInterfaceSmokeTestMain verifies 13 groups for ordinary/type-only/aliased interface imports, named and type-only re-exports, star re-exports, interface inheritance and imported class type aliases. Emitted classes retain actual interfaces, implementation relationships, method signatures and typed service fields. Type-only dependency modules are compiled with their declarations and excluded from module execution, including memory/session/disk-cache runs. Dependency fingerprints include type sources. Generic interfaces, namespace types and type-only export-all remain pending.
+`QinCrossModuleInterfaceSmokeTestMain` verifies 21 groups for ordinary/type-only/aliased interface imports, named and type-only re-exports, star re-exports, interface inheritance and imported class type aliases. Emitted classes retain actual interfaces, implementation relationships, method signatures and typed service fields. Type-only dependency modules are compiled with their declarations and excluded from module execution, including memory/session/disk-cache runs. Dependency fingerprints include type sources. The acceptance ledger details the verified namespace types and type-only export-all forms.

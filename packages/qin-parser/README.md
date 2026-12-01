@@ -236,10 +236,8 @@ Stage 2:
 
 Stage 3:
 
-- add Qin-specific syntax such as:
-  - `async expr`
-  - `async { ... }`
-  - future Qin-only declarations
+- add Qin-specific declarations as they are approved in the language spec
+- apply Qin source validation after parsing, including the synchronous and null-only rules. [JVM subset](../../docs/spec/jvm-js-subset.md#synchronous-qin-source)
 
 Stage 4:
 

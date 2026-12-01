@@ -233,24 +233,8 @@ Also not the final product goal:
 - exposing frontend/backend layering as the primary long-term end-user mental model
 - requiring common Qin app authors to directly think in Spring controller/service wiring first
 
-## Async Direction
+## Execution And Concurrency
 
-Qin backend async direction is:
-
-- default synchronous execution model
-- explicit async opt-in
-- no Promise/`await`-first programming style for server code
-- Java 25 concurrency as the host implementation foundation
-
-Preferred language surface:
-
-- `async expr`
-- `async { ... }`
-- unified return type `Task<T>`
-- explicit waiting such as `task.join()`
-
-This keeps Qin aligned with:
-
-- Spring MVC / JVM backend intuition
-- Kotlin-like server ergonomics
-- explicit concurrency instead of ambient async contagion
+Synchronous calls are the current Qin source contract. JVM code uses Java
+concurrency APIs for explicit task execution. Browser RPC generates its
+transport waits after source validation. [Execution and concurrency](QIN_ASYNC_MODEL.md)

@@ -95,10 +95,9 @@ These are good long-term support targets because they fit the JVM well enough an
 
 ### 2.5 Execution Model
 
-- synchronous-by-default execution
-- explicit `async`
-- `Task<T>` as the Qin-facing async abstraction
-- JVM concurrency as host mapping
+- synchronous source calls
+- explicit use of Java concurrency APIs on the JVM
+- compile-time diagnostics for Qin source `async` and `await` and JVM use of the built-in `Promise`
 
 ## 3. Supportable But High-Care Features
 
