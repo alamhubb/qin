@@ -12,6 +12,7 @@ import com.qin.types.OutputConfig;
 import com.qin.types.ParsedEntry;
 import com.qin.types.QinConfig;
 import com.qin.types.QinLanguageConfig;
+import com.qin.types.Repository;
 import com.qin.types.ValidationResult;
 
 import java.io.IOException;
@@ -92,7 +93,7 @@ public class ConfigLoader {
                 languageServerConfigField(source),
                 qinLanguageConfigField(source),
                 stringMapField(source, "scripts"),
-                null);
+                repositoryListField(source));
     }
 
     private String stringField(Map<String, Object> source, String key, String fallback) {
@@ -147,6 +148,30 @@ public class ConfigLoader {
             return packages;
         }
         return stringListField(source, "workspaces");
+    }
+
+    private List<Repository> repositoryListField(Map<String, Object> source) throws IOException {
+        Object value = source.get("repositories");
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> list)) {
+            throw new IOException("repositories must be an array of URLs or repository objects");
+        }
+        List<Repository> repositories = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof String url && !url.isBlank()) {
+                repositories.add(new Repository(url));
+            } else if (item instanceof Map<?, ?> block && block.get("url") instanceof String url && !url.isBlank()) {
+                Map<String, Object> repository = objectMap(block);
+                repositories.add(new Repository(stringField(repository, "id", null), url,
+                        stringField(repository, "name", null), !Boolean.FALSE.equals(repository.get("releases")),
+                        Boolean.TRUE.equals(repository.get("snapshots"))));
+            } else {
+                throw new IOException("Invalid repository entry. Expected a non-blank URL or an object with a URL");
+            }
+        }
+        return repositories;
     }
 
     private JavaConfig javaConfigField(Map<String, Object> source) {
