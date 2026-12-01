@@ -52,7 +52,7 @@ public final class QinFullstackMain {
     private static final Pattern IMPORT_SPECIFIER_PATTERN = Pattern.compile("([\"'])([^\"']+)([\"'])");
     private static final List<String> DEV_WATCH_IGNORED_DIRS = List.of(
             ".git", ".qin", "@qin-mod", "build", "dist", "logs", "target", "node_modules", "out");
-    private static final String JAVAC_CACHE_VERSION = "qin-javac-cache-v1";
+    private static final String JAVAC_CACHE_VERSION = "qin-javac-cache-v2";
     private static final String QIN_BACKEND_MODULE_CACHE_VERSION = "qin-backend-module-cache-v2";
 
     private QinFullstackMain() {
@@ -748,7 +748,11 @@ public final class QinFullstackMain {
         }
         for (int i = 0; i < outputCount; i++) {
             String relative = stamp.getProperty("output." + i);
-            if (relative == null || !Files.isRegularFile(classOutputDir.resolve(relative).normalize())) {
+            if (relative == null) {
+                return false;
+            }
+            Path output = classOutputDir.resolve(relative).normalize();
+            if (!Files.isRegularFile(output) || !fileHash(output).equals(stamp.getProperty("hash." + i))) {
                 return false;
             }
         }
@@ -768,6 +772,7 @@ public final class QinFullstackMain {
         stamp.setProperty("outputCount", Integer.toString(outputs.size()));
         for (int i = 0; i < outputs.size(); i++) {
             stamp.setProperty("output." + i, classOutputDir.relativize(outputs.get(i)).toString().replace('\\', '/'));
+            stamp.setProperty("hash." + i, fileHash(outputs.get(i)));
         }
         Path stampFile = javacCacheStampFile(classOutputDir, cacheKey);
         Files.createDirectories(stampFile.getParent());
