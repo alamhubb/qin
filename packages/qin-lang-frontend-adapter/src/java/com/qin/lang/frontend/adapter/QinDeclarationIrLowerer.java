@@ -1663,7 +1663,12 @@ final class QinDeclarationIrLowerer {
             return;
         }
         if (pattern instanceof ObjectPattern objectPattern) {
+            List<QinIrExpression> consumedKeys = new ArrayList<>();
             for (AstNode propertyNode : objectPattern.properties()) {
+                if (propertyNode instanceof RestElement rest) {
+                    lowerBindingPatternDeclarations(rest.argument(), objectRest(source, consumedKeys), lowered);
+                    continue;
+                }
                 if (propertyNode == null) {
                     continue;
                 }
@@ -1673,11 +1678,11 @@ final class QinDeclarationIrLowerer {
                 if (property.computed()) {
                     throw qjsError("QJS2022", "Computed object destructuring keys are not supported yet");
                 }
-                String key = adapter.extractPropertyKey(property.key());
-                lowerBindingPatternDeclarations(
-                        property.value(),
-                        memberGet(source, new QinIrStringLiteral(key)),
-                        lowered);
+                QinIrExpression key = property.key() instanceof Literal literal && literal.value() instanceof Number number
+                        ? new QinIrNumberLiteral(number.doubleValue())
+                        : new QinIrStringLiteral(adapter.extractPropertyKey(property.key()));
+                consumedKeys.add(key);
+                lowerBindingPatternDeclarations(property.value(), memberGet(source, key), lowered);
             }
             return;
         }
@@ -1702,6 +1707,11 @@ final class QinDeclarationIrLowerer {
         }
         throw qjsError("QJS2022", "Unsupported destructuring binding pattern: "
                 + QinSlimeFrontendAdapter.simpleName(pattern));
+    }
+
+    private QinIrExpression objectRest(QinIrExpression source, List<QinIrExpression> consumedKeys) {
+        return new QinIrBuiltinCallExpression("Global", "__qin_object_rest__",
+                List.of(source, new QinIrArrayLiteral(List.copyOf(consumedKeys))));
     }
 
     private QinIrExpression memberGet(QinIrExpression source, QinIrExpression property) {
@@ -5686,7 +5696,12 @@ final class QinDeclarationIrLowerer {
             return;
         }
         if (pattern instanceof ObjectPattern objectPattern) {
+            List<QinIrExpression> consumedKeys = new ArrayList<>();
             for (AstNode propertyNode : objectPattern.properties()) {
+                if (propertyNode instanceof RestElement rest) {
+                    lowerBindingPatternLocals(rest.argument(), objectRest(source, consumedKeys), locals);
+                    continue;
+                }
                 if (propertyNode == null) {
                     continue;
                 }
@@ -5696,11 +5711,11 @@ final class QinDeclarationIrLowerer {
                 if (property.computed()) {
                     throw qjsError("QJS2022", "Computed object destructuring keys are not supported yet");
                 }
-                String key = adapter.extractPropertyKey(property.key());
-                lowerBindingPatternLocals(
-                        property.value(),
-                        memberGet(source, new QinIrStringLiteral(key)),
-                        locals);
+                QinIrExpression key = property.key() instanceof Literal literal && literal.value() instanceof Number number
+                        ? new QinIrNumberLiteral(number.doubleValue())
+                        : new QinIrStringLiteral(adapter.extractPropertyKey(property.key()));
+                consumedKeys.add(key);
+                lowerBindingPatternLocals(property.value(), memberGet(source, key), locals);
             }
             return;
         }

@@ -1049,6 +1049,14 @@ public final class QinBuiltinRegistry {
                             MethodTypeDesc.ofDescriptor(
                                     "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"),
                             List.of(BuiltinArgKind.ANY, BuiltinArgKind.ANY, BuiltinArgKind.ANY))),
+            Map.entry(key("Global", "__qin_object_rest__", 2),
+                    new BuiltinMethod(
+                            "Global",
+                            "__qin_object_rest__",
+                            "com.qin.lang.runtime.JavaEsmGlobal",
+                            "__qin_object_rest__",
+                            MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"),
+                            List.of(BuiltinArgKind.ANY, BuiltinArgKind.ANY))),
             Map.entry(key("Global", "__qin_member_get__", 2),
                     new BuiltinMethod(
                             "Global",

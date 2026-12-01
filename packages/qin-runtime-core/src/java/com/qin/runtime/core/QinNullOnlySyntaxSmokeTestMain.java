@@ -122,6 +122,13 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 function nestedDefault({ values: [first = 5, ...tail] = [] } = {}) {
                     return first + tail.length;
                 }
+                export function objectRest({ name = 'qin', ...rest } = {}) {
+                    return [name, rest.name, rest.other];
+                }
+                const numberRest = ({ 1: value, ...rest }) => [value, rest[1], rest.other];
+                let calls = 0;
+                function restKey() { calls++; return 'name'; }
+                const computedRest = ({ [restKey()]: name, ...rest }) => [name, rest.name, rest.other];
                 function laterDefault({ a } = {}, b = a ?? 6) { return b; }
                 const __qinParameter2 = 10;
                 const outer = 2;
@@ -139,19 +146,31 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                     && arrayDefault() === 7 && arrayDefault(null) === 7 && arrayDefault([]) === 5
                     && arrayDefault([null]) === 5 && arrayDefault([0]) === 0
                     && nestedDefault(null) === 5 && nestedDefault({values: [null, 8]}) === 6
-                    && laterDefault({a: 0}, null) === 0 && laterDefault(null) === 6 && __qinParameter2 === 10;
+                    && laterDefault({a: 0}, null) === 0 && laterDefault(null) === 6 && __qinParameter2 === 10
+                    && objectRest({name: 'present', other: 5}).join(':') === 'present::5'
+                    && objectRest({name: null, other: 0}).join(':') === 'qin::0'
+                    && objectRest(null)[0] === 'qin' && objectRest()[1] === null
+                    && numberRest({'1': 'x', other: 2}).join(':') === 'x::2'
+                    && computedRest({name: 'x', other: 2}).join(':') === 'x::2' && calls === 1;
                 """;
         var generated = QinViteCompiler.compileQinModule(root, entry, browserSource, SlimeGenerator.OutputLanguage.JAVASCRIPT);
         Files.writeString(browser, generated.code().code()
                 + "\nif (!result || !browserChecks) throw new Error('Qin browser null check failed');\n");
         Path importFromJs = root.resolve("raw-browser-consumer.mjs");
         Files.writeString(importFromJs, """
-                import { noResult, bareReturn, missing, PropertyDefaults, objectDefault, arrayDefault } from './supported.mjs';
+                import { noResult, bareReturn, missing, PropertyDefaults, objectDefault, arrayDefault, objectRest } from './supported.mjs';
                 if (noResult() !== null || bareReturn() !== null || missing() !== true) throw new Error('Public Qin return lost');
                 if (new PropertyDefaults(null, null).value !== 7 || new PropertyDefaults().ready !== true
                     || new PropertyDefaults(0, false).ready !== false) throw new Error('Public Qin constructor defaults lost');
                 if (objectDefault({a: null}) !== 5 || arrayDefault(null) !== 7)
                     throw new Error('Public Qin destructuring defaults lost');
+                let reads = 0;
+                const values = objectRest(Object.create({ inherited: 1 }, {
+                    name: { get() { reads++; return 'present'; }, enumerable: true },
+                    other: { value: 4, enumerable: true }
+                }));
+                if (values[0] !== 'present' || values[1] !== null || values[2] !== 4 || reads !== 1)
+                    throw new Error('Public Qin object rest lost');
                 """);
         int browserExit = new ProcessBuilder(System.getenv().getOrDefault("QIN_NODE", "node"), importFromJs.toString())
                 .inheritIO().start().waitFor();
@@ -170,6 +189,15 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 }
                 function objectDefault({ a = 5 } = { a: 7 }) { return a; }
                 function arrayDefault([a = 5] = [7]) { return a; }
+                function objectRest({ name = 'qin', ...rest } = {}) {
+                    return [name, rest.name, rest.other];
+                }
+                const arrowRest = ({ name, ...rest }) => rest;
+                const numberRest = ({ 1: value, ...rest }) => [value, rest[1], rest.other];
+                let calls = 0;
+                function restKey() { calls++; return 'name'; }
+                const computedRest = ({ [restKey()]: name, ...rest }) => [name, rest.name, rest.other];
+                const { name: label, ...remaining } = { name: 'remaining', other: 2 };
                 const box = new Box();
                 const explicitNull = new Box(null, null);
                 const explicitValues = new Box(0, false);
@@ -180,7 +208,15 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                     && objectDefault() === 7 && objectDefault(null) === 7 && objectDefault({}) === 5
                     && objectDefault({a: null}) === 5 && objectDefault({a: 0}) === 0
                     && arrayDefault() === 7 && arrayDefault(null) === 7 && arrayDefault([]) === 5
-                    && arrayDefault([null]) === 5 && arrayDefault([0]) === 0;
+                    && arrayDefault([null]) === 5 && arrayDefault([0]) === 0
+                    && objectRest({name: 'present', other: 5})[0] === 'present'
+                    && objectRest({name: 'present', other: 5})[1] === null
+                    && objectRest({name: null, other: 0})[2] === 0 && objectRest(null)[0] === 'qin'
+                    && objectRest()[1] === null && arrowRest({name: 'x', other: false}).other === false
+                    && arrowRest({name: 'x'}).name === null
+                    && numberRest({'1': 'x', other: 2}).join(':') === 'x::2'
+                    && computedRest({name: 'x', other: 2}).join(':') === 'x::2' && calls === 1
+                    && label === 'remaining' && remaining.name === null && remaining.other === 2;
                 """);
         QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe.QinTypedDefaults",
                 root.resolve("typed-default-classes"), root.resolve("typed-defaults.js"), false);

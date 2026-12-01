@@ -14,6 +14,7 @@ import com.slime.ast.nodes.expressions.AwaitExpression;
 import com.slime.ast.nodes.expressions.CallExpression;
 import com.slime.ast.nodes.expressions.ChainExpression;
 import com.slime.ast.nodes.expressions.ClassExpression;
+import com.slime.ast.nodes.expressions.ConditionalExpression;
 import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.Literal;
@@ -325,7 +326,9 @@ final class QinFrontendNullValues {
         return switch (pattern) {
             case AssignmentPattern assignment -> isParameterDestructuring(assignment.left());
             case ObjectPattern object -> object.properties().stream().allMatch(property ->
-                    property instanceof Property entry && entry.value() instanceof Pattern value && bindableNestedPattern(value));
+                    property instanceof RestElement rest && rest.argument() instanceof Identifier
+                            || property instanceof Property entry && entry.value() instanceof Pattern value
+                            && bindableNestedPattern(value));
             case ArrayPattern array -> array.elements().stream()
                     .allMatch(element -> element == null || bindableNestedPattern(element));
             default -> false;
@@ -370,16 +373,66 @@ final class QinFrontendNullValues {
                 var objectValue = new ParenthesizedExpression(new LogicalExpression("??", value,
                         new ObjectExpression(List.of(), null), null), null);
                 initializers.add(parameterBinding("const", record, objectValue));
+                boolean hasRest = !object.properties().isEmpty() && object.properties().getLast() instanceof RestElement;
+                List<Expression> consumedKeys = new ArrayList<>();
                 for (AstNode node : object.properties()) {
+                    if (node instanceof RestElement rest) {
+                        bindParameterPattern(rest.argument(), copyRemainingProperties(record, consumedKeys), initializers);
+                        continue;
+                    }
                     Property property = (Property) node;
                     Expression key = (Expression) property.key();
                     boolean computed = property.computed() || !(key instanceof Identifier);
+                    if (hasRest && (property.computed() || key instanceof Literal literal
+                            && !(literal.value() instanceof String))) {
+                        // Compute the property key once, including any user-defined conversion to a primitive.
+                        Identifier computedKey = temporaryIdentifier("__qinKey");
+                        Identifier carrier = temporaryIdentifier("__qinKeyCarrier");
+                        initializers.add(parameterBinding("const", carrier, new ObjectExpression(List.of(
+                                new Property(key, Literal.nullLiteral(null), "init", false, false, true, null)), null)));
+                        initializers.add(parameterBinding("const", computedKey,
+                                new MemberExpression(ownPropertyKeys(carrier), Literal.number(0, null), true, false, null)));
+                        key = computedKey;
+                    }
+                    if (hasRest) consumedKeys.add(computed ? key : Literal.string(((Identifier) key).name(), null));
                     bindParameterPattern((Pattern) property.value(),
                             new MemberExpression(record, key, computed, false, null), initializers);
                 }
             }
             default -> throw new IllegalArgumentException("Unsupported browser parameter binding " + pattern.type());
         }
+    }
+
+    private Expression copyRemainingProperties(Identifier source, List<Expression> consumedKeys) {
+        Identifier key = temporaryIdentifier("__qinRestKey");
+        var excluded = callMethod(new ArrayExpression(List.copyOf(consumedKeys), null), "includes", key);
+        var propertyIsEnumerable = new MemberExpression(new MemberExpression(objectConstructor(),
+                new Identifier("prototype", null), false, false, null),
+                new Identifier("propertyIsEnumerable", null), false, false, null);
+        var keep = new LogicalExpression("&&", new UnaryExpression("!", excluded, true, null),
+                callMethod(propertyIsEnumerable, "call", source, key), null);
+        var pair = new ArrayExpression(List.of(key, coalesce(new MemberExpression(source, key, true, false, null))), null);
+        var retainedEntry = new ConditionalExpression(keep, new ArrayExpression(List.of(pair), null),
+                new ArrayExpression(List.of(), null), null);
+        var entries = callMethod(ownPropertyKeys(source), "flatMap",
+                new ArrowFunctionExpression(List.of(key), retainedEntry, false, true, true, null));
+        return callMethod(objectConstructor(), "fromEntries", entries);
+    }
+
+    private Expression ownPropertyKeys(Expression source) {
+        return callMethod(callMethod(objectConstructor(), "getOwnPropertyNames", source), "concat",
+                callMethod(objectConstructor(), "getOwnPropertySymbols", source));
+    }
+
+    private Expression objectConstructor() {
+        // Resolve the built-in constructor even if a Qin scope declares a value named Object.
+        return new MemberExpression(new ParenthesizedExpression(new ObjectExpression(List.of(), null), null),
+                new Identifier("constructor", null), false, false, null);
+    }
+
+    private CallExpression callMethod(Expression receiver, String member, Expression... arguments) {
+        return new CallExpression(new MemberExpression(receiver, new Identifier(member, null), false, false, null),
+                List.of(arguments), false, null);
     }
 
     private Statement parameterBinding(String kind, Identifier name, Expression value) {

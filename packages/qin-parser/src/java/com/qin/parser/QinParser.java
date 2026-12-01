@@ -5,6 +5,7 @@ import com.subhuti.parser.SubhutiRule;
 import com.subhuti.parser.SubhutiDecisionPredicate;
 import com.subhuti.parser.SubhutiStaticGrammarSource;
 
+import static com.subhuti.parser.SubhutiCompileOnlyDsl.Many;
 import static com.subhuti.parser.SubhutiCompileOnlyDsl.Option;
 import static com.subhuti.parser.SubhutiCompileOnlyDsl.Or;
 import static com.subhuti.parser.SubhutiCompileOnlyDsl.gate;
@@ -56,6 +57,21 @@ public class QinParser extends SlimeParser {
             return;
         }
         IdentifierName();
+    }
+
+    @Override
+    @SubhutiRule public void BindingPropertyList(ExpressionParams params) {
+        if (false) {
+            BindingProperty(params);
+            // The enclosing pattern owns a comma before a rest property or the closing brace.
+            Many(gate(() -> "Comma".equals(tokenNameAt(1))
+                    && !"Ellipsis".equals(tokenNameAt(2)) && !"RBrace".equals(tokenNameAt(2)), () -> {
+                tokenConsumer.Comma();
+                BindingProperty(params);
+            }));
+            return;
+        }
+        super.BindingPropertyList(params);
     }
 
     @Override

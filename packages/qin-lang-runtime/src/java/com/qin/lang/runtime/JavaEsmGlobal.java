@@ -2292,6 +2292,29 @@ public final class JavaEsmGlobal {
         return truthy(value);
     }
 
+    public static Object __qin_object_rest__(Object target, Object consumedKeys) {
+        Set<String> excluded = new LinkedHashSet<>();
+        for (Object key : (List<?>) consumedKeys) excluded.add(propertyKey(key));
+        return objectPatternRest(target, excluded);
+    }
+
+    private static Map<String, Object> objectPatternRest(Object target, Set<String> excluded) {
+        Object value = unwrapExportSlotValue(target);
+        Map<String, Object> own = switch (value) {
+            case Map<?, ?> map -> castMap(map);
+            case InterpretedInstance instance -> instance.ownEnumerableProperties();
+            case null -> Map.of();
+            default -> value.getClass().isRecord() ? javaRecordEntries(value) : Map.of();
+        };
+        Map<String, Object> rest = new LinkedHashMap<>();
+        own.forEach((key, member) -> {
+            if (!excluded.contains(key)) {
+                rest.put(key, member instanceof AccessorProperty ? __qin_member_get__(value, key) : member);
+            }
+        });
+        return rest;
+    }
+
     public static Object __qin_member_get__(Object target, Object property) {
         target = unwrapExportSlotValue(target);
         if (target == null) {
@@ -14364,6 +14387,12 @@ public final class JavaEsmGlobal {
         }
 
         private void bindObjectPattern(Map<String, Object> pattern, Object value, Map<String, Object> env) {
+            applyObjectPattern(pattern, value, env, (target, member) -> bindPattern(target, member, env));
+        }
+
+        private void applyObjectPattern(Map<String, Object> pattern, Object value, Map<String, Object> env,
+                java.util.function.BiConsumer<Object, Object> apply) {
+            Set<String> excluded = new LinkedHashSet<>();
             for (Object propertyNode : asList(pattern.get("properties"))) {
                 if (!(propertyNode instanceof Map<?, ?> rawProperty)) {
                     continue;
@@ -14371,23 +14400,20 @@ public final class JavaEsmGlobal {
                 Map<String, Object> property = castMap(rawProperty);
                 String propertyType = String.valueOf(property.get("type"));
                 if ("RestElement".equals(propertyType)) {
-                    bindPattern(property.get("argument"), objectPatternRest(value), env);
+                    apply.accept(property.get("argument"), objectPatternRest(value, excluded));
                     continue;
                 }
                 if (!"Property".equals(propertyType)) {
                     throw new IllegalArgumentException("Unsupported object binding property: " + propertyType);
                 }
-                String key = extractPropertyName(property.get("key"));
+                Object keyNode = property.get("key");
+                Object key = Boolean.TRUE.equals(property.get("computed"))
+                        || keyNode instanceof Map<?, ?> literal && "Literal".equals(literal.get("type"))
+                        ? evalNode(keyNode, env) : extractPropertyName(keyNode);
+                excluded.add(propertyKey(key));
                 Object targetPattern = property.containsKey("value") ? property.get("value") : property.get("key");
-                bindPattern(targetPattern, __qin_member_get__(value, key), env);
+                apply.accept(targetPattern, __qin_member_get__(value, key));
             }
-        }
-
-        private Object objectPatternRest(Object value) {
-            if (value instanceof Map<?, ?> map) {
-                return new LinkedHashMap<>(castMap(map));
-            }
-            return new LinkedHashMap<String, Object>();
         }
 
         private void bindForOfIdentifier(Object idNode, Object item, Map<String, Object> env) {
@@ -15058,23 +15084,7 @@ public final class JavaEsmGlobal {
         }
 
         private void assignObjectPattern(Map<String, Object> pattern, Object value, Map<String, Object> env) {
-            for (Object propertyNode : asList(pattern.get("properties"))) {
-                if (!(propertyNode instanceof Map<?, ?> rawProperty)) {
-                    continue;
-                }
-                Map<String, Object> property = castMap(rawProperty);
-                String propertyType = String.valueOf(property.get("type"));
-                if ("RestElement".equals(propertyType)) {
-                    assignPattern(property.get("argument"), objectPatternRest(value), env);
-                    continue;
-                }
-                if (!"Property".equals(propertyType)) {
-                    throw new IllegalArgumentException("Unsupported object assignment property: " + propertyType);
-                }
-                String key = extractPropertyName(property.get("key"));
-                Object targetPattern = property.containsKey("value") ? property.get("value") : property.get("key");
-                assignPattern(targetPattern, __qin_member_get__(value, key), env);
-            }
+            applyObjectPattern(pattern, value, env, (target, member) -> assignPattern(target, member, env));
         }
 
         private Object evalUpdate(Map<String, Object> astNode, Map<String, Object> env) {
