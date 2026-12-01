@@ -33,7 +33,7 @@ try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 | --- | --- | --- |
 | `undefined` 值、绑定和类型 | 编译期拒绝。引入第二种空值会要求每个字段、参数、容器、序列化和 Java API 转换点处理额外的值状态。普通成员名中的 `undefined` 保持名称语义。 | 普通空值用 `null`。公开查询接口可用 `Optional<T>` 表示查无结果。需要区分键缺失与显式 `null` 时，使用支持 null 值的 `Map.containsKey` 和 `get`。PATCH 数据可定义包含 `OMITTED`、`CLEAR`、`SET` 的状态。 |
 | `void expression`，如 `void f()`、`void 0` | Qin 支持这个写法，并对操作数求值一次后返回 `null`。排除的是 ECMAScript 产生 `undefined` 的语义。Qin 的 `void` 返回类型用于声明无返回值。 | 用 `f();` 执行并丢弃结果。一个表达式位置确实需要空值时，在明确的控制流中返回 `null`。 |
-| 缺参、值为 `undefined` 时的默认参数行为 | JS 默认参数区分实参省略、`undefined` 和 `null`。Qin 只使用 null 表示空值。已验收的普通参数中，省略实参得到 `null`，显式 `null` 与省略实参都可触发默认值。JVM 已验证数组和对象解构形参、数值和布尔构造器参数属性以及声明方法默认值。浏览器已验证构造器参数属性，包括派生类和原生 JS 调用。普通数组、对象解构和嵌套默认值也在浏览器生成代码中执行通过，对象剩余形参仍待验收。 | 用重载明确区分省略与显式 `null`，例如 `open()` 调用 `open(defaultOptions)`。三态输入可定义参数对象携带状态。 |
+| 缺参、值为 `undefined` 时的默认参数行为 | JS 默认参数区分实参省略、`undefined` 和 `null`。Qin 只使用 null 表示空值。已验收的普通参数中，省略实参得到 `null`，显式 `null` 与省略实参都可触发默认值。JVM 已验证数组和对象解构形参、数值和布尔构造器参数属性以及声明方法默认值。浏览器已验证构造器参数属性，包括派生类和原生 JS 调用。普通数组、对象解构和嵌套默认值也在浏览器生成代码中执行通过，当前生成的 Java Chevrotain 解析器能接受仅含剩余项的形参，命名字段后带对象剩余项的形参在解析时失败。这是计划支持项的缺口。 | 用重载明确区分省略与显式 `null`，例如 `open()` 调用 `open(defaultOptions)`。三态输入可定义参数对象携带状态。 |
 | `==`、`!=` 的完整隐式转换 | 精确兼容位于范围之外。JS 会跨类型转换，可能调用 `valueOf` 或 `toString`，结果依赖对象模型。实测 `1 == "1"` 为 true，`1 === "1"` 和 `true == 1` 为 false。普通 Qin 代码用 `===` 和显式转换，现有 `==` 的完整范围仍待核对。 | 先显式解析输入，例如 `Integer.parseInt(text)`。原始数值用 Java `==`，字符串和业务值用 `equals` 或 `Objects.equals`，引用身份用 Java 引用 `==`。 |
 | `NaN`、负零、无穷、混合数字的全部 JS 边界 | 数字运算与 Java 重载的规则需要明确测试。已验收的 JVM 相等运算区分相邻的大 `long`，正零和负零相等，`NaN` 不等于自身。数组 `includes` 和 Map/Set 的键采用包含 `NaN` 的规则。Java `long` 的排序用 `Long.compare`，精确小数的比较用 `BigDecimal.compareTo`。 | 按需求用 `Double.isNaN`、`Double.isFinite`、`Double.compare`，整数用 `Math.addExact` 或 `Math.toIntExact`。精确金额用由十进制文本构造的 `BigDecimal`，并明确舍入与比较规则。 |
 | 字符串、布尔、对象自动参与算术和比较 | 完整 JS 转换会把普通运算变成按值类型分派的协议，并影响 Java 重载选择。 | 用 `Integer.parseInt`、`Double.parseDouble` 或 `BigDecimal` 显式转换。布尔与数值切换用条件表达式。需要文本时使用 `String.valueOf` 或格式化 API。 |
@@ -58,6 +58,7 @@ static String applyDisplayName(Map<String, String> patch, String previous) {
 | `arguments` 对象 | JVM 入口有禁止规则。JS 隐式提供调用参数集合，历史模式甚至允许其索引与形参互相别名。JVM 参数由明确描述符约束。 | 声明 `T... args` 或传入 `List<T>`。多个职责不同的输入可用命名参数 record。 |
 | `this` 的运行时重绑定和通用 `call/apply/bind` | 动态调用会改变接收者和值参数的对应关系。Qin 可以保留普通实例方法、箭头的词法 `this`，以及编译器能证明的固定包装。完整历史语义不进入核心。 | 用 `service::handle` 固定接收者，或用 `(value) -> service.handle(value)`。需要把接收者作为数据传递时，设计 `BiFunction<Service, Input, Output>` 等明确接口。 |
 | 运行时拼接成员名并调用，如 `obj[name](...args)` | 已知类的字段、方法和重载必须能定位。允许从任意字符串选择未知成员会把普通调用改为运行时解析。明确的容器键访问仍有固定类型契约。 | 使用命令表、`enum` 加 `switch` 或服务接口。框架确实需要 JVM 元数据时，直接使用 Java reflection 或 `MethodHandles.Lookup`，并写清成员与签名。 |
+| 把 `globalThis` 当作普通对象传递、解构、导出，或用动态键查全局对象 | 内置全局名要在编译时定位。传递整个全局对象会把成员解析延迟到调用点，并暴露 JVM 目标已排除的宿主名称。已验收静态成员读取与 `typeof globalThis`。 | 将共享能力放在构造器注入的服务接口中。运行时按名称选择操作时，用 `Map<String, Handler>` 或明确的应用注册表。 |
 | 全局脚本的隐式变量和 sloppy-mode 全局 `this` | 赋值给未声明名称会更改全局对象，普通函数的接收者也可能被替换成全局对象。Qin 模块依赖需要明确的绑定与初始化顺序。 | 共享状态放到明确的服务对象或静态字段。用构造器注入依赖，用实例方法声明接收者。 |
 | 浏览器为历史脚本保留的语言行为 | Annex B 的部分规则服务于旧脚本，例如块级函数声明在非严格脚本里的额外绑定。Qin 模块使用明确的词法作用域，兼容这种行为会使同一声明出现额外的变量可见性。 | 在明确作用域声明方法、局部变量或函数对象。需要跨分支共享操作时，先定义公共方法或声明外层变量。 |
 
@@ -154,7 +155,7 @@ if (match.find()) {
 | Canvas、`requestAnimationFrame` | 像素渲染、屏幕刷新时序和页面可见性属于浏览器。服务器定时器没有客户端帧同步信息。 | 服务器生成图片用 `BufferedImage`、`Graphics2D` 和 `ImageIO`。浏览器动画由页面安排刷新。 |
 | `Worker`、`postMessage`、结构化克隆和 Transferable | Worker 拥有独立的 JS 执行环境，消息传递可克隆数据或转移资源所有权。JVM 线程通常共享堆对象。 | JVM 后台计算用 executor。跨任务消息用不可变 DTO 和 `BlockingQueue`，跨独立进程用明确的 RPC 或消息格式。 |
 | WebSocket、地理位置、摄像头和剪贴板 | WebSocket 客户端受页面环境约束。设备 API 还需要用户所在机器与浏览器权限。 | 客户端连接可用 `HttpClient.newWebSocketBuilder()`，服务端连接使用 Java WebSocket 容器。需用户授权的设备操作由浏览器执行，再把业务结果交给 Java 服务。 |
-| 内建 Node 全量语义、事件循环和原生扩展 | 这些是另一套宿主和 ABI。兼容层里的少量适配器只覆盖各自公布的范围。 | JVM 文件与路径用 `Files`、`Path`，进程用 `ProcessBuilder`，原生交互按所用 JDK 版本选择 FFM API 或 JNI。 |
+| 内建 Node 全量语义、事件循环和原生扩展（宿主边界） | 这些是另一套宿主和 ABI。兼容层里的少量适配器只覆盖各自公布的范围。 | JVM 文件与路径用 `Files`、`Path`，进程用 `ProcessBuilder`，原生交互按所用 JDK 版本选择 FFM API 或 JNI。 |
 | `Blob`、`File`、浏览器文件选择与对象 URL | 数据可能来自用户选择的文件，访问权限和对象 URL 的释放关联页面生命周期。服务端可以接收文件字节和业务元数据。以下 Java 做法适用于服务端自身管理的文件，具体浏览器名称的编译诊断以已验收清单为准。 | 浏览器提取已授权的数据并上传。Java 接收后按体积和用途使用 `InputStream`、`Path` 或 `Files`，用 try-with-resources 管理文件句柄。预览由前端管理对象 URL，或由服务端返回受控访问地址。 |
 | 浏览器 `ReadableStream`、`WritableStream` 和流式传输 | Web Streams 的排队策略、锁、取消与背压属于完整浏览器 API 契约。JVM 端可以使用自己的同步流或明确的异步订阅。具体名称的编译诊断以已验收清单为准。 | 阻塞文件和网络读取用 `InputStream` 或 `ReadableByteChannel`。需要背压的异步接口用 `Flow.Publisher`，HTTP 响应流可以用 `HttpResponse.BodyHandlers.ofInputStream()` 并按调用协议关闭。 |
 | 浏览器 JS 引擎级堆栈和 Source Map 精度 | JVM 异常栈、调试器、类文件行号与浏览器脚本运行位置模型不同。Qin 可以保留源文件和语句位置，为 Java 调试器提供可信映射。 | JVM 输出使用 `SourceFile`、`LineNumberTable`、Java 调试器和 `Throwable.getStackTrace()`。浏览器输出单独生成 Source Map。 |
@@ -187,16 +188,16 @@ ECMAScript 2025 同时包含语法和内置 API。以下以 Qin JVM 构建及实
 
 ## 9. 编译器当前的拒绝覆盖
 
-2026-12-01，JVM 拒绝专项的 47 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
+2026-12-01，JVM 拒绝专项的 51 个样例全部通过正常构建入口获得预期诊断。描述符样例覆盖仅修改已有属性标志的写法。同步和 null-only 专项另行通过。
 
 | 形态 | 已登记诊断或状态 |
 | --- | --- |
 | `async`、`await`、`undefined` | `QIN_UNSUPPORTED_ASYNC`、`QIN_UNSUPPORTED_AWAIT`、`QIN_UNSUPPORTED_UNDEFINED`。同步和 null-only 两个专项已执行通过。`void expression` 的 JVM 和浏览器执行结果为 null。 |
 | 动态 `import()`、`import.meta`、顶层 `await` | 样例得到 `ESM3001`、`QIN_JS_UNSUPPORTED_IMPORT_META`、`QIN_JS_UNSUPPORTED_TOP_LEVEL_AWAIT`。 |
-| `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。直接从内置全局对象读取运行时键会报错。跨模块转发仍需单独验收。 |
+| `eval`、`Function`、`with`、`Proxy`、`Reflect`、`require`、隐式 `arguments` | 样例得到各自的 `QIN_JS_UNSUPPORTED_*`。新增验收包括 `(eval)(...)`、直接 `Function(...)`、`Proxy.revocable` 和 `Reflect[...]`。对内置 `eval`、`Function`、`Proxy` 和 `Reflect` 的值引用也报错，包括将它们赋给别名、以 `globalThis.Proxy` 访问，以及 `globalThis['Fun' + 'ction']` 这类键名可静态确定的写法。局部同名绑定已验证可出类执行。导出整个内置全局对象时，在定义模块报告诊断。 |
 | 内建 prototype 修改、弱引用相关构造、生成器、进阶 Symbol、`Intl.*` | 已验收的样例覆盖内建 prototype 赋值、复合赋值、增减、删除、`Object.setPrototypeOf`、弱引用家族的四种内置构造、`function*`、类与对象的生成器方法、进阶 Symbol 和内置 `Intl` 的引用。其他形态以校验器与逐项测试为准。 |
 | `Object.defineProperty` / `defineProperties` | 内置方法的纯属性标志字面量报告 `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`。简单 `value` 和已有 getter 路径通过执行测试，包括从 getter 访问接收者的方法。动态描述符和完整的变更、继承与枚举契约仍在已验收范围之外。 |
-| 兼容行为的运行时名称选择 | JVM 对可证明的内置引用给出诊断，包括静态全局键。直接 `globalThis[key]` 中无法在编译期取得的键报告 `QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY`。多步别名传播仍需逐项验收。Java 中允许用户选择的动作通常由枚举、带类型的注册表或 SPI 提供。 |
+| 兼容行为的运行时名称选择 | JVM 对可证明的内置引用给出诊断，包括静态全局键。直接 `globalThis[key]` 中无法在编译期取得的键报告 `QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY`。将内置全局对象赋给变量、作为实参、解构或导出，报告 `QIN_JS_UNSUPPORTED_GLOBAL_OBJECT_VALUE`。测试同时验证合法静态访问和用户自行声明的同名对象。Java 中允许用户选择的动作通常由枚举、带类型的注册表或 SPI 提供。 |
 | JVM 正则字面量和直接构造 | `QIN_JS_UNSUPPORTED_REGEXP_LITERAL` 已覆盖 `d/v`、重复旗标、重复命名捕获组和已测试的非法模式。内置 `new RegExp` 的无转义字符串字面量在编译期报告 `QIN_JS_UNSUPPORTED_REGEXP_CONSTRUCTOR`，动态或含转义的参数由运行时验证。 |
 | Promise 与浏览器宿主 | 未被局部绑定遮蔽的 `Promise` 报告 `QIN_JS_UNSUPPORTED_PROMISE`。`window`、`document`、浏览器存储、`fetch`、Worker、Canvas 构造和 JavaScript 定时器等已登记名称报告 `QIN_JS_UNSUPPORTED_BROWSER_GLOBAL`。诊断覆盖 `globalThis.name`、`globalThis['name']` 及已测的常量字符串拼接键。此前 12 个样例在 JVM 构建时拒绝，浏览器 Qin 目标仍生成前端代码。括号接收者和带 Unicode 转义的标识符键也有编译期测试。 |
 | 其余隐式转换和历史对象行为 | 以规范边界与逐项验收记录为准。完整语义属于非目标，当前仍可能接受其中部分写法。 |

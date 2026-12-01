@@ -72,9 +72,21 @@ public final class QinEsmRuntimeFeatureCompileErrorTestMain {
         expectJvmError(source, "export const result = (globalThis)['Promise'];", "QIN_JS_UNSUPPORTED_PROMISE");
         expectJvmError(source, "export const result = globalThis['Prom\\u0069se'];",
                 "QIN_JS_UNSUPPORTED_PROMISE");
+        expectJvmError(source, "const first = globalThis; const second = first; second.Proxy;",
+                "QIN_JS_UNSUPPORTED_GLOBAL_OBJECT_VALUE");
+        expectJvmError(source, "const { Proxy: ProxyCtor } = (globalThis);",
+                "QIN_JS_UNSUPPORTED_GLOBAL_OBJECT_VALUE");
+        expectJvmError(source, "export const globals = globalThis;",
+                "QIN_JS_UNSUPPORTED_GLOBAL_OBJECT_VALUE");
+        expectJvmError(source, "function use(value) { return value; } use(globalThis);",
+                "QIN_JS_UNSUPPORTED_GLOBAL_OBJECT_VALUE");
+        Files.writeString(source, """
+                export const result = typeof (globalThis) === 'object' && globalThis['Math'].max(1, 2) === 2;
+                """);
+        assertJvmResult(project, source, "StaticGlobalMember", true);
         assertAllowedSymbolMembers(project, source);
         assertLocalBindings(project, source);
-        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 47 rejections and local binding checks.");
+        System.out.println("QinEsmRuntimeFeatureCompileErrorTestMain passed 51 rejections and local binding checks.");
     }
 
     private static void assertAllowedSymbolMembers(Path root, Path source) throws Exception {

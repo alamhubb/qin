@@ -14,6 +14,7 @@ import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.ObjectExpression;
 import com.slime.ast.nodes.expressions.ParenthesizedExpression;
+import com.slime.ast.nodes.expressions.UnaryExpression;
 import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.ExportSpecifier;
 import com.slime.ast.nodes.misc.Property;
@@ -27,6 +28,8 @@ import com.slime.ast.nodes.typescript.TSMethodSignature;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -65,8 +68,12 @@ public final class QinSourceSyntaxValidator {
         visit(file, program, diagnostics, jvmGlobals);
         if (jvm) {
             for (String name : jvmGlobals) {
-                QinLexicalBindingScanner.forEachUnbound(program, name,
-                        node -> validateJvmGlobalUse(file, name, node, diagnostics));
+                if ("globalThis".equals(name)) {
+                    validateGlobalNamespace(file, program, diagnostics);
+                } else {
+                    QinLexicalBindingScanner.forEachUnbound(program, name,
+                            node -> validateJvmGlobalUse(file, name, node, diagnostics));
+                }
             }
         }
         return diagnostics.stream().distinct().toList();
@@ -126,16 +133,6 @@ public final class QinSourceSyntaxValidator {
         if ("RegExp".equals(name) && node instanceof NewExpression expression
                 && expression.callee() instanceof Identifier callee && name.equals(callee.name())) {
             validateRegExpConstructor(file, expression, diagnostics);
-        } else if ("globalThis".equals(name) && node instanceof MemberExpression member
-                && isGlobalThisReceiver(member.object())) {
-            String key = propertyName(member.property(), member.computed());
-            if (key == null && member.computed()) {
-                addDiagnostic(file, member.property(), "QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY",
-                        "Qin JVM globalThis member names must be known at compilation; use a typed map for dynamic keys",
-                        diagnostics);
-            } else {
-                addUnsupportedGlobalDiagnostic(file, member.property(), key, diagnostics);
-            }
         } else if ("Object".equals(name) && node instanceof CallExpression call) {
             validateDescriptorCall(file, call, diagnostics);
         } else if (node instanceof Identifier identifier && name.equals(identifier.name())) {
@@ -143,11 +140,35 @@ public final class QinSourceSyntaxValidator {
         }
     }
 
-    private boolean isGlobalThisReceiver(AstNode node) {
+    private void validateGlobalNamespace(Path file, AstNode program, List<QinEsmDiagnostic> diagnostics) {
+        Set<Identifier> consumed = Collections.newSetFromMap(new IdentityHashMap<>());
+        QinLexicalBindingScanner.forEachUnbound(program, "globalThis", node -> {
+            if (node instanceof MemberExpression member && globalThisReference(member.object()) instanceof Identifier receiver) {
+                consumed.add(receiver);
+                String key = propertyName(member.property(), member.computed());
+                if (key == null && member.computed()) {
+                    addDiagnostic(file, member.property(), "QIN_JS_UNSUPPORTED_DYNAMIC_GLOBAL_KEY",
+                            "Qin JVM globalThis member names must be known at compilation", diagnostics);
+                } else {
+                    addUnsupportedGlobalDiagnostic(file, member.property(), key, diagnostics);
+                }
+            } else if (node instanceof UnaryExpression unary && "typeof".equals(unary.operator())
+                    && globalThisReference(unary.argument()) instanceof Identifier reference) {
+                consumed.add(reference);
+            } else if (node instanceof Identifier reference && "globalThis".equals(reference.name())
+                    && !consumed.contains(reference)) {
+                addDiagnostic(file, reference, "QIN_JS_UNSUPPORTED_GLOBAL_OBJECT_VALUE",
+                        "Qin JVM supports statically named globalThis members. Use a typed map or service object for shared state",
+                        diagnostics);
+            }
+        });
+    }
+
+    private AstNode globalThisReference(AstNode node) {
         while (node instanceof ParenthesizedExpression parentheses) {
             node = parentheses.expression();
         }
-        return node instanceof Identifier identifier && "globalThis".equals(identifier.name());
+        return node instanceof Identifier identifier && "globalThis".equals(identifier.name()) ? identifier : null;
     }
 
     private String descriptorMethod(AstNode node) {
