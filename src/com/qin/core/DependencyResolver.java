@@ -21,6 +21,7 @@ public class DependencyResolver {
 
     private final String csCommand;
     private final List<String> repositories;
+    private final Path mavenLocalOverride;
     private final Map<String, WorkspacePackage> localPackages;
     private final String projectRoot;
     private final String repoDir;
@@ -53,6 +54,9 @@ public class DependencyResolver {
         this.localPackages = localPackages != null ? localPackages : new HashMap<>();
         this.projectRoot = projectRoot;
         this.useLocalRep = localRep;
+        String localMavenPath = System.getenv("QIN_MAVEN_LOCAL");
+        this.mavenLocalOverride = localMavenPath == null || localMavenPath.isBlank()
+                ? null : Path.of(localMavenPath).toAbsolutePath().normalize();
 
         // 閸忋劌鐪琹ibs閻╊喖缍嶉敍娈?.qin/libs閿涘牊澧嶉張澶愩€嶉惄顔煎彙娴滎偓绱?
         // 閺堫剙婀磍ibs閻╊喖缍嶉敍?qin/libs閿涘牆鍨卞铏诡儊閸欑兘鎽奸幒銉﹀瘹閸氭垵鍙忕仦鈧敍?
@@ -63,6 +67,8 @@ public class DependencyResolver {
         if (repos != null && !repos.isEmpty()) {
             this.repositories = repos.stream()
                     .map(Repository::url)
+                    .map(url -> "m2Local".equals(url) && mavenLocalOverride != null
+                            ? mavenLocalOverride.toUri().toString() : url)
                     .collect(Collectors.toList());
         } else {
             this.repositories = DEFAULT_REPOS;
@@ -324,6 +330,14 @@ public class DependencyResolver {
         for (String globalPath : globalPaths) {
             if (!globalPath.endsWith(".jar"))
                 continue;
+
+            // Keep explicitly selected Maven artifacts tied to their repository rather than the global cache.
+            if (mavenLocalOverride != null && Path.of(globalPath).toAbsolutePath().normalize().startsWith(mavenLocalOverride)) {
+                if (!isSourcesOrJavadoc(globalPath)) {
+                    classpathEntries.add(globalPath);
+                }
+                continue;
+            }
 
             // 閹绘劕褰囬崠鍛繆閹垽绱癵roupId, artifactId 閸?version
             PackageInfo pkgInfo = extractPackageInfo(globalPath);

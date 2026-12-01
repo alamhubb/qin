@@ -95,6 +95,10 @@ For local development, install `pluginx-core` from the PluginX checkout with
 `repositories`. The application dependency resolution and the compilation of
 the adapter each use their own repository declarations.
 
+Set `QIN_MAVEN_LOCAL` to point `m2Local` at a dedicated Maven repository.
+Run `qin sync --force` when switching repositories. The resolved artifacts
+from that repository remain on the classpath at their original paths.
+
 Run `qin dev` in `examples/apps/qin-web-unified` to use fluent routes and real
 Spring annotations together on port 19329. Register controllers and other
 Spring components explicitly in the application declaration.
