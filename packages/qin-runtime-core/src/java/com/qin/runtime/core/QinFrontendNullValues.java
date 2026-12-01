@@ -7,6 +7,7 @@ import com.slime.ast.Statement;
 import com.slime.ast.nodes.declarations.ClassDeclaration;
 import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.declarations.VariableDeclaration;
+import com.slime.ast.nodes.expressions.ArrayExpression;
 import com.slime.ast.nodes.expressions.ArrowFunctionExpression;
 import com.slime.ast.nodes.expressions.AssignmentExpression;
 import com.slime.ast.nodes.expressions.AwaitExpression;
@@ -19,6 +20,7 @@ import com.slime.ast.nodes.expressions.Literal;
 import com.slime.ast.nodes.expressions.LogicalExpression;
 import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
+import com.slime.ast.nodes.expressions.ObjectExpression;
 import com.slime.ast.nodes.expressions.ParenthesizedExpression;
 import com.slime.ast.nodes.expressions.SequenceExpression;
 import com.slime.ast.nodes.expressions.Super;
@@ -32,6 +34,7 @@ import com.slime.ast.nodes.misc.MethodDefinition;
 import com.slime.ast.nodes.misc.Program;
 import com.slime.ast.nodes.misc.Property;
 import com.slime.ast.nodes.misc.PropertyDefinition;
+import com.slime.ast.nodes.misc.SpreadElement;
 import com.slime.ast.nodes.misc.VariableDeclarator;
 import com.slime.ast.nodes.patterns.ArrayPattern;
 import com.slime.ast.nodes.patterns.AssignmentPattern;
@@ -223,7 +226,7 @@ final class QinFrontendNullValues {
         } else {
             initializers.addAll(assignments);
         }
-        body = normalizeBody(body, new Parameters(parameters.patterns(), parameters.metadata(), initializers), false);
+        body = normalizeBody(body, new Parameters(parameters.patterns(), parameters.metadata(), initializers, parameters.separateBody()), false);
         var normalized = new FunctionExpression(function.id(), parameters.patterns(), parameters.metadata(), body,
                 function.generator(), function.async(), function.returnType(), function.typeParameters(),
                 function.location());
@@ -274,31 +277,113 @@ final class QinFrontendNullValues {
     }
 
     private Parameters normalizeParameters(List<Pattern> patterns, List<FunctionParameter> metadata) {
-        if (patterns.stream().anyMatch(pattern -> !(pattern instanceof Identifier || pattern instanceof RestElement
-                || pattern instanceof AssignmentPattern assignment && assignment.left() instanceof Identifier))
-                || metadata.stream().anyMatch(parameter -> parameter.propertyModifiers() != null)) {
-            return new Parameters(patterns, metadata, List.of());
+        if (metadata.stream().anyMatch(parameter -> parameter.propertyModifiers() != null)
+                || patterns.stream().anyMatch(pattern -> !canNormalizeParameter(pattern))) {
+            return new Parameters(patterns, metadata, List.of(), false);
         }
         List<Pattern> emitted = new ArrayList<>(patterns);
         List<FunctionParameter> emittedMetadata = new ArrayList<>(metadata);
         List<Statement> initializers = new ArrayList<>();
+        boolean separateBody = false;
         for (int index = 0; index < patterns.size(); index++) {
             Pattern pattern = patterns.get(index);
             FunctionParameter parameter = index < metadata.size() ? metadata.get(index) : null;
             if (parameter != null && parameter.pattern() != null) pattern = parameter.pattern();
             if (pattern instanceof Identifier name && !"this".equals(name.name())) {
                 initializers.add(parameterDefault(name, Literal.nullLiteral(null)));
-            } else if (pattern instanceof AssignmentPattern assignment && assignment.left() instanceof Identifier name) {
+                continue;
+            }
+            Pattern replacement;
+            if (pattern instanceof AssignmentPattern assignment && assignment.left() instanceof Identifier name) {
                 initializers.add(parameterDefault(name, assignment.right()));
-                Pattern replacement = new AssignmentPattern(name, Literal.nullLiteral(null), assignment.location());
-                emitted.set(index, replacement);
-                if (parameter != null) {
-                    emittedMetadata.set(index, new FunctionParameter(replacement, parameter.decorators(),
-                            parameter.typeAnnotation(), parameter.optional(), null, parameter.location()));
-                }
+                replacement = new AssignmentPattern(name, Literal.nullLiteral(null), assignment.location());
+            } else if (isParameterDestructuring(pattern)) {
+                Identifier input = temporaryIdentifier("__qinParameter");
+                bindParameterPattern(pattern, input, initializers);
+                replacement = pattern instanceof AssignmentPattern
+                        ? new AssignmentPattern(input, Literal.nullLiteral(null), pattern.location()) : input;
+            } else {
+                continue;
+            }
+            separateBody = true;
+            emitted.set(index, replacement);
+            if (parameter != null) {
+                emittedMetadata.set(index, new FunctionParameter(replacement, parameter.decorators(),
+                        parameter.typeAnnotation(), parameter.optional(), null, parameter.location()));
             }
         }
-        return new Parameters(emitted, emittedMetadata, initializers);
+        return new Parameters(emitted, emittedMetadata, initializers, separateBody);
+    }
+
+    private boolean canNormalizeParameter(Pattern pattern) {
+        return pattern instanceof Identifier || pattern instanceof RestElement
+                || pattern instanceof AssignmentPattern assignment && assignment.left() instanceof Identifier
+                || isParameterDestructuring(pattern);
+    }
+
+    private boolean isParameterDestructuring(Pattern pattern) {
+        return switch (pattern) {
+            case AssignmentPattern assignment -> isParameterDestructuring(assignment.left());
+            case ObjectPattern object -> object.properties().stream().allMatch(property ->
+                    property instanceof Property entry && entry.value() instanceof Pattern value && bindableNestedPattern(value));
+            case ArrayPattern array -> array.elements().stream()
+                    .allMatch(element -> element == null || bindableNestedPattern(element));
+            default -> false;
+        };
+    }
+
+    private boolean bindableNestedPattern(Pattern pattern) {
+        return pattern instanceof Identifier
+                || pattern instanceof AssignmentPattern assignment && bindableNestedPattern(assignment.left())
+                || pattern instanceof RestElement rest && bindableNestedPattern(rest.argument())
+                || isParameterDestructuring(pattern);
+    }
+
+    private void bindParameterPattern(Pattern pattern, Expression value, List<Statement> initializers) {
+        switch (pattern) {
+            case Identifier name -> initializers.add(parameterBinding("let", name, coalesce(value)));
+            case AssignmentPattern defaulted -> bindParameterPattern(defaulted.left(),
+                    new ParenthesizedExpression(new LogicalExpression("??", value, defaulted.right(), null), null),
+                    initializers);
+            case ArrayPattern array -> {
+                Identifier items = temporaryIdentifier("__qinItems");
+                Expression iterable = new ParenthesizedExpression(new LogicalExpression("??", value,
+                        new ArrayExpression(List.of(), null), null), null);
+                initializers.add(parameterBinding("const", items,
+                        new ArrayExpression(List.of(new SpreadElement(iterable, null)), null)));
+                for (int index = 0; index < array.elements().size(); index++) {
+                    Pattern element = array.elements().get(index);
+                    if (element instanceof RestElement rest) {
+                        var slice = new MemberExpression(items, new Identifier("slice", null), false, false, null);
+                        bindParameterPattern(rest.argument(),
+                                new CallExpression(slice, List.of(Literal.number(index, null)), false, null),
+                                initializers);
+                    } else if (element != null) {
+                        bindParameterPattern(element,
+                                new MemberExpression(items, Literal.number(index, null), true, false, null),
+                                initializers);
+                    }
+                }
+            }
+            case ObjectPattern object -> {
+                Identifier record = temporaryIdentifier("__qinObject");
+                var objectValue = new ParenthesizedExpression(new LogicalExpression("??", value,
+                        new ObjectExpression(List.of(), null), null), null);
+                initializers.add(parameterBinding("const", record, objectValue));
+                for (AstNode node : object.properties()) {
+                    Property property = (Property) node;
+                    Expression key = (Expression) property.key();
+                    boolean computed = property.computed() || !(key instanceof Identifier);
+                    bindParameterPattern((Pattern) property.value(),
+                            new MemberExpression(record, key, computed, false, null), initializers);
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported browser parameter binding " + pattern.type());
+        }
+    }
+
+    private Statement parameterBinding(String kind, Identifier name, Expression value) {
+        return new VariableDeclaration(kind, List.of(new VariableDeclarator(name, value, null)), null);
     }
 
     private Statement parameterDefault(Identifier name, Expression value) {
@@ -316,9 +401,7 @@ final class QinFrontendNullValues {
         }
         result.addAll(initializers);
         List<Statement> statements = body.body().subList(index, body.body().size());
-        boolean hasLoweredDefaults = !initializers.isEmpty()
-                && parameters.patterns().stream().anyMatch(AssignmentPattern.class::isInstance);
-        if (hasLoweredDefaults && !statements.isEmpty()) {
+        if (parameters.separateBody() && !statements.isEmpty()) {
             // Body lexical declarations must not shadow the enclosing values used by default expressions.
             result.add(new BlockStatement(statements, null));
         } else {
@@ -330,7 +413,8 @@ final class QinFrontendNullValues {
         return new BlockStatement(result, body.location());
     }
 
-    private record Parameters(List<Pattern> patterns, List<FunctionParameter> metadata, List<Statement> initializers) {}
+    private record Parameters(List<Pattern> patterns, List<FunctionParameter> metadata,
+            List<Statement> initializers, boolean separateBody) {}
 
     private Expression coalesce(Expression expression) {
         return new ParenthesizedExpression(

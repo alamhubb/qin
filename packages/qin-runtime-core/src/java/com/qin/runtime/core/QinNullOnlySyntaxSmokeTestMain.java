@@ -117,6 +117,13 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                 }
                 const firstProperty = new DerivedProperties(null);
                 const zeroProperty = new DerivedProperties(0);
+                export function objectDefault({ a = 5 } = { a: 7 }) { return a; }
+                export const arrayDefault = ([a = 5] = [7]) => a;
+                function nestedDefault({ values: [first = 5, ...tail] = [] } = {}) {
+                    return first + tail.length;
+                }
+                function laterDefault({ a } = {}, b = a ?? 6) { return b; }
+                const __qinParameter2 = 10;
                 const outer = 2;
                 function enclosingDefault(value = outer) {
                     const outer = 3;
@@ -126,17 +133,25 @@ public final class QinNullOnlySyntaxSmokeTestMain {
                     && empty?.[browserKey()].value === null && evaluated === 0 && one?.member.count === 2
                     && object[browserKey()] === null && evaluated === 1 && derived instanceof Ancestor && enclosingDefault(null) === 5
                     && firstProperty.twice === 9 && firstProperty.value === 18 && firstProperty.ready
-                    && zeroProperty.twice === 0 && zeroProperty.value === 0 && !zeroProperty.ready;
+                    && zeroProperty.twice === 0 && zeroProperty.value === 0 && !zeroProperty.ready
+                    && objectDefault() === 7 && objectDefault(null) === 7 && objectDefault({}) === 5
+                    && objectDefault({a: null}) === 5 && objectDefault({a: 0}) === 0
+                    && arrayDefault() === 7 && arrayDefault(null) === 7 && arrayDefault([]) === 5
+                    && arrayDefault([null]) === 5 && arrayDefault([0]) === 0
+                    && nestedDefault(null) === 5 && nestedDefault({values: [null, 8]}) === 6
+                    && laterDefault({a: 0}, null) === 0 && laterDefault(null) === 6 && __qinParameter2 === 10;
                 """;
         var generated = QinViteCompiler.compileQinModule(root, entry, browserSource, SlimeGenerator.OutputLanguage.JAVASCRIPT);
         Files.writeString(browser, generated.code().code()
                 + "\nif (!result || !browserChecks) throw new Error('Qin browser null check failed');\n");
         Path importFromJs = root.resolve("raw-browser-consumer.mjs");
         Files.writeString(importFromJs, """
-                import { noResult, bareReturn, missing, PropertyDefaults } from './supported.mjs';
+                import { noResult, bareReturn, missing, PropertyDefaults, objectDefault, arrayDefault } from './supported.mjs';
                 if (noResult() !== null || bareReturn() !== null || missing() !== true) throw new Error('Public Qin return lost');
                 if (new PropertyDefaults(null, null).value !== 7 || new PropertyDefaults().ready !== true
                     || new PropertyDefaults(0, false).ready !== false) throw new Error('Public Qin constructor defaults lost');
+                if (objectDefault({a: null}) !== 5 || arrayDefault(null) !== 7)
+                    throw new Error('Public Qin destructuring defaults lost');
                 """);
         int browserExit = new ProcessBuilder(System.getenv().getOrDefault("QIN_NODE", "node"), importFromJs.toString())
                 .inheritIO().start().waitFor();
