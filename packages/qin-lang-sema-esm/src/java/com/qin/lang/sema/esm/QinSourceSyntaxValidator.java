@@ -58,14 +58,25 @@ public final class QinSourceSyntaxValidator {
         }
     }
 
+    public void validateFrontend(Path file, AstNode program) {
+        List<QinEsmDiagnostic> diagnostics = diagnostics(file, program, false, true);
+        if (!diagnostics.isEmpty()) {
+            throw new QinEsmSemanticException(diagnostics);
+        }
+    }
+
     public List<QinEsmDiagnostic> diagnostics(Path file, AstNode program) {
         return diagnostics(file, program, false);
     }
 
     List<QinEsmDiagnostic> diagnostics(Path file, AstNode program, boolean jvm) {
+        return diagnostics(file, program, jvm, false);
+    }
+
+    private List<QinEsmDiagnostic> diagnostics(Path file, AstNode program, boolean jvm, boolean allowAsync) {
         List<QinEsmDiagnostic> diagnostics = new ArrayList<>();
         Set<String> jvmGlobals = jvm ? new LinkedHashSet<>() : null;
-        visit(file, program, diagnostics, jvmGlobals);
+        visit(file, program, diagnostics, jvmGlobals, allowAsync);
         if (jvm) {
             for (String name : jvmGlobals) {
                 if ("globalThis".equals(name)) {
@@ -79,7 +90,8 @@ public final class QinSourceSyntaxValidator {
         return diagnostics.stream().distinct().toList();
     }
 
-    private void visit(Path file, AstNode node, List<QinEsmDiagnostic> diagnostics, Set<String> jvmGlobals) {
+    private void visit(Path file, AstNode node, List<QinEsmDiagnostic> diagnostics, Set<String> jvmGlobals,
+            boolean allowAsync) {
         if (node == null) return;
         if (jvmGlobals != null && node instanceof Identifier identifier && isJvmGlobalCandidate(identifier.name())) {
             jvmGlobals.add(identifier.name());
@@ -92,9 +104,9 @@ public final class QinSourceSyntaxValidator {
         if (node instanceof Identifier identifier && "undefined".equals(identifier.name())
                 || node instanceof TSKeywordType keyword && "undefined".equals(keyword.keyword())) {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_UNDEFINED", "Qin uses null for empty values", diagnostics);
-        } else if (async) {
+        } else if (async && !allowAsync) {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_ASYNC", "async functions are not supported in Qin", diagnostics);
-        } else if (node instanceof AwaitExpression || node instanceof ForOfStatement loop && loop.await()) {
+        } else if (!allowAsync && (node instanceof AwaitExpression || node instanceof ForOfStatement loop && loop.await())) {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_AWAIT", "await is not supported in Qin", diagnostics);
         } else if (jvmGlobals != null && node instanceof Literal literal && literal.regex() != null) {
             validateRegExpLiteral(file, literal, diagnostics);
@@ -112,10 +124,10 @@ public final class QinSourceSyntaxValidator {
             try {
                 Object value = component.getAccessor().invoke(node);
                 if (value instanceof AstNode child) {
-                    visit(file, child, diagnostics, jvmGlobals);
+                    visit(file, child, diagnostics, jvmGlobals, allowAsync);
                 } else if (value instanceof List<?> values) {
                     for (Object item : values) {
-                        if (item instanceof AstNode child) visit(file, child, diagnostics, jvmGlobals);
+                        if (item instanceof AstNode child) visit(file, child, diagnostics, jvmGlobals, allowAsync);
                     }
                 }
             } catch (ReflectiveOperationException error) {

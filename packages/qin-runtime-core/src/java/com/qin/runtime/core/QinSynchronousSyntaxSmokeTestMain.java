@@ -13,13 +13,19 @@ public final class QinSynchronousSyntaxSmokeTestMain {
 
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("qin-synchronous-syntax-");
-        reject(root, "async function f() { return 1; }", "QIN_UNSUPPORTED_ASYNC");
-        reject(root, "const f = async x => x;", "QIN_UNSUPPORTED_ASYNC");
-        reject(root, "const f = async function() { return 1; };", "QIN_UNSUPPORTED_ASYNC");
-        reject(root, "class X { async f() { return 1; } }", "QIN_UNSUPPORTED_ASYNC");
-        reject(root, "const x = { async f() { return 1; } };", "QIN_UNSUPPORTED_ASYNC");
-        reject(root, "async function f() { return await g(); }", "QIN_UNSUPPORTED_AWAIT");
-        reject(root, "async function f() { return `value ${await g()}`; }", "QIN_UNSUPPORTED_AWAIT");
+        rejectJvmOnly(root, "async function f() { return 1; }", "QIN_UNSUPPORTED_ASYNC");
+        rejectJvmOnly(root, "const f = async x => x;", "QIN_UNSUPPORTED_ASYNC");
+        rejectJvmOnly(root, "const f = async function() { return 1; };", "QIN_UNSUPPORTED_ASYNC");
+        rejectJvmOnly(root, "class X { async f() { return 1; } }", "QIN_UNSUPPORTED_ASYNC");
+        rejectJvmOnly(root, "const x = { async f() { return 1; } };", "QIN_UNSUPPORTED_ASYNC");
+        rejectJvmOnly(root, "async function f() { return await g(); }", "QIN_UNSUPPORTED_AWAIT");
+        rejectJvmOnly(root, "async function f() { return `value ${await g()}`; }", "QIN_UNSUPPORTED_AWAIT");
+        String browserAsync = QinViteCompiler.compileQinModule(root, root.resolve("async.qin"),
+                "export async function read() { return await fetch('/value'); }",
+                SlimeGenerator.OutputLanguage.JAVASCRIPT).code().code();
+        if (!browserAsync.contains("async function read()") || !browserAsync.contains("await fetch('/value')")) {
+            throw new IllegalStateException("Browser compilation must preserve async/await: " + browserAsync);
+        }
         rejectJvmOnly(root, "export const result = Promise.resolve(1);", "QIN_JS_UNSUPPORTED_PROMISE");
         rejectJvmOnly(root, "export const result = Promise.try(() => 1);", "QIN_JS_UNSUPPORTED_PROMISE");
         rejectJvmOnly(root, "export const result = new Promise(resolve => resolve(1));", "QIN_JS_UNSUPPORTED_PROMISE");
@@ -54,16 +60,6 @@ public final class QinSynchronousSyntaxSmokeTestMain {
         if (!Boolean.TRUE.equals(result)) throw new IllegalStateException("Unexpected result: " + result);
         QinViteCompiler.compileQinModule(root, entry, supported, SlimeGenerator.OutputLanguage.JAVASCRIPT);
         System.out.println("QinSynchronousSyntaxSmokeTestMain passed.");
-    }
-
-    private static void reject(Path root, String source, String code) throws Exception {
-        Path entry = expectJvmRejection(root, source, code);
-        try {
-            QinViteCompiler.compileQinModule(root, entry, source, SlimeGenerator.OutputLanguage.JAVASCRIPT);
-            throw new IllegalStateException("Expected frontend rejection: " + source);
-        } catch (QinEsmSemanticException error) {
-            requireCode(error, code);
-        }
     }
 
     private static void rejectJvmOnly(Path root, String source, String code) throws Exception {

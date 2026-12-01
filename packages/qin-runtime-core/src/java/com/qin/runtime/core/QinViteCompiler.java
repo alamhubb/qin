@@ -29,7 +29,7 @@ final class QinViteCompiler {
     static QinModule compileQinModule(Path projectRoot, Path file, String source, SlimeGenerator.OutputLanguage target)
             throws java.io.IOException {
         Program program = new QinParserFacade().parseProgram(source);
-        new QinSourceSyntaxValidator().validate(file, program);
+        new QinSourceSyntaxValidator().validateFrontend(file, program);
         var lowered = QinFrontendSuspension.lower(projectRoot, file, program);
         Program emitted = target == SlimeGenerator.OutputLanguage.JAVASCRIPT
                 ? QinFrontendNullValues.lower(lowered.program()) : lowered.program();

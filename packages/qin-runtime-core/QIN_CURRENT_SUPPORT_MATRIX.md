@@ -35,7 +35,7 @@ Related documents:
 ### Verified compile-time diagnostics
 
 - JVM source rejects `import.meta` with `QIN_JS_UNSUPPORTED_IMPORT_META`.
-- Qin source rejects `async` functions and `await` expressions before JVM and browser Qin lowering. `QinSynchronousSyntaxSmokeTestMain` verifies these diagnostics and synchronous calls.
+- JVM Qin source rejects `async` functions and `await` expressions. Browser `.qin` accepts JavaScript async syntax and can lower cross-module RPC calls to awaited browser calls. `QinSynchronousSyntaxSmokeTestMain`, `QinFrontendSuspensionSmokeTestMain`, and `QinViteFrontendSmokeTestMain` cover the target boundary.
 - JVM source rejects CommonJS `require` with `QIN_JS_UNSUPPORTED_REQUIRE`.
 
 ### Partial / Target-Specific
