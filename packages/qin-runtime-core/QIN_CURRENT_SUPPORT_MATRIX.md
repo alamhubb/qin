@@ -64,7 +64,7 @@ Related documents:
 - Decorator-adjacent syntax for Qin/JVM metadata flows, including Spring-style annotation lowering.
 - Type annotations, typed fields and JVM interfaces. `QinTypeAliasSmokeTestMain` verifies local and cross-module aliases, including scalar, nullable, array, callable and Java types, generic aliases with default type arguments, and imported aliases for interface inheritance. Its classfile checks cover fields, constructors and methods.
 - Java generic member signatures preserve concrete type arguments for fields, constructors, methods and generated property accessors. `QinTypeAliasSmokeTestMain` verifies nested generics on classes and interfaces through reflection and execution.
-- `QinGenericDeclarationSmokeTestMain` verifies class and interface type variables in JVM signatures, unbounded and single reference-bound erasure, applied parameter types, generic interface inheritance, and specialized JVM bridges for string and numeric methods and properties.
+- `QinGenericDeclarationSmokeTestMain` verifies class and interface type variables in JVM signatures, unbounded and single reference-bound erasure, applied parameter types, generic interface inheritance, specialized JVM bridges for string and numeric methods and properties, and method-owned type variables with Java reflection.
 
 ### Partial
 
@@ -72,7 +72,7 @@ Related documents:
 - Large function-heavy bundled npm packages stress the current function-model/classfile backend.
 - Generators and exact iterator protocol semantics are not yet a first-class verified surface.
 - TypeScript support is practical syntax compatibility, not a full TypeScript type-checker.
-- Generic method type variables and constraint checking at general call sites and aliases remain pending. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
+- Constraint checking at general call sites and aliases remains pending. A callable field declared with an alias is verified inside declaration methods. Direct invocation of a callable field from module top-level code has a known method-resolution gap.
 
 ### Not Current Scope
 
@@ -205,7 +205,7 @@ The long-term Qin-compatible npm path should be:
 | RegExp | test, exec capture, match capture, global replacement with captures |
 | Empty values | nullish coalescing, optional call, strict equality |
 
-Additional focused acceptance entries cover synchronous source rejection, null-only source rejection, Set algebra, Map null entries, JSON static import attributes and JSON computed input. The complete attachment also requires type/class and Java interoperability checks, numeric policy, regular-expression boundaries and further module forms. Those checks remain in progress.
+Additional focused acceptance entries cover synchronous source rejection, null-only source rejection, Set algebra, Map null entries, JSON static import attributes and JSON computed input. The acceptance ledger records the completed static module, Java interoperability, and regular-expression checks. General type constraints, numeric policy, complex browser parameter defaults, and final regression checks remain in progress.
 
 `QinDeclaredOptionalPropertySmokeTestMain` covers nine declared-method property-read cases through emitted classes, including null, zero, false, nested optional properties and single receiver evaluation. QinDeclaredOptionalInvocationSmokeTestMain adds 16 emitted-class checks for optional indexing and receiver calls, lazy dependent expressions, void-to-null results and nullish fallback. QinDeclaredOptionalCallableSmokeTestMain adds 15 emitted-class cases for nullable functions and bound methods, including callable properties, single callee evaluation, lazy arguments, statement position and object property values. QinDeclaredOptionalChainSmokeTestMain adds 33 emitted-class cases for continuous property, index and receiver-call chains, parenthesis boundaries, normal null-field exceptions, lazy dependent expressions and temporary-name collisions. Generated JavaScript conditionals are executed through the Qin module compiler to verify lazy branch selection. QinTypedCallableReturnSmokeTestMain adds 32 emitted-class cases for annotated callback return values, callback properties, local aliases/results, returned functions, bound methods and nullable call chains. Its IR serialization checks cover current and legacy type metadata. QinDeclaredBooleanStringSmokeTestMain adds 12 emitted-class cases for primitive/nullable boolean toString, optional chains, null exceptions and single receiver evaluation. Full callable parameter signatures and overload resolution remain pending. The current goal acceptance ledger is maintained in `docs/spec/jvm-js-subset.md`.
 

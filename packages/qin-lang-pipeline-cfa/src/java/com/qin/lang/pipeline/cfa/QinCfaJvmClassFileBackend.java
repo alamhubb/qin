@@ -2832,27 +2832,22 @@ public final class QinCfaJvmClassFileBackend {
             emitJavaNewExpression(code, javaNewExpression);
             return;
         }
-        if (expression instanceof QinCfaProgram.StaticMethodCallExpression staticMethodCallExpression
-                && isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)) {
-            emitStaticMethodCallExpression(
-                    code,
-                    generatedClassDesc,
-                    bindings,
-                    localBindings,
-                    nextLocalSlot,
-                    staticMethodCallExpression);
-            return;
-        }
-        if (expression instanceof QinCfaProgram.JavaInstanceMethodCallExpression instanceMethodCallExpression
-                && isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)) {
-            emitJavaInstanceMethodCallExpression(
-                    code,
-                    generatedClassDesc,
-                    bindings,
-                    localBindings,
-                    nextLocalSlot,
-                    instanceMethodCallExpression);
-            return;
+        if (expression instanceof QinCfaProgram.StaticMethodCallExpression
+                || expression instanceof QinCfaProgram.JavaInstanceMethodCallExpression) {
+            Class<?> resultType = staticExpressionType(expression, localBindings);
+            if (resultType != null && resultType != void.class && knownJavaTypeScore(resultType, parameterType) >= 0) {
+                emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
+                if (parameterType.isPrimitive()) {
+                    if (resultType == char.class || resultType == Character.class) {
+                        emitCharacterConversion(code, parameterType);
+                    } else {
+                        coerceObjectStackForParameter(code, parameterType);
+                    }
+                } else if (parameterType != Object.class) {
+                    emitCheckcastRuntimeClass(code, parameterType);
+                }
+                return;
+            }
         }
         if (expression instanceof QinCfaProgram.BuiltinCallExpression builtinCallExpression
                 && (isStaticExpressionAssignableToParameter(expression, parameterType, localBindings)
@@ -2872,8 +2867,13 @@ public final class QinCfaJvmClassFileBackend {
 
         if (expression instanceof QinCfaProgram.BuiltinCallExpression
                 && compatibilityScore(expression, parameterType) >= 0) {
+            Class<?> resultType = staticExpressionType(expression, localBindings);
             emitExpressionAsObject(code, generatedClassDesc, bindings, localBindings, nextLocalSlot, expression);
-            coerceObjectStackForParameter(code, parameterType);
+            if (parameterType.isPrimitive() && (resultType == char.class || resultType == Character.class)) {
+                emitCharacterConversion(code, parameterType);
+            } else {
+                coerceObjectStackForParameter(code, parameterType);
+            }
             return;
         }
 
@@ -2884,6 +2884,15 @@ public final class QinCfaJvmClassFileBackend {
                 + "; inferredStaticType="
                 + staticTypeNameOrNull(staticExpressionType(expression, localBindings)));
         }
+
+    private void emitCharacterConversion(CodeBuilder code, Class<?> targetType) {
+        ClassDesc character = ClassDesc.of("java.lang.Character");
+        code.checkcast(character);
+        code.invokevirtual(character, "charValue", MethodTypeDesc.ofDescriptor("()C"));
+        if (targetType == long.class) code.i2l();
+        if (targetType == float.class) code.i2f();
+        if (targetType == double.class) code.i2d();
+    }
 
     private void emitCheckcastRuntimeClass(CodeBuilder code, Class<?> runtimeClass) {
         code.checkcast(classDescForRuntimeClass(runtimeClass));
@@ -4338,11 +4347,9 @@ public final class QinCfaJvmClassFileBackend {
             }
         }
         Class<?> staticType = staticExpressionType(argument);
-        if (staticType != null
-                && !staticType.isPrimitive()
-                && !parameterType.isPrimitive()
-                && parameterType.isAssignableFrom(staticType)) {
-            return staticType == parameterType ? 0 : 1;
+        if (staticType != null && staticType != void.class) {
+            int staticScore = knownJavaTypeScore(staticType, parameterType);
+            if (staticScore >= 0) return staticScore;
         }
         if (argument instanceof QinCfaProgram.BuiltinCallExpression
                 && (staticType == null || staticType == Object.class)) {
@@ -4359,7 +4366,35 @@ public final class QinCfaJvmClassFileBackend {
         if (memberType == null) {
             return compatibilityScore(argument, parameterType);
         }
-        return parameterType.isAssignableFrom(memberType) ? (parameterType == memberType ? 0 : 1) : -1;
+        return knownJavaTypeScore(memberType, parameterType);
+    }
+
+    private int knownJavaTypeScore(Class<?> source, Class<?> target) {
+        if (source == target) return 0;
+        if (target.isAssignableFrom(source)) return 1;
+        if (source.isPrimitive() && target.isPrimitive()) {
+            return canWidenJavaPrimitive(source, target) ? 2 : -1;
+        }
+        if (source.isPrimitive()) {
+            Class<?> boxed = MethodType.methodType(source).wrap().returnType();
+            return boxed == target ? 3 : target.isAssignableFrom(boxed) ? 4 : -1;
+        }
+        if (target.isPrimitive()) {
+            Class<?> unboxed = MethodType.methodType(source).unwrap().returnType();
+            return unboxed == target ? 3 : canWidenJavaPrimitive(unboxed, target) ? 4 : -1;
+        }
+        return -1;
+    }
+
+    private boolean canWidenJavaPrimitive(Class<?> source, Class<?> target) {
+        if (source == byte.class && target == short.class) return true;
+        if ((source == byte.class || source == short.class || source == char.class)
+                && (target == int.class || target == long.class || target == float.class || target == double.class)) {
+            return true;
+        }
+        return source == int.class && (target == long.class || target == float.class || target == double.class)
+                || source == long.class && (target == float.class || target == double.class)
+                || source == float.class && target == double.class;
     }
 
     private boolean isScopedJavaArgumentAssignable(
@@ -4405,7 +4440,17 @@ public final class QinCfaJvmClassFileBackend {
             return null;
         }
         QinCfaProgram.Expression receiver = member.arguments().getFirst();
-        Class<?> ownerType = staticExpressionType(receiver, localBindings);
+        boolean staticField = receiver instanceof QinCfaProgram.JavaClassLiteralExpression;
+        Class<?> ownerType;
+        if (receiver instanceof QinCfaProgram.JavaClassLiteralExpression classLiteral) {
+            try {
+                ownerType = resolveJavaClass(classLiteral.binaryName());
+            } catch (ClassNotFoundException unresolved) {
+                return null;
+            }
+        } else {
+            ownerType = staticExpressionType(receiver, localBindings);
+        }
         if (ownerType == null && receiver instanceof QinCfaProgram.IdentifierReference name) {
             DeclarationBinding binding = bindings.get(name.name());
             if (!localBindings.containsKey(name.name()) && binding != null
@@ -4418,7 +4463,8 @@ public final class QinCfaJvmClassFileBackend {
         }
         try {
             var field = ownerType.getField(property.value());
-            return Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() ? null : field.getType();
+            return Modifier.isStatic(field.getModifiers()) == staticField && !field.getType().isPrimitive()
+                    ? field.getType() : null;
         } catch (NoSuchFieldException ignored) {
             return null;
         }
