@@ -15,7 +15,7 @@ export default {
                          "com.qin:qin-lang-sema-esm":  "0.1.0",
                          "com.qin:qin-lang-lowering-jvm":  "0.1.0",
                          "com.qin:qin-lang-pipeline-cfa":  "0.1.0",
-                         "org.springframework.boot:spring-boot-starter-web":  "4.0.6",
+                         "org.springframework.boot:spring-boot-starter-webmvc":  "4.2.0",
                          "@vue/compiler-sfc":  "latest",
                          "vue":  "latest"
                      },
