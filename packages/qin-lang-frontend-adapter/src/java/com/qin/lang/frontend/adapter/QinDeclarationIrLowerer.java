@@ -88,6 +88,8 @@ import com.slime.ast.nodes.misc.Property;
 import com.slime.ast.nodes.misc.PropertyDefinition;
 import com.slime.ast.nodes.misc.SpreadElement;
 import com.slime.ast.nodes.misc.SwitchCase;
+import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
+import com.slime.ast.nodes.modules.ExportNamedDeclaration;
 import com.slime.ast.nodes.patterns.ArrayPattern;
 import com.slime.ast.nodes.patterns.AssignmentPattern;
 import com.slime.ast.nodes.patterns.ObjectPattern;
@@ -151,6 +153,7 @@ final class QinDeclarationIrLowerer {
     private int syntheticForOfItemCounter;
     private int optionalChainCounter;
     private Map<String, TSTypeAliasDeclaration> typeAliases = Map.of();
+    private Map<String, List<String>> localNominalParents = Map.of();
     private Map<Path, QinTypeAliasScope> typeAliasScopes = Map.of();
     private Path localTypeAliasModule;
     private Path activeTypeAliasModule;
@@ -165,6 +168,7 @@ final class QinDeclarationIrLowerer {
         typeAliases = QinTypeAliasScope.collect(body);
         typeAliasScopes = scopes;
         localTypeAliasModule = module;
+        localNominalParents = collectNominalParents(body);
         activeTypeAliasModule = module;
         resolvingTypeAliases.clear();
     }
@@ -236,7 +240,7 @@ final class QinDeclarationIrLowerer {
                 }
                 if (parameter.constraint() != null) {
                     QinIrTypeRef bound = lowerTypeNodeRef(parameter.constraint(), aliasTypes, aliasLocalNames, bindings);
-                    if (!satisfiesAliasBound(argument, bound)) {
+                    if (!satisfiesAliasBound(argument, bound, javaImportLookup)) {
                         throw qjsError("QJS2032", "Type argument " + describeType(argument)
                                 + " does not satisfy bound " + describeType(bound)
                                 + " of " + parameter.name().name() + " in alias " + name);
@@ -252,7 +256,8 @@ final class QinDeclarationIrLowerer {
         }
     }
 
-    private boolean satisfiesAliasBound(QinIrTypeRef argument, QinIrTypeRef bound) {
+    private boolean satisfiesAliasBound(
+            QinIrTypeRef argument, QinIrTypeRef bound, Map<String, String> callerNominalNames) {
         if (bound.kind() == QinIrTypeKind.DOUBLE || bound.kind() == QinIrTypeKind.INT
                 || bound.kind() == QinIrTypeKind.BOOLEAN) {
             return argument.kind() == bound.kind();
@@ -265,7 +270,47 @@ final class QinDeclarationIrLowerer {
         String boundName = bound.binaryName();
         if (binaryName == null || boundName == null) return false;
         if (!bound.typeArguments().isEmpty() && !bound.typeArguments().equals(argument.typeArguments())) return false;
+        return isNominalSubtype(binaryName, boundName, callerNominalNames, new LinkedHashSet<>());
+    }
+
+    private Map<String, List<String>> collectNominalParents(List<AstNode> body) {
+        Map<String, List<String>> parents = new LinkedHashMap<>();
+        for (AstNode node : body) {
+            AstNode declaration = switch (node) {
+                case ExportNamedDeclaration exported -> exported.declaration();
+                case ExportDefaultDeclaration exported -> exported.declaration();
+                default -> node;
+            };
+            List<String> references = new ArrayList<>();
+            if (declaration instanceof ClassDeclaration type && type.id() != null) {
+                references.add(typeReferenceName(type.superClass()));
+                for (AstNode implemented : type.implementsTypes()) {
+                    references.add(implemented instanceof TSTypeReference ref
+                            ? typeReferenceName(ref.typeName()) : typeReferenceName(implemented));
+                }
+                parents.put(localJvmTypeName(type.id().name()), references.stream().filter(Objects::nonNull).toList());
+            } else if (declaration instanceof TSInterfaceDeclaration type) {
+                for (var parent : type.extendsClause()) {
+                    references.add(typeReferenceName(parent.expression()));
+                }
+                parents.put(localJvmTypeName(type.id().name()), references.stream().filter(Objects::nonNull).toList());
+            }
+        }
+        return parents;
+    }
+
+    private boolean isNominalSubtype(String binaryName, String boundName, Map<String, String> callerNominalNames,
+            Set<String> visiting) {
         if (boundName.equals(binaryName) || "java.lang.Object".equals(boundName)) return true;
+        if (!visiting.add(binaryName)) return false;
+        List<String> parents = localNominalParents.get(binaryName);
+        if (parents != null) {
+            for (String parent : parents) {
+                String nominalName = callerNominalNames.getOrDefault(parent, localJvmTypeName(parent));
+                if (isNominalSubtype(nominalName, boundName, callerNominalNames, visiting)) return true;
+            }
+            return false;
+        }
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) loader = QinDeclarationIrLowerer.class.getClassLoader();
         try {

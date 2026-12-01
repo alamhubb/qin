@@ -103,6 +103,11 @@ public final class QinTypeAliasSmokeTestMain {
         assertAlias(root, "javaBound", "import { CharSequence } from 'java:java.lang'; type Item<T extends CharSequence> = T;",
                 "Item<string>", String.class, "'qin'", "holder.value === 'qin'");
         cases++;
+        assertLocalNominalAlias(root);
+        cases++;
+        assertRejected(root, "wrongNominalBound", "class Base {} class Other {} type Item<T extends Base> = T;",
+                "Item<Other>");
+        cases++;
         assertRejected(root, "constrainedArgument", "type Item<T extends string> = T;", "Item<number>");
         cases++;
         assertRejected(root, "constrainedDefault", "type Item<T extends string = number> = T;", "Item");
@@ -124,6 +129,27 @@ public final class QinTypeAliasSmokeTestMain {
         assertJavaGenericSignatures(root);
         cases++;
         System.out.println("QinTypeAliasSmokeTestMain passed " + cases + " cases with JVM signature checks.");
+    }
+
+    private static void assertLocalNominalAlias(Path root) throws Exception {
+        QinBuildRequest request = request(root, "nominalBound", """
+                interface HasName { name: string; }
+                class Base implements HasName { name: string = 'qin'; }
+                class Child extends Base {}
+                type Item<T extends HasName> = T;
+                class Holder { constructor(public value: Item<Child>) {} }
+                export const result = new Holder(new Child()).value.name === 'qin';
+                """);
+        QinBuildResult build = new QinBuildCoordinator().build(request);
+        require(Files.isRegularFile(build.classFile()), "Nominal alias class output");
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {request.classOutputDir().toUri().toURL()},
+                QinTypeAliasSmokeTestMain.class.getClassLoader())) {
+            Class<?> holder = Class.forName("Holder", true, loader);
+            Class<?> child = Class.forName("Child", true, loader);
+            require(holder.getField("value").getType() == child, "Nominal alias field descriptor");
+            require(Boolean.TRUE.equals(Class.forName(request.className(), true, loader).getMethod("run").invoke(null)),
+                    "Nominal alias execution");
+        }
     }
 
     private static int assertImportedAliases(Path root) throws Exception {
