@@ -29,6 +29,16 @@ public final class QinFullstackJavacCacheSmokeTestMain {
         requireContains(second, "javac cache hit :: backend Java sources");
         requireRunResult(root, "v1");
 
+        Path classFile = root.resolve("build/fullstack/server-classes/demo/ProfileMain.class");
+        byte[] overwritten = Files.readAllBytes(classFile);
+        overwritten[7] = (byte) (overwritten[7] + 2);
+        Files.write(classFile, overwritten);
+        String rebuilt = runBuild(root, source);
+        if (rebuilt.contains("javac cache hit :: backend Java sources")) {
+            throw new IllegalStateException("Replaced bytecode must invalidate the javac cache:\n" + rebuilt);
+        }
+        requireRunResult(root, "v1");
+
         writeSource(source, "v2");
         String third = runBuild(root, source);
         if (third.contains("javac cache hit :: backend Java sources")) {
