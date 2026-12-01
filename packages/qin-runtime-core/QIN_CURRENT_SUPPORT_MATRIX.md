@@ -109,7 +109,7 @@ Related documents:
 - Prototypes, descriptors, accessors, and inherited members are Qin-owned implementations with growing smoke coverage, not V8 identity.
 - JVM compilation rejects direct attribute-only descriptor literals on builtin `Object.defineProperty` and `Object.defineProperties` with `QIN_JS_UNSUPPORTED_OBJECT_DEFINE_PROPERTY`. Existing value and getter compatibility paths are exercised by `QinJsAccessorDefinePropertySmokeTestMain`.
 - Qin uses synchronous source calls. Explicit Java concurrency APIs provide JVM task execution.
-- Qin source uses `null`. `undefined` values, bindings and types, and `void` expressions are rejected before JVM and browser Qin lowering. `QinNullOnlySyntaxSmokeTestMain` verifies diagnostics and selected JVM empty-value behavior.
+- Qin source uses `null`. `undefined` values, bindings and types are rejected before JVM and browser Qin lowering. `void` expressions evaluate the operand once and produce `null`. `QinNullOnlySyntaxSmokeTestMain` verifies diagnostics and selected JVM empty-value behavior.
 
 ### Not Current Scope
 

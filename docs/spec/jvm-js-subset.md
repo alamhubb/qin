@@ -35,7 +35,7 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 | 静态模块 | 10% | 命名、默认、别名、跨模块类型、再导出及 JSON 导入覆盖同行和分行声明 | 已验收。同行/分行及 JSON 18 项、跨模块接口 21 组和跨模块别名 14 项通过，覆盖类型星号、类型命名空间及同名类和接口隔离 |
 | 常用内置对象 | 15% | 附件列举的方法逐方法记录，正常、空集合、边界、错误输入通过 | 113 项核心及边界样例、Set 七方法、Map 空值与遍历、正则专项通过，见 Common JVM built-ins |
 | Java 互操作 | 10% | 类型、数值重载、数组、集合、泛型、异常、真实注解和构造器验证 | 已验收。正常 JVM 构建覆盖嵌套重载、原始数组、集合、Java 泛型、异常、Spring 注解和构造器 |
-| 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM 与浏览器生成代码通过缺参、简单默认参数、属性与集合未命中、普通无值返回。JVM 类型化构造器和方法默认值及数组、对象解构形参通过，浏览器复杂参数、数值及对象规则继续验收 |
+| 空值、数字及对象规则 | 10% | 两个目标统一缺参、默认参数、缺属性、越界、返回值，明确相等、精度和字典规则 | JVM 与浏览器生成代码通过缺参、简单默认参数、属性与集合未命中、普通无值返回。JVM 类型化构造器和方法默认值及数组、对象解构形参通过，浏览器构造器参数属性已验收，浏览器解构形参、数值及对象规则继续验收 |
 | 正则范围 | 5% | 支持的 flags、捕获、替换和错误行为记录，已知不支持模式编译期诊断 | 已验收。54 项 .class 执行、9 项转义、6 项字面量和 2 项直接构造编译拒绝通过，边界见下方正则说明 |
 | 非目标能力诊断 | 5% | 动态执行、Proxy/Reflect、原型修改、Promise 执行模型及浏览器宿主在 JVM 上明确诊断 | JVM 拒绝专项 43 例全部通过，覆盖动态内置全局的直接引用和别名、可静态确定的 globalThis 键、可撤销代理、括号 Reflect 与仅改变属性标志的 Object.defineProperty。直接 Promise 和浏览器宿主另有 12 项 JVM 拒绝及浏览器生成验证，其余动态对象行为待验收 |
 | 文档及最终回归 | 5% | 规范、支持矩阵和旧说明一致，全部登记验收串行通过，修改提交推送 | 进行中 |
@@ -116,7 +116,7 @@ Qin 的 `interface` 声明保留到 IR 并生成 JVM interface `.class`。`class
 
 ## Null-only source values
 
-Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑定和 `undefined` 类型在编译期报告 `QIN_UNSUPPORTED_UNDEFINED`。`void` 表达式报告 `QIN_UNSUPPORTED_VOID_EXPRESSION`。无返回值方法的 `void` 类型标注继续用于声明方法签名。
+Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑定和 `undefined` 类型在编译期报告 `QIN_UNSUPPORTED_UNDEFINED`。`void expression` 对操作数求值一次，丢弃结果并产生 `null`。无返回值方法的 `void` 类型标注用于声明方法签名。
 
 普通属性名和方法名可以写为 `undefined`，例如 `{ undefined: 42 }`、`object.undefined`。字符串、注释和正则中的同名文本按字面量处理。检查使用 `QinSourceSyntaxValidator` 访问原始 AST。
 
@@ -132,7 +132,7 @@ Qin 以 `null` 表示空值。源码中的 `undefined` 值、变量或参数绑�
 
 `QinDeclaredBooleanStringSmokeTestMain` 通过 12 项 `.class` 断言验收 boolean 的 `toString()`，覆盖 primitive false/true、可空 Boolean、连续可选链、空值异常和接收者单次求值。primitive boolean 直接调用 JVM Boolean.toString，引用接收者使用普通 Java 方法调用。
 
-`QinNullOnlySyntaxSmokeTestMain` 对 JVM `.class` 和浏览器 `.qin` 输出验证了省略的普通实参为 null，`null` 触发简单默认参数，默认值按参数次序求值，0 保持原值。函数的裸 `return` 和自然结束产生 null，即使最后一条表达式语句计算出值。箭头函数的表达式体继续返回该表达式的值。浏览器原生 JS 对导出的 Qin 函数直接调用也通过。JVM 与浏览器的解构形参、构造器参数属性、集合全部方法及 Java 互操作的空值边界仍需逐项验收。
+`QinNullOnlySyntaxSmokeTestMain` 对 JVM `.class` 和浏览器 `.qin` 输出验证了省略的普通实参为 null，`null` 触发简单默认参数，默认值按参数次序求值，0 保持原值。函数的裸 `return` 和自然结束产生 null，即使最后一条表达式语句计算出值。箭头函数的表达式体继续返回该表达式的值。浏览器原生 JS 对导出的 Qin 函数直接调用也通过。JVM 解构形参和双目标构造器参数属性已有执行证据，浏览器解构形参及其余空值边界继续验收。
 
 Java-to-JS 辅助代码中的 substring、整数进制、数组排序和 Objects.toString 使用 null-only 可接受的值表达式。Objects.toString 使用剩余参数保留单参重载与显式 null 默认值的差别。`QinJsBackendJavaObjectsSmokeTestMain` 检查 String/Integer/Long/Arrays/Objects 生成源码通过 null-only AST 校验，并实际执行默认值、显式 null、isNull/nonNull 的结果。
 
@@ -143,6 +143,8 @@ Qin 模块层的可选接收者也按连续链求值。`receiver?.[key()].value`
 Qin 声明方法的 `throw` 和 `catch` 使用 JVM 异常表。未标注类型的 Qin catch 绑定拿到原始值，支持 Qin Error 的 `name` 和 `message`、对象身份和 null。Java 异常保留 Java Throwable 对象。正常构建执行同时覆盖 `for/for...of/while/do...while`、`break/continue`、switch 穿透和异常分支。跨出 try 的 break、continue、return 与 catch 中的重新抛出都会运行 finally。嵌套 finally 依次运行，finally 自己抛出的异常只传播一次。
 
 2026-12-01 JVM 默认参数形参在调用描述符中以可空包装类型保留 null，构造器参数属性按声明保存为原始字段。测试覆盖省略、显式 null、0、false、静态方法、实例方法和构造器，并执行数组与对象解构默认值。空值专项及五个关联回归通过，总验收进度 55% → 55%。浏览器解构和参数属性继续验收。
+
+2026-12-01 浏览器参数属性应用默认值后再给字段赋值。派生构造器在实际执行的 super 调用后初始化字段。Qin 和普通 JavaScript 调用者的省略值、显式 null、0、false 均通过。撤销先前引入的 void 表达式拒绝，JVM 与浏览器执行后产生 null，官方 Vue SFC 请求回归恢复通过。空值、同步、前端转换与映射、服务请求、Java 互操作六个入口通过，总验收进度 65% → 65%。
 
 ## Common JVM built-ins
 

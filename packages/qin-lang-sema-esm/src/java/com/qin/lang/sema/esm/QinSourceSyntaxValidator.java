@@ -14,7 +14,6 @@ import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.ObjectExpression;
 import com.slime.ast.nodes.expressions.ParenthesizedExpression;
-import com.slime.ast.nodes.expressions.UnaryExpression;
 import com.slime.ast.nodes.misc.ImportSpecifier;
 import com.slime.ast.nodes.misc.ExportSpecifier;
 import com.slime.ast.nodes.misc.Property;
@@ -84,9 +83,6 @@ public final class QinSourceSyntaxValidator {
         if (node instanceof Identifier identifier && "undefined".equals(identifier.name())
                 || node instanceof TSKeywordType keyword && "undefined".equals(keyword.keyword())) {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_UNDEFINED", "Qin uses null for empty values", diagnostics);
-        } else if (node instanceof UnaryExpression unary && "void".equals(unary.operator())) {
-            addDiagnostic(file, node, "QIN_UNSUPPORTED_VOID_EXPRESSION",
-                    "Use null for an empty value in Qin", diagnostics);
         } else if (async) {
             addDiagnostic(file, node, "QIN_UNSUPPORTED_ASYNC", "async functions are not supported in Qin", diagnostics);
         } else if (node instanceof AwaitExpression || node instanceof ForOfStatement loop && loop.await()) {

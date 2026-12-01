@@ -431,7 +431,7 @@ These are expensive, high-instability areas that would pull Qin toward "rebuild 
 
 Qin source functions use synchronous calls. The compiler rejects `async` functions and `await` expressions in JVM inputs and browser `.qin` source. Frontend RPC lowering generates the browser transport waits after source validation. Java concurrency APIs provide explicit JVM task execution.
 
-Qin source uses `null` for empty values. `undefined` values, bindings and types receive a compile-time diagnostic. `void` expressions receive a compile-time diagnostic. Ordinary property names retain their member-name meaning.
+Qin source uses `null` for empty values. `undefined` values, bindings and types receive a compile-time diagnostic. `void` expressions evaluate the operand once and produce `null`. Ordinary property names retain their member-name meaning.
 
 The current acceptance boundary and remaining empty-value checks are recorded in `docs/spec/jvm-js-subset.md`, `QinSynchronousSyntaxSmokeTestMain` and `QinNullOnlySyntaxSmokeTestMain`.
 

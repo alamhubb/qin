@@ -4,12 +4,15 @@ import com.slime.ast.AstNode;
 import com.slime.ast.Expression;
 import com.slime.ast.Pattern;
 import com.slime.ast.Statement;
+import com.slime.ast.nodes.declarations.ClassDeclaration;
 import com.slime.ast.nodes.declarations.FunctionDeclaration;
+import com.slime.ast.nodes.declarations.VariableDeclaration;
 import com.slime.ast.nodes.expressions.ArrowFunctionExpression;
 import com.slime.ast.nodes.expressions.AssignmentExpression;
 import com.slime.ast.nodes.expressions.AwaitExpression;
 import com.slime.ast.nodes.expressions.CallExpression;
 import com.slime.ast.nodes.expressions.ChainExpression;
+import com.slime.ast.nodes.expressions.ClassExpression;
 import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.Literal;
@@ -17,13 +20,19 @@ import com.slime.ast.nodes.expressions.LogicalExpression;
 import com.slime.ast.nodes.expressions.MemberExpression;
 import com.slime.ast.nodes.expressions.NewExpression;
 import com.slime.ast.nodes.expressions.ParenthesizedExpression;
+import com.slime.ast.nodes.expressions.SequenceExpression;
+import com.slime.ast.nodes.expressions.Super;
 import com.slime.ast.nodes.expressions.TaggedTemplateExpression;
+import com.slime.ast.nodes.expressions.ThisExpression;
 import com.slime.ast.nodes.expressions.UnaryExpression;
 import com.slime.ast.nodes.expressions.UpdateExpression;
+import com.slime.ast.nodes.misc.ClassBody;
 import com.slime.ast.nodes.misc.FunctionParameter;
 import com.slime.ast.nodes.misc.MethodDefinition;
 import com.slime.ast.nodes.misc.Program;
 import com.slime.ast.nodes.misc.Property;
+import com.slime.ast.nodes.misc.PropertyDefinition;
+import com.slime.ast.nodes.misc.VariableDeclarator;
 import com.slime.ast.nodes.patterns.ArrayPattern;
 import com.slime.ast.nodes.patterns.AssignmentPattern;
 import com.slime.ast.nodes.patterns.ObjectPattern;
@@ -37,6 +46,7 @@ import com.slime.ast.nodes.typescript.TSAsExpression;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
@@ -45,6 +55,9 @@ import java.util.Set;
 final class QinFrontendNullValues {
     private final Set<AstNode> preserve = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<FunctionExpression> constructors = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<ClassBody> derivedClasses = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<String> identifiers = new HashSet<>();
+    private int generatedName;
 
     static Program lower(Program program) {
         var lowering = new QinFrontendNullValues();
@@ -53,6 +66,13 @@ final class QinFrontendNullValues {
     }
 
     private void collectReferences(AstNode node, boolean inConstructor) {
+        if (node instanceof ClassDeclaration declaration && declaration.superClass() != null) {
+            derivedClasses.add(declaration.body());
+        } else if (node instanceof ClassExpression expression && expression.superClass() != null) {
+            derivedClasses.add(expression.body());
+        } else if (node instanceof Identifier identifier) {
+            identifiers.add(identifier.name());
+        }
         if (node instanceof MethodDefinition method && method.value() != null
                 && !method.computed() && !method.isStatic()
                 && ("constructor".equals(method.kind()) || "method".equals(method.kind())
@@ -74,7 +94,10 @@ final class QinFrontendNullValues {
             case ForInStatement statement -> preserveReference(statement.left());
             case ForOfStatement statement -> preserveReference(statement.left());
             case MemberExpression expression -> preserveChain(expression.object());
-            case CallExpression expression -> preserveReference(expression.callee());
+            case CallExpression expression -> {
+                if (expression.callee() instanceof Super) preserve.add(expression);
+                preserveReference(expression.callee());
+            }
             case NewExpression expression -> preserveReference(expression.callee());
             case TaggedTemplateExpression expression -> preserveReference(expression.tag());
             case ChainExpression expression -> preserveChain(expression.expression());
@@ -123,14 +146,103 @@ final class QinFrontendNullValues {
             case CallExpression expression -> coalesce(expression);
             case ChainExpression expression -> coalesce(expression);
             case AwaitExpression expression -> coalesce(expression);
+            case UnaryExpression unary when "void".equals(unary.operator()) ->
+                    new ParenthesizedExpression(new SequenceExpression(
+                            List.of(unary.argument(), Literal.nullLiteral(null)), unary.location()), unary.location());
             case ReturnStatement statement when statement.argument() == null ->
                     new ReturnStatement(Literal.nullLiteral(null), statement.location());
             case FunctionDeclaration function when function.body() != null -> normalizeFunction(function);
+            case ClassBody body -> normalizeClassBody((ClassBody) original, body);
             case FunctionExpression function when function.body() != null ->
-                    normalizeFunction(function, constructors.contains(original));
+                    hasParameterProperties(function) ? function : normalizeFunction(function, constructors.contains(original));
             case ArrowFunctionExpression function -> normalizeFunction(function);
             default -> rewritten;
         };
+    }
+
+    private boolean hasParameterProperties(FunctionExpression function) {
+        return function != null && function.parameterMetadata().stream()
+                .anyMatch(parameter -> parameter.propertyModifiers() != null);
+    }
+
+    private ClassBody normalizeClassBody(ClassBody original, ClassBody rewritten) {
+        List<AstNode> fields = new ArrayList<>();
+        List<AstNode> members = new ArrayList<>();
+        for (int i = 0; i < rewritten.body().size(); i++) {
+            AstNode member = rewritten.body().get(i);
+            if (original.body().get(i) instanceof MethodDefinition originalMethod
+                    && constructors.contains(originalMethod.value())
+                    && member instanceof MethodDefinition method && hasParameterProperties(method.value())) {
+                member = normalizePropertyConstructor(method, fields, derivedClasses.contains(original));
+            }
+            members.add(member);
+        }
+        if (fields.isEmpty()) return rewritten;
+        fields.addAll(members);
+        return new ClassBody(fields, rewritten.location());
+    }
+
+    private MethodDefinition normalizePropertyConstructor(
+            MethodDefinition method, List<AstNode> fields, boolean derived) {
+        FunctionExpression function = method.value();
+        List<FunctionParameter> metadata = new ArrayList<>();
+        List<Statement> assignments = new ArrayList<>();
+        for (FunctionParameter parameter : function.parameterMetadata()) {
+            if (parameter.propertyModifiers() == null) {
+                metadata.add(parameter);
+                continue;
+            }
+            Pattern pattern = parameter.pattern() instanceof AssignmentPattern assignment
+                    ? assignment.left() : parameter.pattern();
+            if (!(pattern instanceof Identifier name)) {
+                throw new IllegalArgumentException("Parameter property must bind an identifier");
+            }
+            fields.add(new PropertyDefinition(name, null, false, false, List.of(), null,
+                    false, null, false, false, name.location()));
+            assignments.add(new ExpressionStatement(new AssignmentExpression("=",
+                    new MemberExpression(new ThisExpression(null), name, false, false, null), name, null), null));
+            metadata.add(new FunctionParameter(parameter.pattern(), parameter.decorators(),
+                    parameter.typeAnnotation(), parameter.optional(), null, parameter.location()));
+        }
+        Parameters parameters = normalizeParameters(function.params(), metadata);
+        List<Statement> initializers = new ArrayList<>(parameters.initializers());
+        BlockStatement body = function.body();
+        if (derived) {
+            Identifier initialize = temporaryIdentifier("__qinInitProperties");
+            var initializer = new ArrowFunctionExpression(List.of(), new BlockStatement(assignments, null),
+                    false, false, true, null);
+            initializers.add(new VariableDeclaration("const",
+                    List.of(new VariableDeclarator(initialize, initializer, null)), null));
+            Set<AstNode> superCalls = Collections.newSetFromMap(new IdentityHashMap<>());
+            collectConstructorSuperCalls(body, superCalls);
+            body = (BlockStatement) QinFrontendAstRecords.rewrite(body, (before, after) ->
+                    superCalls.contains(before) && after instanceof CallExpression call
+                            ? new ParenthesizedExpression(new SequenceExpression(List.of(call,
+                                    new CallExpression(initialize, List.of(), false, null),
+                                    new ThisExpression(null)), call.location()), call.location()) : after);
+        } else {
+            initializers.addAll(assignments);
+        }
+        body = normalizeBody(body, new Parameters(parameters.patterns(), parameters.metadata(), initializers), false);
+        var normalized = new FunctionExpression(function.id(), parameters.patterns(), parameters.metadata(), body,
+                function.generator(), function.async(), function.returnType(), function.typeParameters(),
+                function.location());
+        return new MethodDefinition(method.key(), normalized, method.kind(), method.computed(), method.isStatic(),
+                method.decorators(), method.accessibility(), method.override(), method.location());
+    }
+
+    private void collectConstructorSuperCalls(AstNode node, Set<AstNode> calls) {
+        if (node instanceof ClassBody || node instanceof FunctionDeclaration || node instanceof FunctionExpression) return;
+        if (node instanceof CallExpression call && call.callee() instanceof Super) calls.add(call);
+        QinFrontendAstRecords.forEachChild(node, child -> collectConstructorSuperCalls(child, calls));
+    }
+
+    private Identifier temporaryIdentifier(String prefix) {
+        String name;
+        do {
+            name = prefix + generatedName++;
+        } while (!identifiers.add(name));
+        return new Identifier(name, null);
     }
 
     private FunctionDeclaration normalizeFunction(FunctionDeclaration function) {

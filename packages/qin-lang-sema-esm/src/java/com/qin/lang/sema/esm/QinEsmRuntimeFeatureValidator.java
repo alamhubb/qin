@@ -168,7 +168,7 @@ public final class QinEsmRuntimeFeatureValidator {
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
             AstNode program = null;
             if (module.source().contains("async") || module.source().contains("await")
-                    || module.source().contains("undefined") || module.source().contains("void")
+                    || module.source().contains("undefined")
                     || QinSourceSyntaxValidator.hasJvmGlobalCandidate(module.source())
                     || STRICT_JVM_RULES.stream().anyMatch(rule -> rule.pattern() == null && rule.mayMatch(module.source()))
                     || (runtimeSyntaxFeatures != null && runtimeSyntaxFeatures.hasRegExpCandidate())) {
