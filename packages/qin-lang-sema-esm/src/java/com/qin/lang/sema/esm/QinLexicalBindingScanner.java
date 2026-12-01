@@ -27,6 +27,7 @@ final class QinLexicalBindingScanner {
     private final String name;
     private final Predicate<AstNode> stopAfter;
     private AstNode match;
+    private AstNode moduleBinding;
 
     private QinLexicalBindingScanner(String name, Predicate<AstNode> stopAfter) {
         this.name = name;
@@ -47,6 +48,16 @@ final class QinLexicalBindingScanner {
         }).visit(program, false);
     }
 
+    static void forEachModuleBindingReference(Program program, String name, AstNode declaration,
+            Consumer<AstNode> visitor) {
+        var scanner = new QinLexicalBindingScanner(name, node -> {
+            visitor.accept(node);
+            return false;
+        });
+        scanner.moduleBinding = declaration;
+        for (AstNode statement : program.body()) scanner.visit(statement, false);
+    }
+
     private void visit(AstNode node, boolean bound) {
         if (node == null || match != null) return;
         if (!bound && stopAfter.test(node)) {
@@ -59,7 +70,8 @@ final class QinLexicalBindingScanner {
             return;
         }
         if (node instanceof FunctionDeclaration function) {
-            visitFunction(function.params(), function.body(), inheritedByNormalFunction(bound) || binds(function.id()));
+            visitFunction(function.params(), function.body(),
+                    inheritedByNormalFunction(bound) || function != moduleBinding && binds(function.id()));
             return;
         }
         if (node instanceof FunctionExpression function) {
@@ -229,7 +241,7 @@ final class QinLexicalBindingScanner {
         return null;
     }
 
-    private static List<AstNode> children(AstNode node) {
+    static List<AstNode> children(AstNode node) {
         List<AstNode> result = new ArrayList<>();
         if (node == null || !node.getClass().isRecord()) return result;
         for (RecordComponent component : node.getClass().getRecordComponents()) {

@@ -16,6 +16,11 @@ public final class QinGenericDeclarationSmokeTestMain {
         Path entry = root.resolve("main.qin");
         Files.writeString(entry, """
                 import { CharSequence } from 'java:java.lang';
+                function identity<T>(value: T): T { return value; }
+                function boundedIdentity<T extends CharSequence>(value: T): T { return value; }
+                function recursive<T extends string>(value: T, n: number): T {
+                    return n === 0 ? value : recursive<T>(value, n - 1);
+                }
                 type Identity<T> = T;
                 type T = number;
                 interface Container<T> { get(): T; }
@@ -60,6 +65,8 @@ public final class QinGenericDeclarationSmokeTestMain {
                 const box = new Box<string>('qin');
                 export const result = new Consumer().echo(box).get() === 'qin'
                     && new Box<number>(42).get() === 42
+                    && identity<string>('text') === 'text' && identity(8) === 8
+                    && boundedIdentity('bounded') === 'bounded' && recursive('recursive', 2) === 'recursive'
                     && box.copy(7) === 7
                     && box.text<string>('qin') === 'qin'
                     && new TextTranslator().echo<number>(8) === 8
@@ -145,10 +152,43 @@ public final class QinGenericDeclarationSmokeTestMain {
                 class Wrong implements Loop<string> {}
                 export const result = true;
                 """, "Cyclic interface inheritance");
-        System.out.println("QinGenericDeclarationSmokeTestMain passed class and interface generic signature checks.");
+        assertCallRejected(root, "invalidInferredFunction", """
+                function text<T extends string>(value: T): T { return value; }
+                export const result = text(7);
+                """);
+        assertCallRejected(root, "invalidExplicitFunction", """
+                function text<T extends string>(value: T): T { return value; }
+                export const result = text<number>('value');
+                """);
+        assertCallRejected(root, "invalidExplicitArgument", """
+                function identity<T>(value: T): T { return value; }
+                export const result = identity<string>(7);
+                """);
+        assertCallRejected(root, "invalidMethod", """
+                class Tool { text<T extends string>(value: T): T { return value; } }
+                const tool = new Tool();
+                export const result = tool.text<number>('value');
+                """);
+        assertCallRejected(root, "invalidConstructor", """
+                class Tool<T extends string> { constructor(public value: T) {} }
+                export const result = new Tool<number>('value');
+                """);
+        assertCallRejected(root, "invalidArity", """
+                function identity<T>(value: T): T { return value; }
+                export const result = identity<string, number>('value');
+                """);
+        System.out.println("QinGenericDeclarationSmokeTestMain passed class, interface, and generic call checks.");
+    }
+
+    private static void assertCallRejected(Path root, String name, String source) throws Exception {
+        assertRejected(root, name, source, "QIN_GENERIC_BOUND", "");
     }
 
     private static void assertRejected(Path root, String name, String source, String message) throws Exception {
+        assertRejected(root, name, source, "QJS2031", message);
+    }
+
+    private static void assertRejected(Path root, String name, String source, String code, String message) throws Exception {
         Path entry = Files.writeString(root.resolve(name + ".qin"), source);
         QinBuildRequest request = new QinBuildRequest(root, entry, QinBuildTarget.JVM, "probe." + name,
                 root.resolve("classes-" + name), root.resolve(name + ".js"), false);
@@ -157,7 +197,7 @@ public final class QinGenericDeclarationSmokeTestMain {
         } catch (IllegalArgumentException failure) {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 String detail = String.valueOf(cause.getMessage());
-                if (detail.contains("QJS2031") && detail.contains(message)) {
+                if (detail.contains(code) && detail.contains(message)) {
                     return;
                 }
             }

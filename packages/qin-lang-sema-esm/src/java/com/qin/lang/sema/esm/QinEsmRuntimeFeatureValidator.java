@@ -167,13 +167,17 @@ public final class QinEsmRuntimeFeatureValidator {
         }
         if (strictJvmFeatureSubset && !isQinOwnedRuntimeSupportModule(module)) {
             AstNode program = null;
-            if (module.source().contains("async") || module.source().contains("await")
+            boolean genericCandidate = module.source().contains("<") && module.source().contains(">");
+            if (genericCandidate || module.source().contains("async") || module.source().contains("await")
                     || module.source().contains("undefined")
                     || QinSourceSyntaxValidator.hasJvmGlobalCandidate(module.source())
                     || STRICT_JVM_RULES.stream().anyMatch(rule -> rule.pattern() == null && rule.mayMatch(module.source()))
                     || (runtimeSyntaxFeatures != null && runtimeSyntaxFeatures.hasRegExpCandidate())) {
                 program = new QinParserFacade().parseSource(module.source()).requireProgram();
                 diagnostics.addAll(new QinSourceSyntaxValidator().diagnostics(module.file(), program, true));
+                if (genericCandidate && program instanceof com.slime.ast.nodes.misc.Program parsed) {
+                    new QinGenericCallValidator(module.file(), parsed).validate(diagnostics);
+                }
             }
             if (runtimeSyntaxFeatures == null) {
                 runtimeSyntaxFeatures = inspectRuntimeSyntax(module);

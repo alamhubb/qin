@@ -1,0 +1,315 @@
+package com.qin.lang.sema.esm;
+
+import com.slime.ast.AstNode;
+import com.slime.ast.Expression;
+import com.slime.ast.nodes.declarations.ClassDeclaration;
+import com.slime.ast.nodes.declarations.FunctionDeclaration;
+import com.slime.ast.nodes.declarations.VariableDeclaration;
+import com.slime.ast.nodes.expressions.ArrowFunctionExpression;
+import com.slime.ast.nodes.expressions.CallExpression;
+import com.slime.ast.nodes.expressions.FunctionExpression;
+import com.slime.ast.nodes.expressions.Identifier;
+import com.slime.ast.nodes.expressions.Literal;
+import com.slime.ast.nodes.expressions.MemberExpression;
+import com.slime.ast.nodes.expressions.NewExpression;
+import com.slime.ast.nodes.expressions.ParenthesizedExpression;
+import com.slime.ast.nodes.misc.FunctionParameter;
+import com.slime.ast.nodes.misc.MethodDefinition;
+import com.slime.ast.nodes.misc.Program;
+import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
+import com.slime.ast.nodes.modules.ExportNamedDeclaration;
+import com.slime.ast.nodes.typescript.TSInterfaceDeclaration;
+import com.slime.ast.nodes.typescript.TSKeywordType;
+import com.slime.ast.nodes.typescript.TSTypeAliasDeclaration;
+import com.slime.ast.nodes.typescript.TSTypeAnnotation;
+import com.slime.ast.nodes.typescript.TSTypeParameter;
+import com.slime.ast.nodes.typescript.TSTypeParameterDeclaration;
+import com.slime.ast.nodes.typescript.TSTypeParameterInstantiation;
+import com.slime.ast.nodes.typescript.TSTypeReference;
+
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/** Rejects violations of known generic bounds before type arguments are erased. */
+final class QinGenericCallValidator {
+    private final Path file;
+    private final Program program;
+    private final Map<String, Declaration> functions = new LinkedHashMap<>();
+    private final Map<String, ClassDeclaration> classes = new LinkedHashMap<>();
+    private final Map<String, TSInterfaceDeclaration> interfaces = new LinkedHashMap<>();
+    private final Map<String, String> javaTypes = new LinkedHashMap<>();
+    private final Map<String, AstNode> typeAliases = new LinkedHashMap<>();
+    private final Map<AstNode, Set<String>> callTypeVariables = new IdentityHashMap<>();
+
+    QinGenericCallValidator(Path file, Program program) {
+        this.file = file;
+        this.program = program;
+        for (var binding : QinEsmModuleBindings.fromProgram(program).imports()) {
+            if (binding.moduleSpecifier().startsWith("java:") && binding.kind() == QinEsmImportKind.NAMED) {
+                String owner = binding.moduleSpecifier().substring("java:".length()).split("@", 2)[0];
+                javaTypes.put(binding.localName(), owner + "." + binding.importedName());
+            }
+        }
+        for (AstNode statement : program.body()) {
+            AstNode declaration = declaration(statement);
+            if (declaration instanceof FunctionDeclaration function && function.id() != null) {
+                Signature signature = signature(function.typeParameters(), function.parameterMetadata());
+                if (signature != null) functions.put(function.id().name(), new Declaration(function, signature));
+            } else if (declaration instanceof ClassDeclaration type && type.id() != null) {
+                classes.put(type.id().name(), type);
+            } else if (declaration instanceof TSInterfaceDeclaration type) {
+                interfaces.put(type.id().name(), type);
+            } else if (declaration instanceof TSTypeAliasDeclaration alias && alias.typeParameters() == null) {
+                typeAliases.put(alias.id().name(), alias.typeAnnotation());
+            } else if (declaration instanceof VariableDeclaration variables && "const".equals(variables.kind())) {
+                for (var variable : variables.declarations()) {
+                    if (!(variable.id() instanceof Identifier name)) continue;
+                    Signature signature = switch (variable.init()) {
+                        case ArrowFunctionExpression arrow -> signature(arrow.typeParameters(), arrow.parameterMetadata());
+                        case FunctionExpression function -> signature(function.typeParameters(), function.parameterMetadata());
+                        case null, default -> null;
+                    };
+                    if (signature != null) functions.put(name.name(), new Declaration(variable, signature));
+                }
+            }
+        }
+    }
+
+    void validate(List<QinEsmDiagnostic> diagnostics) {
+        collectCallTypeVariables(program, Set.of());
+        functions.forEach((name, declaration) -> QinLexicalBindingScanner.forEachModuleBindingReference(
+                program, name, declaration.node(), node -> {
+                    if (node instanceof CallExpression call && names(call.callee(), name)) {
+                        check(name, declaration.signature(), call.typeParameters(), call.arguments(), call, diagnostics);
+                    }
+                }));
+        classes.forEach((name, declaration) -> {
+            Signature constructor = signature(declaration.typeParameters(),
+                    declaration.body().body().stream().filter(MethodDefinition.class::isInstance)
+                            .map(MethodDefinition.class::cast)
+                            .filter(method -> method.value() != null && names(method.key(), "constructor"))
+                            .findFirst().map(method -> method.value().parameterMetadata()).orElse(List.of()));
+            if (constructor == null && !hasGenericMethod(declaration)) return;
+            QinLexicalBindingScanner.forEachModuleBindingReference(program, name, declaration, node -> {
+                if (node instanceof NewExpression call && names(call.callee(), name) && constructor != null) {
+                    check(name, constructor, call.typeParameters(), call.arguments(), call, diagnostics);
+                } else if (node instanceof CallExpression call && call.callee() instanceof MemberExpression member) {
+                    boolean staticCall = names(member.object(), name);
+                    boolean instanceCall = member.object() instanceof NewExpression receiver && names(receiver.callee(), name);
+                    if (staticCall || instanceCall) checkMethod(declaration, member, staticCall, call, diagnostics);
+                }
+            });
+        });
+        for (AstNode statement : program.body()) {
+            if (!(declaration(statement) instanceof VariableDeclaration variables) || !"const".equals(variables.kind())) {
+                continue;
+            }
+            for (var variable : variables.declarations()) {
+                if (!(variable.id() instanceof Identifier name) || !(variable.init() instanceof NewExpression created)
+                        || !(unwrap(created.callee()) instanceof Identifier constructor)) continue;
+                ClassDeclaration owner = classes.get(constructor.name());
+                if (owner == null || !hasGenericMethod(owner)) continue;
+                QinLexicalBindingScanner.forEachModuleBindingReference(program, name.name(), variable, node -> {
+                    if (node instanceof CallExpression call && call.callee() instanceof MemberExpression member
+                            && names(member.object(), name.name())) checkMethod(owner, member, false, call, diagnostics);
+                });
+            }
+        }
+    }
+
+    private void collectCallTypeVariables(AstNode node, Set<String> inherited) {
+        AstNode typeParameters = switch (node) {
+            case FunctionDeclaration function -> function.typeParameters();
+            case FunctionExpression function -> function.typeParameters();
+            case ArrowFunctionExpression function -> function.typeParameters();
+            case ClassDeclaration type -> type.typeParameters();
+            default -> null;
+        };
+        Set<String> visible = inherited;
+        if (typeParameters instanceof TSTypeParameterDeclaration declaration) {
+            visible = new HashSet<>(inherited);
+            for (AstNode parameter : declaration.params()) {
+                if (parameter instanceof TSTypeParameter typeParameter) visible.add(typeParameter.name().name());
+            }
+        }
+        if (!visible.isEmpty() && (node instanceof CallExpression || node instanceof NewExpression)) {
+            callTypeVariables.put(node, visible);
+        }
+        for (AstNode child : QinLexicalBindingScanner.children(node)) collectCallTypeVariables(child, visible);
+    }
+
+    private boolean hasGenericMethod(ClassDeclaration type) {
+        return type.body().body().stream().anyMatch(member ->
+                member instanceof MethodDefinition method && method.value() != null && method.value().typeParameters() != null);
+    }
+
+    private void checkMethod(ClassDeclaration owner, MemberExpression member, boolean staticCall, CallExpression call,
+            List<QinEsmDiagnostic> diagnostics) {
+        if (member.computed() || !(member.property() instanceof Identifier name)) return;
+        for (AstNode entry : owner.body().body()) {
+            if (!(entry instanceof MethodDefinition method) || method.isStatic() != staticCall
+                    || !names(method.key(), name.name()) || method.value() == null) continue;
+            Signature signature = signature(method.value().typeParameters(), method.value().parameterMetadata());
+            if (signature != null) check(owner.id().name() + "." + name.name(), signature, call.typeParameters(),
+                    call.arguments(), call, diagnostics);
+            return;
+        }
+    }
+
+    private void check(String name, Signature signature, AstNode typeArguments, List<Expression> arguments, AstNode call,
+            List<QinEsmDiagnostic> diagnostics) {
+        List<AstNode> explicit = typeArguments instanceof TSTypeParameterInstantiation parameters
+                ? parameters.params() : List.of();
+        if (explicit.size() > signature.parameters().size()) {
+            report(call, "Too many type arguments for " + name, diagnostics);
+            return;
+        }
+        Map<String, String> bindings = new LinkedHashMap<>();
+        for (int i = 0; i < signature.parameters().size(); i++) {
+            TSTypeParameter parameter = signature.parameters().get(i);
+            String variable = parameter.name().name();
+            String bound = typeName(parameter.constraint(), bindings, new HashSet<>());
+            String supplied = i < explicit.size() ? explicitTypeName(explicit.get(i), call) : null;
+            String inferred = null;
+            for (int j = 0; j < Math.min(arguments.size(), signature.arguments().size()); j++) {
+                AstNode annotation = signature.arguments().get(j).typeAnnotation();
+                if (!(annotation instanceof TSTypeAnnotation wrapped)
+                        || !(wrapped.typeAnnotation() instanceof TSTypeReference ref)
+                        || !names(ref.typeName(), variable)) continue;
+                String actual = expressionType(arguments.get(j));
+                if (actual != null && bound != null && !assignable(actual, bound, new HashSet<>())) {
+                    report(arguments.get(j), actual + " does not satisfy bound " + bound + " of " + variable
+                            + " in " + name, diagnostics);
+                    return;
+                }
+                if (actual != null && supplied != null && !assignable(actual, supplied, new HashSet<>())) {
+                    report(arguments.get(j), actual + " is incompatible with type argument " + supplied
+                            + " of " + variable + " in " + name, diagnostics);
+                    return;
+                }
+                if (inferred == null) inferred = actual;
+            }
+            if (i >= explicit.size()) {
+                supplied = inferred != null ? inferred : typeName(parameter.defaultType(), bindings, new HashSet<>());
+            }
+            if (supplied != null && bound != null && !assignable(supplied, bound, new HashSet<>())) {
+                report(call, supplied + " does not satisfy bound " + bound + " of " + variable + " in " + name,
+                        diagnostics);
+                return;
+            }
+            if (supplied != null) bindings.put(variable, supplied);
+        }
+    }
+
+    private String explicitTypeName(AstNode argument, AstNode call) {
+        AstNode name = argument instanceof TSTypeReference reference ? reference.typeName() : argument;
+        if (name instanceof Identifier id && callTypeVariables.getOrDefault(call, Set.of()).contains(id.name())) {
+            return null;
+        }
+        return typeName(argument, Map.of(), new HashSet<>());
+    }
+
+    private String expressionType(Expression expression) {
+        AstNode node = unwrap(expression);
+        if (node instanceof NewExpression created && unwrap(created.callee()) instanceof Identifier name) {
+            return typeName(name, Map.of(), new HashSet<>());
+        }
+        if (!(node instanceof Literal literal)) return null;
+        return switch (literal.value()) {
+            case String ignored when literal.regex() == null -> "java.lang.String";
+            case Number ignored -> "java.lang.Double";
+            case Boolean ignored -> "java.lang.Boolean";
+            case null, default -> null;
+        };
+    }
+
+    private String typeName(AstNode node, Map<String, String> bindings, Set<String> aliases) {
+        if (node instanceof TSKeywordType keyword) {
+            return switch (keyword.keyword()) {
+                case "string" -> "java.lang.String";
+                case "number" -> "java.lang.Double";
+                case "boolean" -> "java.lang.Boolean";
+                case "object" -> "java.lang.Object";
+                default -> null;
+            };
+        }
+        if (node instanceof TSTypeReference reference) {
+            if (reference.typeParameters() != null) return null;
+            node = reference.typeName();
+        }
+        if (!(node instanceof Identifier id)) return null;
+        String name = id.name();
+        if (bindings.containsKey(name)) return bindings.get(name);
+        if (classes.containsKey(name) || interfaces.containsKey(name)) return name;
+        if (javaTypes.containsKey(name)) return javaTypes.get(name);
+        return aliases.add(name) ? typeName(typeAliases.get(name), bindings, aliases) : null;
+    }
+
+    private boolean assignable(String source, String target, Set<String> visited) {
+        if (Objects.equals(source, target) || "java.lang.Object".equals(target)) return true;
+        if (!visited.add(source)) return false;
+        ClassDeclaration local = classes.get(source);
+        if (local != null) {
+            String parent = typeName(local.superClass(), Map.of(), new HashSet<>());
+            if (parent != null && assignable(parent, target, visited)) return true;
+            for (AstNode implemented : local.implementsTypes()) {
+                String contract = typeName(implemented, Map.of(), new HashSet<>());
+                if (contract != null && assignable(contract, target, visited)) return true;
+            }
+            return false;
+        }
+        TSInterfaceDeclaration localInterface = interfaces.get(source);
+        if (localInterface != null) {
+            for (var ancestor : localInterface.extendsClause()) {
+                String parent = typeName(ancestor.expression(), Map.of(), new HashSet<>());
+                if (parent != null && assignable(parent, target, visited)) return true;
+            }
+            return false;
+        }
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (loader == null) loader = QinGenericCallValidator.class.getClassLoader();
+        try {
+            return Class.forName(target, false, loader).isAssignableFrom(Class.forName(source, false, loader));
+        } catch (ClassNotFoundException | LinkageError unresolved) {
+            return false;
+        }
+    }
+
+    private void report(AstNode node, String message, List<QinEsmDiagnostic> diagnostics) {
+        var start = node.location() == null ? null : node.location().start();
+        diagnostics.add(new QinEsmDiagnostic("QIN_GENERIC_BOUND", message, file,
+                start == null ? 1 : start.line(), start == null ? 1 : start.column()));
+    }
+
+    private Signature signature(AstNode typeParameters, List<FunctionParameter> arguments) {
+        if (!(typeParameters instanceof TSTypeParameterDeclaration declaration)) return null;
+        List<TSTypeParameter> params = declaration.params().stream().map(TSTypeParameter.class::cast).toList();
+        return params.isEmpty() ? null : new Signature(params, arguments);
+    }
+
+    private AstNode declaration(AstNode statement) {
+        return switch (statement) {
+            case ExportNamedDeclaration export -> export.declaration();
+            case ExportDefaultDeclaration export -> export.declaration();
+            default -> statement;
+        };
+    }
+
+    private boolean names(AstNode node, String name) {
+        return unwrap(node) instanceof Identifier id && name.equals(id.name());
+    }
+
+    private AstNode unwrap(AstNode node) {
+        while (node instanceof ParenthesizedExpression parentheses) node = parentheses.expression();
+        return node;
+    }
+
+    private record Signature(List<TSTypeParameter> parameters, List<FunctionParameter> arguments) {}
+    private record Declaration(AstNode node, Signature signature) {}
+}
