@@ -46,6 +46,10 @@ Qin 普通函数按同步调用规则执行。源码中的 `async` 函数、异�
 
 JVM 相等回归通过实际类文件验证相邻 Java `long` 的区分、可精确表示的浮点和整数比较、正负零和 `NaN`。字符串数字仍可参与有限的 `==`，布尔与数字之间无此转换。`Array.includes` 对数值沿用 Map/Set 的键规则。`long` 的排序和精确小数比较分别使用 Java `Long.compare` 和 `BigDecimal.compareTo`。
 
+## Object rest and numeric keys
+
+对象剩余形参支持普通、默认和计算键。已绑定的键从剩余对象中排除，未绑定的自有可枚举键按原顺序保留。null 输入先按空对象处理。JVM 对象字段、字典和浏览器对象都遵守这个规则。生成的浏览器代码对自定义 getter 只读取一次。数字键按 JavaScript 对象的字符串键规则访问，因此 1 和 1 的字符串形式指向同一成员。动态字典仍优先使用 Map。
+
 ## Static module execution
 
 `QinStaticModuleFormsSmokeTestMain` 通过 18 项验收，覆盖同行静态导入、默认导出、命名及别名导出、连续函数声明、默认函数、副作用模块执行，以及 JSON 默认/命名/命名空间导入、命名/default 再导出、export-all 和命名空间再导出。JSON source-bearing 声明支持 `with { type: "json" }`。成功样例通过正常构建入口生成真实 `.class`，加载并断言结果。
