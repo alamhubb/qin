@@ -29,8 +29,6 @@ public class JavaRunner {
             "-Xms16m",
             "-Xshare:off",
             "-XX:+UseSerialGC",
-            "-XX:+UnlockExperimentalVMOptions",
-            "-XX:-UseJVMCICompiler",
             "-XX:TieredStopAtLevel=1",
             "-Dfile.encoding=UTF-8",
             "-Dstdout.encoding=UTF-8",
