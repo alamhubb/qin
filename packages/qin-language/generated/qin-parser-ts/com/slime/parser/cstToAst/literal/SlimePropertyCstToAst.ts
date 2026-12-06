@@ -95,8 +95,6 @@ class com_slime_parser_cstToAst_literal_SlimePropertyCstToAst {
       }
     }
     if ((__qin_binary__("==", value, null) && shorthand && (__qin_java_implements(key, "com.slime.ast.Expression") && (expr = key, true)))) {
-      const __qin_pattern_expr = expr;
-      let expr: com_slime_ast_Expression = __qin_pattern_expr as any;
       value = expr;
     }
     if (__qin_binary__("==", key, null)) {

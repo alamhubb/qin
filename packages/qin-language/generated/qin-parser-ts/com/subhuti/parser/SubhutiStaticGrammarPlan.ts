@@ -813,18 +813,12 @@ class com_subhuti_parser_SubhutiStaticGrammarPlan {
       throw new __QinJavaLangIllegalStateException("planned decision did not compile a lookahead definition");
     }
     if ((__qin_instanceof__(definition, com_subhuti_parser_SubhutiLookaheadPlan$Ll1Definition) && (ll1 = definition, true))) {
-      const __qin_pattern_ll1 = ll1;
-      let ll1: com_subhuti_parser_SubhutiLookaheadPlan$Ll1Definition = __qin_pattern_ll1 as any;
       return new com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLookaheadDefinition(com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLookaheadKind.__qin_field_LL1, __QinJavaUtilList.of(ll1.lexerMode()), ll1.candidates(), com_subhuti_parser_SubhutiStaticGrammarPlan.integers(ll1.selectors()), null, null, null, null);
     }
     if ((__qin_instanceof__(definition, com_subhuti_parser_SubhutiLookaheadPlan$ValueAwareLl1Definition) && (ll1 = definition, true))) {
-      const __qin_pattern_ll1 = ll1;
-      let ll1: com_subhuti_parser_SubhutiLookaheadPlan$ValueAwareLl1Definition = __qin_pattern_ll1 as any;
       return new com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLookaheadDefinition(com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLookaheadKind.__qin_field_VALUE_AWARE_LL1, __QinJavaUtilList.of(ll1.lexerMode()), ll1.defaultCandidates(), com_subhuti_parser_SubhutiStaticGrammarPlan.integers(ll1.defaultSelectors()), ll1.valueCandidates(), ll1.valueSelectors(), null, null);
     }
     if ((__qin_instanceof__(definition, com_subhuti_parser_SubhutiLookaheadPlan$LlkDefinition) && (llk = definition, true))) {
-      const __qin_pattern_llk = llk;
-      let llk: com_subhuti_parser_SubhutiLookaheadPlan$LlkDefinition = __qin_pattern_llk as any;
       return new com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLookaheadDefinition(com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLookaheadKind.__qin_field_LLK, llk.lexerModes(), null, null, null, null, __QinJavaUtilArrays.stream(llk.nodes()).map(__qin_java_functional((node) => {
       return new com_subhuti_parser_SubhutiStaticGrammarPlan$CompiledLlkNodeDefinition(node.firstEdge(), node.edgeCount(), node.candidates(), node.terminalCandidates());
     })).toList(), __QinJavaUtilArrays.stream(llk.edges()).map(__qin_java_functional((edge) => {

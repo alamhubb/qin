@@ -22,35 +22,66 @@ public final class QinJavaAstJsBackendInstanceofPatternSmokeTestMain {
                         }
                         return true;
                     }
+
+                    int value() {
+                        return 5;
+                    }
+
+                    int guardedValue(Object obj) {
+                        if (!(obj instanceof MethodKey key)) {
+                            throw new IllegalArgumentException("Expected key");
+                        }
+                        return key.value();
+                    }
+
+                    int loopValue(Object obj) {
+                        int result = 0;
+                        while (obj instanceof MethodKey key) {
+                            result += key.value();
+                            obj = null;
+                        }
+                        return result;
+                    }
+                }
+
+                class Grammar {
+                    private static final int OFFSET = 7;
+                    private static int normalize(int value) { return value + OFFSET; }
+
+                    static class Key {
+                        private final int normalized;
+                        Key(int value) { normalized = normalize(value); }
+                        int value() { return normalized; }
+                        int offset() { return OFFSET; }
+                    }
                 }
                 """);
 
         String generated = new QinJsBackend().compileProgram(program);
-        require(generated.contains("let other = null;"),
-                "instanceof pattern variable declaration");
-        require(generated.contains(
-                "return __qin_pattern_value instanceof MethodKey && (other = __qin_pattern_value, true);"),
-                "valid instanceof pattern assignment expression");
         new QinParserFacade().parseSource(generated);
 
         Path root = Files.createTempDirectory("qin-java-ast-js-backend-instanceof-pattern-");
-        Files.writeString(root.resolve("qin.config.js"),
-                "export default { name: \"qin-java-ast-js-backend-instanceof-pattern\" };\n",
+        Path module = root.resolve("instanceof-pattern.mjs");
+        Files.writeString(module,
+                generated + """
+                        const key = new MethodKey();
+                        let rejection = false;
+                        try { key.guardedValue(null); } catch (error) { rejection = error.message === "Expected key"; }
+                        const result = [key.same(key), key.same(null), key.guardedValue(key), rejection,
+                            key.loopValue(key), key.loopValue(null)].join(":");
+                        if (result !== "true:false:5:true:5:0") throw new Error("Unexpected result " + result);
+                        const variant = new Grammar$Key(3);
+                        if (variant.value() !== 10 || variant.offset() !== 7) {
+                            throw new Error("Wrong enclosing static member in nested class");
+                        }
+                        """,
                 StandardCharsets.UTF_8);
-        Object result = new QinJsPackageRunner().runModuleSource(
-                root,
-                generated + "\nconst key = new MethodKey(); key.same(key) + \":\" + key.same(null);\n",
-                "java_ast_js_backend_instanceof_pattern");
-        if (!"true:false".equals(result)) {
-            throw new IllegalStateException("Expected instanceof pattern runtime result, got: " + result);
+        Process process = new ProcessBuilder("node", module.toString()).redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException("Generated pattern JavaScript failed:\n" + output);
         }
 
         System.out.println("QinJavaAstJsBackendInstanceofPatternSmokeTestMain OK");
-    }
-
-    private static void require(boolean condition, String label) {
-        if (!condition) {
-            throw new IllegalStateException("Expected " + label);
-        }
     }
 }

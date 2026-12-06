@@ -96,9 +96,14 @@ public final class QinParserFacadeUnifiedEntrySmokeTestMain {
     }
 
     private static void validatesNullishOperators() {
-        QinParser parser = new QinParser("const result = (a && b) ?? c;");
-        if (parser.Program() == null || parser.isParserFail()) {
-            throw new AssertionError("Parenthesized nullish/logical expressions should parse");
+        for (String expression : new String[]{
+                "(a && b) ?? c", "a ? b ?? c : d", "a || b ? c : d ?? e",
+                "(a ?? b) || c", "a ?? (b || c)"}) {
+            QinParser parser = new QinParser("const result = " + expression + ";");
+            if (parser.Program() == null || parser.isParserFail()) {
+                throw new AssertionError("Valid nullish/logical expression should parse: " + expression
+                        + " diagnostics=" + parser.getDiagnostics());
+            }
         }
         for (String expression : new String[]{"a && b ?? c", "a || b ?? c", "a ?? b && c", "a ?? b || c"}) {
             QinParser invalid = new QinParser("const result = " + expression + ";");

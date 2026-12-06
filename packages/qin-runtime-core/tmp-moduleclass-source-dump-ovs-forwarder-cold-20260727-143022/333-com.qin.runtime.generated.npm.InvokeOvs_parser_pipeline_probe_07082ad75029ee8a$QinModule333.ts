@@ -1,0 +1,271 @@
+// sourceFile: D:\project\qkyproject\qinall\qin\examples\ovs-cssts-demos\qin-ovs-cssts-generated-ts-slime-demo\.qin\runtime\npm-host\node_modules\slime-token\src\deprecated\SlimeJavascriptTokenType.ts
+// moduleIndex: 333
+// className: com.qin.runtime.generated.npm.InvokeOvs_parser_pipeline_probe_07082ad75029ee8a$QinModule333
+const __qesm_m333_e_SlimeJavascriptAssignmentOperatorTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptAssignmentOperatorTokenTypes");
+const __qesm_m333_e_SlimeJavascriptUpdateOperatorTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptUpdateOperatorTokenTypes");
+const __qesm_m333_e_SlimeJavascriptUnaryOperatorTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptUnaryOperatorTokenTypes");
+const __qesm_m333_e_SlimeJavascriptBinaryOperatorTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptBinaryOperatorTokenTypes");
+const __qesm_m333_e_SlimeJavascriptLogicalOperatorTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptLogicalOperatorTokenTypes");
+const __qesm_m333_e_SlimeJavascriptContextualKeywordTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptContextualKeywordTokenTypes");
+const __qesm_m333_e_SlimeJavascriptReservedWordTokenTypes = __qin_global__("__qesm_m333_e_SlimeJavascriptReservedWordTokenTypes");
+const __qesm_m333_e_SlimeJavascriptTokenType = __qin_global__("__qesm_m333_e_SlimeJavascriptTokenType");
+const SlimeJavascriptAssignmentOperatorTokenTypes = {
+    Assign: 'Assign',                                       // =
+    PlusAssign: 'PlusAssign',                               // +=
+    MinusAssign: 'MinusAssign',                             // -=
+    MultiplyAssign: 'MultiplyAssign',                       // *=
+    DivideAssign: 'DivideAssign',                           // /=
+    ModuloAssign: 'ModuloAssign',                           // %=
+    ExponentiationAssign: 'ExponentiationAssign',           // **=
+    LeftShiftAssign: 'LeftShiftAssign',                     // <<=
+    RightShiftAssign: 'RightShiftAssign',                   // >>=
+    UnsignedRightShiftAssign: 'UnsignedRightShiftAssign',   // >>>=
+    BitwiseAndAssign: 'BitwiseAndAssign',                   // &=
+    BitwiseOrAssign: 'BitwiseOrAssign',                     // |=
+    BitwiseXorAssign: 'BitwiseXorAssign',                   // ^=
+    LogicalAndAssign: 'LogicalAndAssign',                   // &&=
+    LogicalOrAssign: 'LogicalOrAssign',                     // ||=
+    NullishCoalescingAssign: 'NullishCoalescingAssign',     // ??=
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptAssignmentOperatorTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptAssignmentOperatorTokenTypes, SlimeJavascriptAssignmentOperatorTokenTypes);
+
+
+/**
+ * 更新运算符 Token 类型
+ * 对应: ++ --
+ */
+const SlimeJavascriptUpdateOperatorTokenTypes = {
+    Increment: 'Increment',   // ++
+    Decrement: 'Decrement',   // --
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptUpdateOperatorTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptUpdateOperatorTokenTypes, SlimeJavascriptUpdateOperatorTokenTypes);
+
+
+/**
+ * 一元运算符 Token 类型
+ * 对应: - + ! ~ typeof void delete
+ */
+const SlimeJavascriptUnaryOperatorTokenTypes = {
+    Minus: 'Minus',           // -
+    Plus: 'Plus',             // +
+    LogicalNot: 'LogicalNot', // !
+    BitwiseNot: 'BitwiseNot', // ~
+    Typeof: 'Typeof',         // typeof
+    Void: 'Void',             // void
+    Delete: 'Delete',         // delete
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptUnaryOperatorTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptUnaryOperatorTokenTypes, SlimeJavascriptUnaryOperatorTokenTypes);
+
+
+/**
+ * 二元运算符 Token 类型
+ * 对应: == != === !== < > <= >= << >> >>> + - * / % ** | ^ & in instanceof
+ */
+const SlimeJavascriptBinaryOperatorTokenTypes = {
+    // 相等运算符
+    Equal: 'Equal',                       // ==
+    NotEqual: 'NotEqual',                 // !=
+    StrictEqual: 'StrictEqual',           // ===
+    StrictNotEqual: 'StrictNotEqual',     // !==
+    // 关系运算符
+    Less: 'Less',                         // <
+    Greater: 'Greater',                   // >
+    LessEqual: 'LessEqual',               // <=
+    GreaterEqual: 'GreaterEqual',         // >=
+    // 移位运算符
+    LeftShift: 'LeftShift',               // <<
+    RightShift: 'RightShift',             // >>
+    UnsignedRightShift: 'UnsignedRightShift', // >>>
+    // 算术运算符
+    Plus: 'Plus',                         // +
+    Minus: 'Minus',                       // -
+    Asterisk: 'Asterisk',                 // *
+    Slash: 'Slash',                       // /
+    Modulo: 'Modulo',                     // %
+    Exponentiation: 'Exponentiation',     // **
+    // 位运算符
+    BitwiseOr: 'BitwiseOr',               // |
+    BitwiseXor: 'BitwiseXor',             // ^
+    BitwiseAnd: 'BitwiseAnd',             // &
+    // 关系关键字运算符
+    In: 'In',                             // in
+    Instanceof: 'Instanceof',             // instanceof
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptBinaryOperatorTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptBinaryOperatorTokenTypes, SlimeJavascriptBinaryOperatorTokenTypes);
+
+
+/**
+ * 逻辑运算符 Token 类型
+ * 对应: || && ??
+ */
+const SlimeJavascriptLogicalOperatorTokenTypes = {
+    LogicalOr: 'LogicalOr',               // ||
+    LogicalAnd: 'LogicalAnd',             // &&
+    NullishCoalescing: 'NullishCoalescing', // ??
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptLogicalOperatorTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptLogicalOperatorTokenTypes, SlimeJavascriptLogicalOperatorTokenTypes);
+
+
+/**
+ * 软关键字（Contextual Keywords）Token 类型
+ *
+ * 这些标识符在词法层是 IdentifierName，在特定语法位置作为关键字处理。
+ * 规范中没有作为 ReservedWord，可以作为变量名使用。
+ *
+ * 使用场景：
+ * - async: 异步函数声明 `async function`、异步方法、异步箭头函数
+ * - static: 类静态成员 `static method()` / `static field`
+ * - get: 访问器 `get prop()` (MethodDefinition)
+ * - set: 访问器 `set prop(v)` (MethodDefinition)
+ * - of: for-of 循环 `for (x of iterable)`
+ * - from: 模块导入导出 `import x from 'module'` / `export * from 'module'`
+ * - as: 模块重命名 `import { x as y }` / `export { x as y }`
+ * - target: 元属性 `new.target` (NewTarget)
+ * - meta: 元属性 `import.meta` (ImportMeta)
+ */
+const SlimeJavascriptContextualKeywordTokenTypes = {
+    // 注意：值必须使用小写，与实际源码中的写法一致
+    // consumeIdentifierValue() 会比较 token.tokenValue === value
+    Async: 'async',     // async function, async () =>
+    Static: 'static',   // static method(), static field
+    Let: 'let',         // let x = 1 (非严格模式下可作为标识符)
+    Get: 'get',         // get prop()
+    Set: 'set',         // set prop(v)
+    Of: 'of',           // for (x of iterable)
+    From: 'from',       // import/export from
+    As: 'as',           // import/export as
+    Target: 'target',   // new.target
+    Meta: 'meta',       // import.meta
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptContextualKeywordTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptContextualKeywordTokenTypes, SlimeJavascriptContextualKeywordTokenTypes);
+
+
+/**
+ * 保留字（Reserved Words）Token 类型
+ *
+ * 规范 A.1.7: ReservedWord :: one of
+ *   await break case catch class const continue debugger default
+ *   delete do else enum export extends false finally for function
+ *   if import in instanceof new null return super switch this
+ *   throw true try typeof var void while with yield
+ *
+ * 注意：
+ * - let 在 ES2025 规范中不是 ReservedWord，在非严格模式下可作为标识符
+ *   因此 let 被放在 SlimeJavascriptContextualKeywordTokenTypes 作为软关键字处理
+ * - delete, typeof, void, in, instanceof 同时也是运算符（已在运算符分组中定义）
+ */
+const SlimeJavascriptReservedWordTokenTypes = {
+    Await: 'Await',
+    Break: 'Break',
+    Case: 'Case',
+    Catch: 'Catch',
+    Class: 'Class',
+    Const: 'Const',
+    Continue: 'Continue',
+    Debugger: 'Debugger',
+    Default: 'Default',
+    Do: 'Do',
+    Else: 'Else',
+    Enum: 'Enum',
+    Export: 'Export',
+    Extends: 'Extends',
+    False: 'False',
+    Finally: 'Finally',
+    For: 'For',
+    Function: 'Function',
+    If: 'If',
+    Import: 'Import',
+    New: 'New',
+    NullLiteral: 'NullLiteral',  // 规范 A.1: NullLiteral :: null
+    Return: 'Return',
+    Super: 'Super',
+    Switch: 'Switch',
+    This: 'This',
+    Throw: 'Throw',
+    True: 'True',
+    Try: 'Try',
+    Var: 'Var',
+    While: 'While',
+    With: 'With',
+    Yield: 'Yield',
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptReservedWordTokenTypes = __qin_export_init__(__qesm_m333_e_SlimeJavascriptReservedWordTokenTypes, SlimeJavascriptReservedWordTokenTypes);
+
+
+// ============================================
+// Token 名称常量（与规范 A.1 词法规则名一致）
+// ============================================
+const SlimeJavascriptTokenType = {
+
+    // ============================================
+    // A.1.2 White Space
+    // ============================================
+    WhiteSpace: 'WhiteSpace',
+
+    // ============================================
+    // A.1.3 Line Terminators
+    // ============================================
+    LineTerminator: 'LineTerminator',
+
+    // ============================================
+    // A.1.4 Comments
+    // ============================================
+    HashbangComment: 'HashbangComment',
+    MultiLineComment: 'MultiLineComment',
+    SingleLineComment: 'SingleLineComment',
+    // B.1.1 HTML-like Comments (Web 兼容性扩展)
+    SingleLineHTMLOpenComment: 'SingleLineHTMLOpenComment',    // <!--
+    SingleLineHTMLCloseComment: 'SingleLineHTMLCloseComment',  // --> at line start
+
+    // ============================================
+    // A.1.5 Tokens (CommonToken)
+    // ============================================
+    IdentifierName: 'IdentifierName',
+    PrivateIdentifier: 'PrivateIdentifier',
+    NumericLiteral: 'NumericLiteral',
+    StringLiteral: 'StringLiteral',
+    NoSubstitutionTemplate: 'NoSubstitutionTemplate',
+    TemplateHead: 'TemplateHead',
+    TemplateMiddle: 'TemplateMiddle',
+    TemplateTail: 'TemplateTail',
+    RegularExpressionLiteral: 'RegularExpressionLiteral',
+
+    // ============================================
+    // A.1.6 Punctuators（非运算符部分）
+    // ============================================
+    Ellipsis: 'Ellipsis',                 // ...
+    Arrow: 'Arrow',                       // =>
+    OptionalChaining: 'OptionalChaining', // ?.
+    LBrace: 'LBrace',                     // {
+    RBrace: 'RBrace',                     // }
+    LParen: 'LParen',                     // (
+    RParen: 'RParen',                     // )
+    LBracket: 'LBracket',                 // [
+    RBracket: 'RBracket',                 // ]
+    Dot: 'Dot',                           // .
+    Semicolon: 'Semicolon',               // ;
+    Comma: 'Comma',                       // ,
+    Question: 'Question',                 // ?
+    Colon: 'Colon',                       // :
+
+    // ============================================
+    // A.1.7 Reserved Words（从分组常量引入）
+    // ============================================
+    ...SlimeJavascriptReservedWordTokenTypes,
+
+    // ============================================
+    // 运算符 Token（从分组常量引入）
+    // ============================================
+    ...SlimeJavascriptAssignmentOperatorTokenTypes,
+    ...SlimeJavascriptUpdateOperatorTokenTypes,
+    ...SlimeJavascriptUnaryOperatorTokenTypes,
+    ...SlimeJavascriptBinaryOperatorTokenTypes,
+    ...SlimeJavascriptLogicalOperatorTokenTypes,
+
+    // ============================================
+    // 软关键字（从分组常量引入）
+    // ============================================
+    ...SlimeJavascriptContextualKeywordTokenTypes,
+
+} as const;
+const __qesm_init___qesm_m333_e_SlimeJavascriptTokenType = __qin_export_init__(__qesm_m333_e_SlimeJavascriptTokenType, SlimeJavascriptTokenType);

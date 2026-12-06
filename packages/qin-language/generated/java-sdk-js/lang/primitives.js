@@ -85,10 +85,10 @@ for (const [name, bridge] of [
   ["doubleValue", (value) => __QinJavaLangNumber.doubleValue(value)],
   ["byteValue", (value) => __QinJavaLangNumber.byteValue(value)],
   ["shortValue", (value) => __QinJavaLangNumber.shortValue(value)]
-] as const) {
-  const numberPrototype = Number.prototype as any;
+]         ) {
+  const numberPrototype = Number.prototype       ;
   if (numberPrototype != null && typeof numberPrototype[name] !== "function") {
-    numberPrototype[name] = function(this: Number) {
+    numberPrototype[name] = function(            ) {
       return bridge(this.valueOf());
     };
   }

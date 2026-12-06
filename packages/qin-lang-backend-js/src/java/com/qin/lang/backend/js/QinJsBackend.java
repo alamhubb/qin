@@ -697,11 +697,13 @@ public class QinJsBackend implements QinIrCodeBackend {
             return;
         }
         if (expression instanceof QinIrJavaNewExpression javaNewExpression) {
-            emitJavaRuntimeAlias(
-                    js,
-                    javaNewExpression.classLocalName(),
-                    javaNewExpression.ownerBinaryName(),
-                    javaAliases);
+            if (!"java.lang.Object".equals(javaNewExpression.ownerBinaryName())) {
+                emitJavaRuntimeAlias(
+                        js,
+                        javaNewExpression.classLocalName(),
+                        javaNewExpression.ownerBinaryName(),
+                        javaAliases);
+            }
             for (QinIrExpression argument : javaNewExpression.arguments()) {
                 emitJavaRuntimeAliasesForExpression(js, argument, javaAliases);
             }
@@ -2995,6 +2997,19 @@ public class QinJsBackend implements QinIrCodeBackend {
                     this.__items = next;
                     return previous;
                   }
+                  removeIf(predicate) {
+                    if (predicate == null) throw new TypeError("Missing list predicate");
+                    const items = this.__items;
+                    const keep = [];
+                    for (const item of items) {
+                      if (!(typeof predicate === "function" ? predicate(item) : predicate.test(item))) {
+                        keep.push(item);
+                      }
+                    }
+                    if (keep.length === items.length) return false;
+                    this.__items = keep;
+                    return true;
+                  }
                   size() {
                     return this.__items.length;
                   }
@@ -3046,6 +3061,13 @@ public class QinJsBackend implements QinIrCodeBackend {
                   }
                   toArray() {
                     return this.__items.slice();
+                  }
+                  forEach(action) {
+                    if (action == null) throw new TypeError("Missing list consumer");
+                    for (const item of this.__items) {
+                      if (typeof action === "function") action(item);
+                      else action.accept(item);
+                    }
                   }
                   stream() {
                     return new __QinJavaUtilStream(this.__items);
@@ -5707,6 +5729,12 @@ public class QinJsBackend implements QinIrCodeBackend {
                         case "*": return left * right;
                         case "/": return left / right;
                         case "%": return left % right;
+                        case "|": return left | right;
+                        case "&": return left & right;
+                        case "^": return left ^ right;
+                        case "<<": return left << right;
+                        case ">>": return left >> right;
+                        case ">>>": return left >>> right;
                         case "==": return left == right;
                         case "!=": return left != right;
                         case "===": return left === right;
@@ -6403,11 +6431,18 @@ public class QinJsBackend implements QinIrCodeBackend {
             emitJavaInterfaceMetadata(js, classDeclaration);
             emitJavaClassSimpleNameAlias(js, classDeclaration, simpleNameCounts);
         }
+        List<QinIrClassDeclaration> simpleEnums = classDeclarations.stream()
+                .filter(this::isEnumWithOnlyDefaultConstants)
+                .toList();
+        // A static initializer can read an enum constant declared later in the same module.
+        emitJavaEnumStaticValues(js, simpleEnums);
         for (QinIrClassDeclaration classDeclaration : classDeclarations) {
             emitStaticFieldInitializers(js, classDeclaration);
             emitStaticInitializers(js, classDeclaration);
         }
-        emitJavaEnumStaticValues(js, classDeclarations);
+        emitJavaEnumStaticValues(js, classDeclarations.stream()
+                .filter(declaration -> !isEnumWithOnlyDefaultConstants(declaration))
+                .toList());
         if (!classDeclarations.isEmpty()) {
             js.append("\n");
         }
@@ -6761,6 +6796,16 @@ public class QinJsBackend implements QinIrCodeBackend {
     private boolean isJavaEnumClass(QinIrClassDeclaration classDeclaration) {
         return classDeclaration.superType() != null
                 && "java.lang.Enum".equals(classDeclaration.superType().binaryName());
+    }
+
+    private boolean isEnumWithOnlyDefaultConstants(QinIrClassDeclaration declaration) {
+        return isJavaEnumClass(declaration) && declaration.staticInitializers().isEmpty()
+                && explicitConstructors(declaration).isEmpty()
+                && declaration.fields().stream().allMatch(field -> isJavaEnumConstant(declaration, field)
+                        && (field.initializer() == null
+                            || field.initializer() instanceof QinIrJavaNewExpression initializer
+                                && initializer.ownerBinaryName().equals(declaration.binaryName())
+                                && initializer.arguments().isEmpty()));
     }
 
     private boolean isJavaEnumConstant(QinIrClassDeclaration classDeclaration, QinIrFieldDeclaration field) {
@@ -7965,6 +8010,10 @@ public class QinJsBackend implements QinIrCodeBackend {
         for (Map.Entry<String, QinIrTypeRef> patternVariable : patternVariables.entrySet()) {
             String variableName = patternVariable.getKey();
             js.append(indent).append("let ").append(declareBindingName(variableName));
+            if (!emitTypeAnnotations()) {
+                js.append(" = null;\n");
+                continue;
+            }
             QinIrTypeRef type = patternVariable.getValue();
             String javaPatternTypeName = javaPatternVariableTypeName(type);
             if (javaPatternTypeName != null) {
@@ -8053,30 +8102,40 @@ public class QinJsBackend implements QinIrCodeBackend {
         }
     }
 
-    private void emitPositivePatternVariableShadows(
+    private void emitIfConsequent(
             StringBuilder js,
-            QinIrExpression test,
+            QinIrIfStatement statement,
             String indent) {
         Map<String, QinIrTypeRef> branchPatterns = new LinkedHashMap<>();
-        collectBranchTruePatternVariables(test, branchPatterns);
+        collectBranchTruePatternVariables(statement.test(), branchPatterns);
+        branchPatterns.values().removeIf(type -> type == null || type.kind() != QinIrTypeKind.CLASS
+                || Object.class.getName().equals(type.binaryName()));
+        if (branchPatterns.isEmpty()) {
+            emitStatements(js, statement.consequent(), indent);
+            return;
+        }
+        // Capture the condition binding outside the block that redeclares its name.
+        for (String name : branchPatterns.keySet()) {
+            String bindingName = declareBindingName(name);
+            js.append(indent).append("const __qin_pattern_").append(bindingName)
+                    .append(" = ").append(bindingName).append(";\n");
+        }
+        js.append(indent).append("{\n");
+        String bodyIndent = indent + "  ";
         for (Map.Entry<String, QinIrTypeRef> entry : branchPatterns.entrySet()) {
             QinIrTypeRef type = entry.getValue();
-            if (type == null || type.kind() != QinIrTypeKind.CLASS
-                    || Object.class.getName().equals(type.binaryName())) {
-                continue;
-            }
             String bindingName = declareBindingName(entry.getKey());
-            String tempName = "__qin_pattern_" + bindingName;
-            js.append(indent).append("const ").append(tempName).append(" = ").append(bindingName).append(";\n");
-            js.append(indent).append("let ").append(bindingName);
+            js.append(bodyIndent).append("let ").append(bindingName);
             String javaPatternTypeName = javaPatternVariableTypeName(type);
             if (javaPatternTypeName != null) {
                 js.append(": ").append(javaPatternTypeName);
             } else {
                 emitTypeAnnotation(js, type);
             }
-            js.append(" = ").append(tempName).append(" as any;\n");
+            js.append(" = __qin_pattern_").append(bindingName).append(" as any;\n");
         }
+        emitStatements(js, statement.consequent(), bodyIndent);
+        js.append(indent).append("}\n");
     }
 
     private void collectBranchTruePatternVariables(
@@ -8325,8 +8384,7 @@ public class QinJsBackend implements QinIrCodeBackend {
             js.append(indent).append("if (");
             emitExpression(js, ifStatement.test());
             js.append(") {\n");
-            emitPositivePatternVariableShadows(js, ifStatement.test(), indent + "  ");
-            emitStatements(js, ifStatement.consequent(), indent + "  ");
+            emitIfConsequent(js, ifStatement, indent + "  ");
             if (ifStatement.alternate().isEmpty()) {
                 js.append(indent).append("}\n");
             } else {
@@ -9141,6 +9199,13 @@ public class QinJsBackend implements QinIrCodeBackend {
             return;
         }
         if (expression instanceof QinIrJavaNewExpression javaNewExpression) {
+            if ("java.lang.Object".equals(javaNewExpression.ownerBinaryName())) {
+                if (!javaNewExpression.arguments().isEmpty()) {
+                    throw new IllegalArgumentException("java.lang.Object constructor takes no arguments");
+                }
+                js.append("({})");
+                return;
+            }
             ensureSupportedJavaOwner(javaNewExpression.ownerBinaryName());
             js.append("new ")
                     .append(javaOwnerReference(

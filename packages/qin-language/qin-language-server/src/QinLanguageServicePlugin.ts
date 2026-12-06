@@ -1,10 +1,12 @@
 import type { LanguageServicePlugin } from '@volar/language-service'
+import { readCstChildren, readCstName, readCstValue, readTokenStart, readTokenEnd } from './QinCst'
 import path from 'node:path'
 import ts from 'typescript'
 import {
   type CodeAction,
   CodeActionKind,
   type CodeActionContext,
+  CompletionItemKind,
   DiagnosticSeverity,
   type DocumentLink,
   type DocumentSymbol,
@@ -22,6 +24,8 @@ import type { TextDocument } from 'vscode-languageserver-textdocument'
 import { URI } from 'vscode-uri'
 import { parseGeneratedQinSource, probeGeneratedQinParser, type QinGeneratedParserProbeResult } from './QinGeneratedParserProbe'
 import { provideSourceDocumentSymbols } from './SourceDocumentSymbols'
+import { completeGlobalPackageVersions } from './QinGlobalPackageVersions'
+import { collectModuleSpecifiers, javaImportVersionRanges, type SourceModuleSpecifierInfo } from './QinModuleSpecifiers'
 
 export const QinLanguageServicePlugin: LanguageServicePlugin = {
   name: 'qin-generated-parser-diagnostics',
@@ -33,6 +37,7 @@ export const QinLanguageServicePlugin: LanguageServicePlugin = {
     codeActionProvider: {
       codeActionKinds: [CodeActionKind.QuickFix],
     },
+    completionProvider: { triggerCharacters: ['}', ' ', '@', '-', '+', '.'] },
     documentLinkProvider: {},
     documentSymbolProvider: true,
     foldingRangeProvider: true,
@@ -45,6 +50,33 @@ export const QinLanguageServicePlugin: LanguageServicePlugin = {
   create(context) {
     const workspaceSymbols = new Map<string, WorkspaceSymbol[]>()
     return {
+      async provideCompletionItems(document, position) {
+        if (!isQinDocument(document)) return
+        const source = document.getText()
+        const cursor = document.offsetAt(position)
+        const version = javaImportVersionRanges(source).find(range => range.start <= cursor && cursor <= range.end)
+        if (version) {
+          const prefix = source.slice(version.start, cursor)
+          return completeGlobalPackageVersions(version.packageName, version.namedImports, prefix,
+            createRange(document, version.start, version.end))
+        }
+        const parsed = parseGeneratedQinSource(source, { mode: 'editor' })
+        const expected = parsed.diagnostics?.find(item => item.expected
+          && item.offset <= cursor && cursor <= item.offset + item.length
+          && item.expected.startsWith(source.slice(item.offset, cursor)))
+        if (!expected?.expected) return
+        return {
+          isIncomplete: false,
+          items: [{
+            label: expected.expected,
+            kind: CompletionItemKind.Keyword,
+            textEdit: {
+              range: createRange(document, expected.offset, expected.offset + expected.length),
+              newText: expected.expected,
+            },
+          }],
+        }
+      },
       provideDocumentSymbols(document: TextDocument) {
         if (!isQinDocument(document)) {
           return
@@ -112,7 +144,7 @@ export const QinLanguageServicePlugin: LanguageServicePlugin = {
         const result = probeGeneratedQinParser(document.getText(), { mode: 'editor' })
         const sourceUri = readSourceDocumentUri(context, document.uri)
         return [
-          ...createQinParserDiagnostics(result),
+          ...createQinParserDiagnostics(result, document),
           ...createQinImportPolicyDiagnostics(document, sourceUri),
         ]
       },
@@ -235,17 +267,21 @@ function isQinDocument(document: TextDocument): boolean {
   return document.languageId === 'qin'
 }
 
-export function createQinParserDiagnostics(result: QinGeneratedParserProbeResult) {
+export function createQinParserDiagnostics(result: QinGeneratedParserProbeResult, document?: TextDocument) {
   const diagnostics = result.available
     ? result.diagnostics ?? (result.ok ? [] : [{
       message: result.error ?? 'Qin parser error',
       line: 0,
       column: 0,
+      offset: 0,
+      length: 0,
     }])
     : [{
-      message: 'Generated Qin parser package is not available',
+      message: result.error ?? 'Java Qin parser is not available',
       line: 0,
       column: 0,
+      offset: 0,
+      length: 0,
     }]
   if (result.ok && diagnostics.length === 0) {
     return []
@@ -258,10 +294,7 @@ export function createQinParserDiagnostics(result: QinGeneratedParserProbeResult
     return {
       range: {
         start: position,
-        end: {
-          line: position.line,
-          character: position.character + 1,
-        },
+        end: document?.positionAt(diagnostic.offset + diagnostic.length) ?? position,
       },
       severity: DiagnosticSeverity.Error,
       source: 'qin-parser',
@@ -321,47 +354,12 @@ function readSourceDocumentUri(context: Parameters<LanguageServicePlugin['create
 
 function provideSourceDocumentLinks(document: TextDocument, sourceUri: string): DocumentLink[] {
   const source = document.getText()
-  return collectModuleSpecifierLinks(source)
+  return collectModuleSpecifiers(source)
     .filter(item => isLocalModuleSpecifier(item.text))
     .map(item => ({
       range: createRange(document, item.start, item.end),
       target: resolveLocalModuleTarget(sourceUri, item.text),
     }))
-}
-
-interface SourceModuleSpecifierInfo {
-  text: string
-  start: number
-  end: number
-}
-
-function collectModuleSpecifierLinks(source: string): SourceModuleSpecifierInfo[] {
-  const sourceFile = ts.createSourceFile('source.qin', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-  const links: SourceModuleSpecifierInfo[] = []
-  const visit = (node: ts.Node): void => {
-    const moduleSpecifier = readModuleSpecifier(node)
-    if (moduleSpecifier) {
-      links.push({
-        text: moduleSpecifier.text,
-        start: moduleSpecifier.getStart(sourceFile) + 1,
-        end: moduleSpecifier.getEnd() - 1,
-      })
-    }
-    ts.forEachChild(node, visit)
-  }
-  ts.forEachChild(sourceFile, visit)
-  return links
-}
-
-function readModuleSpecifier(node: ts.Node): ts.StringLiteralLike | undefined {
-  if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && isStringLiteralLike(node.moduleSpecifier)) {
-    return node.moduleSpecifier
-  }
-  return undefined
-}
-
-function isStringLiteralLike(node: ts.Node): node is ts.StringLiteralLike {
-  return node.kind === ts.SyntaxKind.StringLiteral || node.kind === ts.SyntaxKind.NoSubstitutionTemplateLiteral
 }
 
 function isLocalModuleSpecifier(specifier: string): boolean {
@@ -440,7 +438,7 @@ function collectImportPolicyIssues(document: TextDocument, sourceUri: string): I
     return []
   }
   const issues: ImportPolicyIssue[] = []
-  for (const specifier of collectModuleSpecifierLinks(document.getText())) {
+  for (const specifier of collectModuleSpecifiers(document.getText())) {
     if (isJavaModuleSpecifier(specifier.text)) {
       const code = zone === 'app' ? 'QIN1001' : 'QIN1002'
       const zoneName = zone === 'app' ? 'app' : 'shared'
@@ -735,54 +733,6 @@ function walkCst(cst: unknown, visit: (node: unknown) => void): void {
   for (const child of readCstChildren(cst)) {
     walkCst(child, visit)
   }
-}
-
-function readCstChildren(cst: unknown): unknown[] {
-  const children = callMethod(cst, 'getChildren') ?? (cst as { __qin_field_children?: unknown }).__qin_field_children
-  if (!children) {
-    return []
-  }
-  if (Array.isArray(children)) {
-    return children
-  }
-  if (typeof (children as { [Symbol.iterator]?: unknown })[Symbol.iterator] === 'function') {
-    return Array.from(children as Iterable<unknown>)
-  }
-  return []
-}
-
-function readCstName(cst: unknown): string | undefined {
-  const value = callMethod(cst, 'getName') ?? (cst as { __qin_field_name?: unknown }).__qin_field_name
-  return value == null ? undefined : String(value)
-}
-
-function readCstValue(cst: unknown): string | undefined {
-  const value = callMethod(cst, 'getValue') ?? (cst as { __qin_field_value?: unknown }).__qin_field_value
-  return value == null ? undefined : String(value)
-}
-
-function readTokenStart(cst: unknown): number {
-  return readTokenPosition(cst, 'getStart', '__qin_field_start')
-}
-
-function readTokenEnd(cst: unknown): number {
-  return readTokenPosition(cst, 'getEnd', '__qin_field_end')
-}
-
-function readTokenPosition(cst: unknown, methodName: string, fieldName: string): number {
-  const loc = callMethod(cst, 'getLoc') ?? callMethod(cst, 'getLocation') ?? (cst as { __qin_field_loc?: unknown }).__qin_field_loc
-  const position = callMethod(loc, methodName) ?? (loc as Record<string, unknown> | undefined)?.[fieldName]
-  const index = callMethod(position, 'getIndex') ?? callMethod(position, 'index') ?? (position as { __qin_field_index?: unknown } | undefined)?.__qin_field_index
-  const value = Number(index)
-  return Number.isFinite(value) ? value : -1
-}
-
-function callMethod(value: unknown, methodName: string): unknown {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const method = (value as Record<string, unknown>)[methodName]
-  return typeof method === 'function' ? method.call(value) : undefined
 }
 
 function isValidRange(start: number, end: number, sourceLength: number): boolean {

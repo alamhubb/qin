@@ -22,6 +22,7 @@ final class OvsSourceScopes {
         HTML_TAG("ovsjs", "$OvsHtmlTag", "__qinOvsHtmlTag"),
         COMPONENT("ovsjs", "defineOvsComponent", "__qinOvsDefineComponent"),
         REACTIVE("ovsjs", "defineReactiveExpression", "__qinOvsReactiveExpression"),
+        DECORATE("ovsjs", "$qinDecorateExport", "__qinOvsDecorateExport"),
         CSSTS("cssts-ts", "cssts", "__qinCssts"),
         ATOM("virtual:csstsAtom", "csstsAtom", "__qinCsstsAtom");
 

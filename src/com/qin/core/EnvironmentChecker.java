@@ -50,6 +50,19 @@ public class EnvironmentChecker {
             return true;
         }
 
+        if (isWindows) {
+            String profile = System.getenv("USERPROFILE");
+            if (profile != null && !profile.isBlank()) {
+                Path scoopJar = Path.of(profile, "scoop", "apps", "coursier", "current", "coursier.jar");
+                if (Files.isRegularFile(scoopJar)
+                        && runCommand(DependencyResolver.coursierCommand(scoopJar.toString(), "version")
+                                .toArray(String[]::new))) {
+                    detectedCoursierCommand = scoopJar.toString();
+                    return true;
+                }
+            }
+        }
+
         if (Files.exists(Paths.get(scoopCoursierPath)) && runCommand(scoopCoursierPath, "--version")) {
             detectedCoursierCommand = scoopCoursierPath;
             return true;

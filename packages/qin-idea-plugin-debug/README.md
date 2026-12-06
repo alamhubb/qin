@@ -63,6 +63,8 @@ IntelliJ IDEA 插件，为 Qin 项目提供完整的 IDE 支持。
 
 ### 手动操作
 
+在编辑器或项目树中右键单个 `.qin` 文件，选择 **Qin Run**。IDEA 保存文件后调用支持 `qin run-file` 的 Qin CLI，并在 **Run** 窗口显示输出。CLI 从项目附近的 `qin.bat` 或系统 `PATH` 查找。
+
 通过 **View → Tool Windows → Qin** 打开工具窗口：
 - **Sync**: 重新解析依赖
 - **Compile**: 编译项目
@@ -186,7 +188,7 @@ IntelliJ IDEA 插件，为 Qin 项目提供完整的 IDE 支持。
 - 使用 IntelliJ Platform SDK
 - 内嵌 BSP (Build Server Protocol) 逻辑
 - 与 qin-cli 共享常量和配置解析
-- Java 21 字节码兼容（用 Java 25 编译，`--release 21`）
+- IntelliJ IDEA 2026.3.0.1（平台构建号 263.7307.353），使用 Java 25 工具链和字节码
 
 ## 相关项目
 

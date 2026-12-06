@@ -164,8 +164,9 @@ public final class QinLspWorkspaceInventorySmokeTestMain {
                         + languageServer.sourceExtension());
         require(".ts".equals(languageServer.serviceExtension()),
                 project.id() + " languageServer.serviceExtension must be .ts");
-        require("@qin/generated-qin-parser-ts".equals(languageServer.generatedParserTarget()),
-                project.id() + " languageServer.generatedParserTarget must be @qin/generated-qin-parser-ts");
+        String parserTarget = "qin".equals(project.languageId()) ? "JAVA_CHEVROTAIN" : "@qin/generated-qin-parser-ts";
+        require(parserTarget.equals(languageServer.generatedParserTarget()),
+                project.id() + " languageServer.generatedParserTarget must be " + parserTarget);
         if ("qin".equals(project.languageId())) {
             require("com.qin:qin-parser".equals(languageServer.parserPackage()),
                     project.id() + " languageServer.parserPackage must be com.qin:qin-parser");

@@ -33,7 +33,14 @@ final class QinLspLanguageRegistry {
     }
 
     static QinLspLanguage load(Path workspaceRoot, Path projectRelativePath) {
-        Path projectRoot = workspaceRoot.resolve(projectRelativePath).normalize();
+        return loadConfig(workspaceRoot.resolve(projectRelativePath).normalize(), projectRelativePath);
+    }
+
+    static QinLspLanguage loadInstalledQin(Path runtimeRoot) {
+        return loadConfig(runtimeRoot, Path.of(""));
+    }
+
+    private static QinLspLanguage loadConfig(Path projectRoot, Path projectRelativePath) {
         try {
             QinConfig config = new ConfigLoader(projectRoot.toString()).load();
             LanguageConfig language = config.language();
@@ -91,6 +98,14 @@ final class QinLspLanguageRegistry {
     }
 
     static Path resolveWorkspaceRoot(Path projectBasePath) {
+        Path root = findWorkspaceRoot(projectBasePath);
+        if (root == null) {
+            throw new IllegalStateException("Cannot find qinall workspace root from " + projectBasePath);
+        }
+        return root;
+    }
+
+    static Path findWorkspaceRoot(Path projectBasePath) {
         Path configuredWorkspaceRoot = configuredWorkspaceRoot();
         if (configuredWorkspaceRoot != null) {
             if (!isWorkspaceRoot(configuredWorkspaceRoot)) {
@@ -100,7 +115,7 @@ final class QinLspLanguageRegistry {
             return configuredWorkspaceRoot;
         }
 
-        Path current = projectBasePath.toAbsolutePath().normalize();
+        Path current = projectBasePath == null ? null : projectBasePath.toAbsolutePath().normalize();
         while (current != null) {
             if (isWorkspaceRoot(current)) {
                 return current;
@@ -108,7 +123,7 @@ final class QinLspLanguageRegistry {
             current = current.getParent();
         }
 
-        throw new IllegalStateException("Cannot find qinall workspace root from " + projectBasePath);
+        return null;
     }
 
     private static Path configuredWorkspaceRoot() {

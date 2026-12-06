@@ -1,0 +1,27 @@
+// sourceFile: D:\project\qkyproject\qinall\qin\examples\ovs-cssts-demos\qin-ovs-cssts-generated-ts-slime-demo\.qin\runtime\npm-host\node_modules\slime-ast\src\index.ts
+// moduleIndex: 330
+// className: com.qin.runtime.generated.npm.InvokeOvs_parser_pipeline_probe_7166943f153c4606$QinModule330
+const __qesm_m319_e_SlimeJavascriptAstTypeName = __qin_global__("__qesm_m319_e_SlimeJavascriptAstTypeName");
+const __qesm_m323_e_SlimeJavascriptProgramSourceType = __qin_global__("__qesm_m323_e_SlimeJavascriptProgramSourceType");
+const __qesm_m324_e_default = __qin_global__("__qesm_m324_e_default");
+const __qesm_m325_e_default = __qin_global__("__qesm_m325_e_default");
+const __qesm_m326_e_SlimeAstTypeName = __qin_global__("__qesm_m326_e_SlimeAstTypeName");
+const __qesm_m327_e_default = __qin_global__("__qesm_m327_e_default");
+const __qesm_m328_e_default = __qin_global__("__qesm_m328_e_default");
+const __qesm_m329_e_SlimeProgramSourceType = __qin_global__("__qesm_m329_e_SlimeProgramSourceType");
+const __qesm_m330_e_SlimeJavascriptCreateUtils = __qin_global__("__qesm_m330_e_SlimeJavascriptCreateUtils");
+const __qesm_m330_e_SlimeJavascriptTokenCreateUtils = __qin_global__("__qesm_m330_e_SlimeJavascriptTokenCreateUtils");
+const __qesm_m330_e_SlimeAstCreateUtils = __qin_global__("__qesm_m330_e_SlimeAstCreateUtils");
+const __qesm_m330_e_SlimeTokenCreateUtils = __qin_global__("__qesm_m330_e_SlimeTokenCreateUtils");
+const __qesm_m330_e_SlimeJavascriptProgramSourceType = __qin_global__("__qesm_m330_e_SlimeJavascriptProgramSourceType");
+const __qesm_m330_e_SlimeJavascriptAstTypeName = __qin_global__("__qesm_m330_e_SlimeJavascriptAstTypeName");
+const __qesm_m330_e_SlimeProgramSourceType = __qin_global__("__qesm_m330_e_SlimeProgramSourceType");
+const __qesm_m330_e_SlimeAstTypeName = __qin_global__("__qesm_m330_e_SlimeAstTypeName");
+const __qesm_init___qesm_m330_e_SlimeJavascriptCreateUtils = __qin_export_init__(__qesm_m330_e_SlimeJavascriptCreateUtils, __qin_export_get__(__qesm_m325_e_default));
+const __qesm_init___qesm_m330_e_SlimeJavascriptTokenCreateUtils = __qin_export_init__(__qesm_m330_e_SlimeJavascriptTokenCreateUtils, __qin_export_get__(__qesm_m324_e_default));
+const __qesm_init___qesm_m330_e_SlimeAstCreateUtils = __qin_export_init__(__qesm_m330_e_SlimeAstCreateUtils, __qin_export_get__(__qesm_m327_e_default));
+const __qesm_init___qesm_m330_e_SlimeTokenCreateUtils = __qin_export_init__(__qesm_m330_e_SlimeTokenCreateUtils, __qin_export_get__(__qesm_m328_e_default));
+const __qesm_init___qesm_m330_e_SlimeJavascriptProgramSourceType = __qin_export_init__(__qesm_m330_e_SlimeJavascriptProgramSourceType, __qin_export_get__(__qesm_m323_e_SlimeJavascriptProgramSourceType));
+const __qesm_init___qesm_m330_e_SlimeJavascriptAstTypeName = __qin_export_init__(__qesm_m330_e_SlimeJavascriptAstTypeName, __qin_export_get__(__qesm_m319_e_SlimeJavascriptAstTypeName));
+const __qesm_init___qesm_m330_e_SlimeProgramSourceType = __qin_export_init__(__qesm_m330_e_SlimeProgramSourceType, __qin_export_get__(__qesm_m329_e_SlimeProgramSourceType));
+const __qesm_init___qesm_m330_e_SlimeAstTypeName = __qin_export_init__(__qesm_m330_e_SlimeAstTypeName, __qin_export_get__(__qesm_m326_e_SlimeAstTypeName));

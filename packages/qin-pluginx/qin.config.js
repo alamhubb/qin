@@ -7,7 +7,9 @@ export default {
         { id: "central", url: "https://repo.maven.apache.org/maven2" }
     ],
     dependencies: {
-        "io.pluginx:pluginx-core": "0.1.0-SNAPSHOT"
+        "io.pluginx:pluginx-core": "0.1.0-SNAPSHOT",
+        "com.qin:qin-runtime-core": "0.1.0",
+        "com.qin:qin-web": "0.1.0"
     },
     java: {
         version: "25",

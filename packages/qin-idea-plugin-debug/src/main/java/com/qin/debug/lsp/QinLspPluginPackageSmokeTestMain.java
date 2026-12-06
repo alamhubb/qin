@@ -21,6 +21,9 @@ public final class QinLspPluginPackageSmokeTestMain {
             "serviceImplementation");
 
     private static final Set<String> REQUIRED_CLASSES = Set.of(
+            "com/qin/cli/QinGlobalPackages.class",
+            "com/qin/debug/lsp/QinGlobalLibraryRootsProvider.class",
+            "com/qin/debug/run/QinRunFileAction.class",
             "com/qin/debug/lsp/QinLspFileType.class",
             "com/qin/debug/lsp/QinLanguage.class",
             "com/qin/debug/lsp/QinFileElementType.class",
@@ -63,6 +66,8 @@ public final class QinLspPluginPackageSmokeTestMain {
             "com/qin/debug/lsp/QinImportAliasReferenceContributor.class",
             "com/qin/debug/lsp/QinJavaImportTable.class",
             "com/qin/debug/lsp/QinJavaReference.class",
+            "com/qin/debug/lsp/QinJpaColumnReference.class",
+            "com/qin/semantic/QinJpaProperties.class",
             "com/qin/debug/lsp/QinJavaReferenceContributor.class",
             "com/qin/debug/lsp/QinModuleSpecifierFacts.class",
             "com/qin/debug/lsp/QinModuleImportTable.class",
@@ -131,6 +136,13 @@ public final class QinLspPluginPackageSmokeTestMain {
                     .filter(entry -> fileName(entry.getName()).startsWith("qin-idea-plugin-debug"))
                     .findFirst()
                     .orElseThrow(() -> new IllegalStateException("Plugin jar not found in " + zip));
+
+            String runtime = pluginJarEntry.getName().split("/", 2)[0] + "/qin-lsp/";
+            for (String file : Set.of("qin.config.js", "qin-parser.jar", "dist/language-server.cjs",
+                    "dist/qin-parser-worker.cjs", "typescript/lib/typescript.js", "typescript/lib/lib.esnext.d.ts")) {
+                ZipEntry entry = distribution.getEntry(runtime + file);
+                require(entry != null && entry.getSize() > 0, "Missing bundled Qin LSP runtime file " + file);
+            }
 
             Path extractedJar = Files.createTempFile("qin-idea-plugin-debug-", ".jar");
             try {

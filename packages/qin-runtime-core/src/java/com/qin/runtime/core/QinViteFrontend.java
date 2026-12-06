@@ -217,7 +217,8 @@ final class QinViteFrontend implements AutoCloseable {
             write(message);
             return future.get();
         } catch (ExecutionException failure) {
-            throw new IOException("Vite compiler request failed", failure.getCause());
+            Throwable cause = failure.getCause();
+            throw new IOException("Vite compiler request failed" + (cause != null && cause.getMessage() != null ? ": " + cause.getMessage() : ""), cause);
         } finally { pending.remove(id); }
     }
 

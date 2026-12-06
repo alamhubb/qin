@@ -1436,7 +1436,7 @@ public final class QinLspVerificationMatrixSmokeTestMain {
         }
         for (String metadataNeedle : List.of(
                 "initializationOptions",
-                "generatedParserTarget: '" + GENERATED_QIN_PARSER_PACKAGE + "'")) {
+                "generatedParserTarget: '" + ("qin".equals(matrixCase.id()) ? "JAVA_CHEVROTAIN" : GENERATED_QIN_PARSER_PACKAGE) + "'")) {
             require(testSource.contains(metadataNeedle),
                     matrixCase.id() + " language server test must pass generated parser metadata: "
                             + metadataNeedle);
@@ -1701,9 +1701,9 @@ public final class QinLspVerificationMatrixSmokeTestMain {
         String parserRuntimeNamesSource = Files.readString(parserRuntimeNamesPath);
         String frontendAdapterSource = Files.readString(frontendAdapterPath);
         String importMetaShimSmokeSource = Files.readString(importMetaShimSmokePath);
-        require(parserFacadeSource.contains("QinParserStaticEnhanced.create(source)")
-                        && !parserFacadeSource.contains("new QinParser("),
-                "QinParserFacade must create QinParser through the generated/static enhanced wrapper, not raw construction");
+        require(parserFacadeSource.contains("new QinParser(source)")
+                        && !parserFacadeSource.contains("QinParserStaticEnhanced.create(source)"),
+                "QinParserFacade must use the packaged Java Chevrotain parser");
         require(!parserFacadeSource.contains("rewriteSimpleSwitchStatements")
                         && !parserFacadeSource.contains("__qin_switch_"),
                 "QinParserFacade must not lower switch syntax with string rewrites");
@@ -1855,7 +1855,8 @@ public final class QinLspVerificationMatrixSmokeTestMain {
                 matrixCase.id() + " languageServer.sourceExtension mismatch");
         require(".ts".equals(languageServer.serviceExtension()),
                 matrixCase.id() + " languageServer.serviceExtension must be .ts");
-        require(GENERATED_QIN_PARSER_PACKAGE.equals(languageServer.generatedParserTarget()),
+        String parserTarget = "qin".equals(matrixCase.id()) ? "JAVA_CHEVROTAIN" : GENERATED_QIN_PARSER_PACKAGE;
+        require(parserTarget.equals(languageServer.generatedParserTarget()),
                 matrixCase.id() + " languageServer.generatedParserTarget mismatch");
         if (matrixCase.expectedParserPackage() == null) {
             require(languageServer.parserPackage() == null || languageServer.parserPackage().isBlank(),
@@ -2248,8 +2249,8 @@ public final class QinLspVerificationMatrixSmokeTestMain {
                 "qin-language languageServer.serviceExtension must be .ts");
         require("com.qin:qin-parser".equals(config.languageServer().parserPackage()),
                 "qin-language languageServer.parserPackage must be com.qin:qin-parser");
-        require(GENERATED_QIN_PARSER_PACKAGE.equals(config.languageServer().generatedParserTarget()),
-                "qin-language languageServer.generatedParserTarget must be @qin/generated-qin-parser-ts");
+        require("JAVA_CHEVROTAIN".equals(config.languageServer().generatedParserTarget()),
+                "qin-language languageServer.generatedParserTarget must be JAVA_CHEVROTAIN");
         require(config.qinLanguage() != null,
                 "qin-language must keep Qin-specific language metadata");
         require(".qin".equals(config.qinLanguage().sourceExtension()),

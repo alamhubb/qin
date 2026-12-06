@@ -11,6 +11,7 @@ import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -175,9 +176,14 @@ public final class QinFullstackMain {
         profile.done("mode=" + (options.dev ? "dev" : "build")
                 + ", buildOnly=" + options.buildOnly);
 
-        BuildArtifacts artifacts = new BuildArtifacts(root, staticRoot, runMethod, backendBuild.httpAppMethod(), frontendEsmService);
+        BuildArtifacts artifacts = new BuildArtifacts(root, staticRoot, runMethod, backendBuild.httpAppMethod(),
+                frontendEsmService, backendBuild.bootProject(), options.springArgs);
         artifacts.frontendEntry = frontendSource;
         return artifacts;
+    }
+
+    static BuildArtifacts build(String... args) throws Exception {
+        return build(parseArgs(args));
     }
 
     private static BackendMethods loadBackendMethods(Path classOutputDir, String className) throws Exception {
@@ -206,7 +212,18 @@ public final class QinFullstackMain {
     }
 
     private static URLClassLoader newProjectClassFirstLoader(Path classOutputDir, URL[] urls) {
-        ClassLoader parent = QinFullstackMain.class.getClassLoader();
+        ClassLoader context = Thread.currentThread().getContextClassLoader();
+        ClassLoader runtime = QinFullstackMain.class.getClassLoader();
+        ClassLoader parent = runtime;
+        if (context != null) {
+            try {
+                if (Class.forName(QinFullstackMain.class.getName(), false, context) == QinFullstackMain.class) {
+                    parent = context;
+                }
+            } catch (ClassNotFoundException ignored) {
+                // A detached caller context cannot provide Qin's runtime dependencies.
+            }
+        }
         return new URLClassLoader(urls, parent) {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
@@ -251,6 +268,17 @@ public final class QinFullstackMain {
         }
 
         backendSource = prepareUnifiedAppBackendSource(root, backendSource);
+        QinSpringBootProject bootProject = QinSpringBootProject.fromEntry(root, backendSource);
+        if (bootProject != null) {
+            if (options.dev && !options.buildOnly) {
+                String generation = qinBackendModuleCacheKey(root, backendSource, classOutputDir, options.className);
+                classOutputDir = classOutputDir.resolveSibling(classOutputDir.getFileName() + "-boot")
+                        .resolve(generation.substring(0, 24));
+            }
+            copyBootResources(root.resolve("src/main/resources"), classOutputDir);
+            compileJavaSources(root, List.of(bootProject.writeConfiguration(classOutputDir)), classOutputDir,
+                    "Qin Spring Boot primary source");
+        }
         compileProjectJavaHelpers(root, classOutputDir);
         String backendCacheKey = qinBackendModuleCacheKey(root, backendSource, classOutputDir, options.className);
         Path backendClassFile = tryUseQinBackendModuleCache(
@@ -266,9 +294,9 @@ public final class QinFullstackMain {
                     classOutputDir,
                     jsOutputFile,
                     options.printIr);
-            QinBuildResult backendResult = withProjectClassLoader(
-                    classOutputDir,
-                    () -> coordinator.build(backendRequest));
+            QinBuildResult backendResult = withProjectClassLoader(classOutputDir,
+                    () -> bootProject == null ? coordinator.build(backendRequest)
+                            : coordinator.build(backendRequest, bootProject.packageName(), bootProject.componentSources()));
             backendClassFile = backendResult.classFile();
             writeQinBackendModuleCache(classOutputDir, backendCacheKey);
         }
@@ -279,7 +307,20 @@ public final class QinFullstackMain {
                 options.className,
                 hasQinWebAppDefinition(backendSource));
         BackendBuild adapterBuild = compileJavaBackend(root, adapterSource, classOutputDir);
-        return new BackendBuild(adapterBuild.classFile(), adapterBuild.runMethod(), adapterBuild.httpAppMethod());
+        return new BackendBuild(adapterBuild.classFile(), adapterBuild.runMethod(), adapterBuild.httpAppMethod(), bootProject);
+    }
+
+    private static void copyBootResources(Path resources, Path output) throws IOException {
+        if (!Files.isDirectory(resources)) {
+            return;
+        }
+        try (var files = Files.walk(resources)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Path destination = output.resolve(resources.relativize(file));
+                Files.createDirectories(destination.getParent());
+                Files.copy(file, destination, StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
     }
 
     private static Path tryUseQinBackendModuleCache(
@@ -404,6 +445,12 @@ public final class QinFullstackMain {
         collectBackendModuleCacheDir(inputs, root.resolve("src/shared"));
         collectBackendModuleCacheDir(inputs, root.resolve("main"));
         collectBackendModuleCacheDir(inputs, root.resolve("shared"));
+        Path resources = root.resolve("src/main/resources");
+        if (Files.isDirectory(resources)) {
+            try (var files = Files.walk(resources)) {
+                files.filter(Files::isRegularFile).forEach(inputs::add);
+            }
+        }
         return inputs.stream()
                 .map(path -> path.toAbsolutePath().normalize())
                 .distinct()
@@ -635,7 +682,7 @@ public final class QinFullstackMain {
         String className = inferJavaBinaryClassName(sourceFile);
         Path classFile = classOutputDir.resolve(className.replace('.', '/') + ".class").normalize();
         BackendMethods methods = loadBackendMethods(classOutputDir, className);
-        return new BackendBuild(classFile, methods.runMethod(), methods.httpAppMethod());
+        return new BackendBuild(classFile, methods.runMethod(), methods.httpAppMethod(), null);
     }
 
     private static List<Path> collectJavaBackendSources(Path root, Path sourceFile) throws IOException {
@@ -881,7 +928,10 @@ public final class QinFullstackMain {
                     }
 
                     public static com.qin.runtime.core.QinHttpApp app() throws Exception {
-                        ensureInitialized();
+                        Object result = ensureInitialized();
+                        if (result instanceof com.qin.runtime.core.QinHttpApp httpApp) {
+                            return httpApp;
+                        }
                         Object app = null;
                         try {
                             app = com.qin.lang.runtime.JavaEsmGlobal.__qin_module_ref_get__("app");
@@ -1192,6 +1242,10 @@ public final class QinFullstackMain {
             }
         }
 
+        if (file.startsWith(root.resolve("src/main/resources"))) {
+            return true;
+        }
+
         String name = file.getFileName().toString().toLowerCase();
         if ("app.js".equals(name)) {
             return false;
@@ -1263,6 +1317,10 @@ public final class QinFullstackMain {
         Options options = new Options();
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
+            if (arg.equals("--")) {
+                options.springArgs = List.of(java.util.Arrays.copyOfRange(args, i + 1, args.length));
+                break;
+            }
             switch (arg) {
                 case "--help" -> options.showHelp = true;
                 case "--dev" -> options.dev = true;
@@ -1313,6 +1371,7 @@ public final class QinFullstackMain {
         System.out.println("  --print-ir               Print IR summaries while building");
         System.out.println("  --profile                Print phase timings for build diagnostics");
         System.out.println("  --build-only             Build outputs only");
+        System.out.println("  -- <args>                Forward arguments to a QinWeb.run() application");
         System.out.println("  --help                   Show help");
     }
 
@@ -1325,6 +1384,7 @@ public final class QinFullstackMain {
         private Path webOutputDir;
         private Path backendSourceFile;
         private Path frontendSourceFile;
+        private List<String> springArgs = List.of();
         private boolean printIr;
         private boolean profile;
         private boolean dev;
@@ -1340,7 +1400,7 @@ public final class QinFullstackMain {
         T get() throws Exception;
     }
 
-    private record BackendBuild(Path classFile, Method runMethod, Method httpAppMethod) {
+    private record BackendBuild(Path classFile, Method runMethod, Method httpAppMethod, QinSpringBootProject bootProject) {
     }
 
     static final class BuildArtifacts implements QinDevServer.RuntimeView, AutoCloseable {
@@ -1354,11 +1414,21 @@ public final class QinFullstackMain {
         private final ReentrantReadWriteLock backendLock = new ReentrantReadWriteLock(true);
         private QinHttpApp activeApp;
         private QinSpringMvcHost springHost;
+        private QinSpringBootProject bootProject;
+        private int bootPort;
+        private final List<String> springArgs;
         private Path frontendEntry;
         private QinViteFrontend viteFrontend;
         private boolean closed;
 
-        private BuildArtifacts(Path root, Path staticRoot, Method runMethod, Method httpAppMethod, QinFrontendEsmService frontendEsmService) {
+        private BuildArtifacts(Path root, Path staticRoot, Method runMethod, Method httpAppMethod,
+                               QinFrontendEsmService frontendEsmService) {
+            this(root, staticRoot, runMethod, httpAppMethod, frontendEsmService, null, List.of());
+        }
+
+        private BuildArtifacts(Path root, Path staticRoot, Method runMethod, Method httpAppMethod,
+                               QinFrontendEsmService frontendEsmService, QinSpringBootProject bootProject,
+                               List<String> springArgs) {
             this.root = root;
             this.staticRoot = staticRoot;
             this.runMethodRef = new AtomicReference<>(runMethod);
@@ -1366,6 +1436,8 @@ public final class QinFullstackMain {
             this.frontendEsmServiceRef = new AtomicReference<>(frontendEsmService);
             this.hmrMessagesRef = new AtomicReference<>(List.of());
             this.version = new AtomicLong(System.currentTimeMillis());
+            this.bootProject = bootProject;
+            this.springArgs = springArgs;
         }
 
         private Path root() {
@@ -1400,9 +1472,35 @@ public final class QinFullstackMain {
                 if (activeApp == null) {
                     activeApp = resolveApp(currentHttpAppMethod());
                 }
-                if (activeApp != null) {
+                validateStartupMode(bootProject, activeApp);
+                if (bootProject == null && !springArgs.isEmpty()) {
+                    throw new IllegalArgumentException("Application arguments require a QinWeb.run() entry");
+                }
+                if (activeApp != null && bootProject == null) {
                     activeApp.start();
                 }
+            } finally {
+                backendLock.writeLock().unlock();
+            }
+        }
+
+        private static void validateStartupMode(QinSpringBootProject project, QinHttpApp app) {
+            if ((project != null) != (app != null && app.usesSpringBoot())) {
+                throw new IllegalStateException("QinWeb.run() must be the final expression of the fullstack application entry");
+            }
+        }
+
+        @Override
+        public void startSpringHost(QinSpringMvcHost host, int port) throws Exception {
+            if (bootProject == null) {
+                host.start(port);
+                return;
+            }
+            backendLock.writeLock().lock();
+            try {
+                host.startBoot(port, bootProject, currentRunMethod(), activeApp, springArgs);
+                springHost = host;
+                bootPort = host.port();
             } finally {
                 backendLock.writeLock().unlock();
             }
@@ -1462,6 +1560,9 @@ public final class QinFullstackMain {
             backendLock.writeLock().lock();
             try {
                 closed = true;
+                if (bootProject != null && springHost != null) {
+                    springHost.close();
+                }
                 if (activeApp != null) {
                     activeApp.close();
                 }
@@ -1503,11 +1604,18 @@ public final class QinFullstackMain {
                     throw new IllegalStateException("Application runtime is closed");
                 }
                 QinHttpApp next = resolveApp(rebuilt.currentHttpAppMethod());
+                validateStartupMode(rebuilt.bootProject, next);
+                if ((bootProject == null) != (rebuilt.bootProject == null)) {
+                    throw new IllegalStateException("Restart Qin dev to change the application entry startup mode");
+                }
                 if (viteFrontend != null && changedFiles != null && changedFiles.contains(root.resolve("qin.config.js"))) {
                     viteFrontend.reconfigure(rebuilt.frontendEntry, rebuilt.staticRoot);
                 }
                 QinHttpApp previous = activeApp;
-                if (next != previous) {
+                if (bootProject != null) {
+                    restartBoot(rebuilt, next, previous);
+                    bootProject = rebuilt.bootProject;
+                } else if (next != previous) {
                     if (previous != null) {
                         previous.close();
                     }
@@ -1540,6 +1648,23 @@ public final class QinFullstackMain {
                 if (viteFrontend != null) viteFrontend.backendUpdated();
             } finally {
                 backendLock.writeLock().unlock();
+            }
+        }
+
+        private void restartBoot(BuildArtifacts rebuilt, QinHttpApp next, QinHttpApp previous) throws Exception {
+            if (springHost == null) {
+                throw new IllegalStateException("Spring Boot host has not started");
+            }
+            springHost.close();
+            try {
+                springHost.startBoot(bootPort, rebuilt.bootProject, rebuilt.currentRunMethod(), next, springArgs);
+            } catch (Exception | Error failure) {
+                try {
+                    springHost.startBoot(bootPort, bootProject, currentRunMethod(), previous, springArgs);
+                } catch (Exception | Error recoveryFailure) {
+                    failure.addSuppressed(recoveryFailure);
+                }
+                throw failure;
             }
         }
 

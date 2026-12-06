@@ -57,6 +57,7 @@ import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,7 @@ public final class QinJavaSemanticAnalyzer {
     private Map<String, JavaAstClassDeclaration> sourceClassesByBinaryName = Map.of();
     private Map<String, Map<String, String>> sourceImportedTypesByBinaryName = Map.of();
     private Map<String, String> sourceOuterClassByBinaryName = Map.of();
+    private final Map<JavaAstExpression, String> enclosingStaticOwners = new IdentityHashMap<>();
     private final Map<String, Class<?>> loadableClassCache = new LinkedHashMap<>();
     private final Set<String> unloadableClassCache = new HashSet<>();
 
@@ -81,6 +83,7 @@ public final class QinJavaSemanticAnalyzer {
     }
 
     public QinJavaSemanticModel analyzePrograms(List<JavaAstProgram> programs) {
+        enclosingStaticOwners.clear();
         long profileStarted = System.nanoTime();
         long profileLast = profileStarted;
         if (profileEnabled()) {
@@ -109,6 +112,7 @@ public final class QinJavaSemanticAnalyzer {
                 collectSemanticClassScopes(program.packageName(), importedTypes, null, classDeclaration, importedTypesByClass);
             }
         }
+        sourceImportedTypesByBinaryName = withInheritedTypeScopes(importedTypesByClass);
         profileLast = profileCheckpoint(
                 profileStarted,
                 profileLast,
@@ -165,6 +169,7 @@ public final class QinJavaSemanticAnalyzer {
     }
 
     public QinJavaSemanticModel analyzeProgramLegacy(JavaAstProgram program) {
+        enclosingStaticOwners.clear();
         Map<String, String> importedTypes = importedTypes(program.imports());
         Map<String, JavaAstClassDeclaration> sourceClasses = new LinkedHashMap<>();
         Map<String, String> sourceOuterClasses = new LinkedHashMap<>();
@@ -178,6 +183,7 @@ public final class QinJavaSemanticAnalyzer {
         for (JavaAstClassDeclaration classDeclaration : program.classes()) {
             collectSemanticClassScopes(program.packageName(), importedTypes, null, classDeclaration, importedTypesByClass);
         }
+        sourceImportedTypesByBinaryName = withInheritedTypeScopes(importedTypesByClass);
         List<QinJavaSemanticClass> classes = new ArrayList<>();
         for (JavaAstClassDeclaration classDeclaration : program.classes()) {
             collectSemanticClasses(program.packageName(), null, classDeclaration, classes);
@@ -254,6 +260,13 @@ public final class QinJavaSemanticAnalyzer {
         for (JavaAstClassDeclaration nestedClass : classDeclaration.nestedClasses()) {
             collectSemanticClasses(packageName, simpleName, nestedClass, classes);
         }
+    }
+
+    private Map<String, Map<String, String>> withInheritedTypeScopes(Map<String, Map<String, String>> scopes) {
+        Map<String, Map<String, String>> expanded = new LinkedHashMap<>();
+        scopes.forEach((name, types) -> expanded.put(name,
+                withInheritedNestedTypes(types, sourceClassesByBinaryName.get(name).superTypeName(), packageName(name))));
+        return expanded;
     }
 
     private static void profileSlowClass(String scope, String phase, String binaryName, long startedNanos) {
@@ -355,10 +368,6 @@ public final class QinJavaSemanticAnalyzer {
             Map<String, String> importedTypes,
             String simpleName,
             JavaAstClassDeclaration classDeclaration) {
-        importedTypes = withInheritedNestedTypes(
-                importedTypes,
-                classDeclaration.superTypeName(),
-                packageName);
         List<QinJavaSemanticField> fields = new ArrayList<>();
         Map<String, QinIrTypeRef> fieldTypes = collectInheritedFieldTypes(
                 classDeclaration.superTypeName(),
@@ -520,9 +529,7 @@ public final class QinJavaSemanticAnalyzer {
                         ifStatement.consequentStatements());
                 analyzeStatements(packageName, importedTypes, alternateLocals, fieldTypes, methodReturnTypes, classBinaryName,
                         ifStatement.alternateStatements());
-                if (isGuardReturn(ifStatement)) {
-                    locals.putAll(alternateLocals);
-                }
+                addIfFallthroughPatternLocals(ifStatement, packageName, importedTypes, locals);
                 continue;
             }
             if (statement instanceof JavaAstWhileStatement whileStatement) {
@@ -534,7 +541,9 @@ public final class QinJavaSemanticAnalyzer {
                         fieldTypes,
                         methodReturnTypes,
                         classBinaryName);
-                analyzeStatements(packageName, importedTypes, new LinkedHashMap<>(locals), fieldTypes, methodReturnTypes, classBinaryName,
+                Map<String, QinIrTypeRef> bodyLocals = new LinkedHashMap<>(locals);
+                addPositiveInstanceofPatternLocals(whileStatement.test(), packageName, importedTypes, bodyLocals);
+                analyzeStatements(packageName, importedTypes, bodyLocals, fieldTypes, methodReturnTypes, classBinaryName,
                         whileStatement.bodyStatements());
             }
         }
@@ -579,7 +588,7 @@ public final class QinJavaSemanticAnalyzer {
                 type = fieldTypes.get(identifier.name());
             }
             if (type == null) {
-                type = visibleSourceFieldType(classBinaryName, identifier.name());
+                type = visibleSourceFieldType(classBinaryName, identifier);
             }
             if (type == null) {
                 QinIrTypeRef ownerType = staticOwnerType(identifier, packageName, importedTypes, locals);
@@ -753,9 +762,7 @@ public final class QinJavaSemanticAnalyzer {
                     return returnType;
                 }
                 QinIrTypeRef enclosingStaticReturnType = resolveEnclosingSourceStaticMethodReturnType(
-                        classBinaryName,
-                        methodCall.methodName(),
-                        argumentTypes);
+                        classBinaryName, methodCall);
                 if (enclosingStaticReturnType != null) {
                     return enclosingStaticReturnType;
                 }
@@ -1233,7 +1240,44 @@ public final class QinJavaSemanticAnalyzer {
         return sourceFieldType(ownerBinaryName, fieldName, true);
     }
 
-    private QinIrTypeRef visibleSourceFieldType(String ownerBinaryName, String fieldName) {
+    String enclosingStaticOwner(JavaAstExpression expression) {
+        return enclosingStaticOwners.get(expression);
+    }
+
+    boolean takesStaticVarargsArray(String owner, String methodName, int arity, String arrayType) {
+        JavaAstClassDeclaration declaration = sourceClassesByBinaryName.get(owner);
+        if (declaration == null) {
+            return false;
+        }
+        List<JavaAstMethodDeclaration> methods = declaration.methods().stream()
+                .filter(method -> method.staticMethod() && method.name().equals(methodName)).toList();
+        if (methods.size() != 1 || methods.getFirst().parameters().size() != arity) {
+            return false;
+        }
+        JavaAstParameter lastParameter = methods.getFirst().parameters().getLast();
+        Map<String, String> imports = sourceImportedTypesByBinaryName.getOrDefault(owner, Map.of());
+        return lastParameter.varargs() && arrayType.equals(
+                resolveType(lastParameter.typeName(), packageName(owner), imports).binaryName());
+    }
+
+    boolean hasStandardToArray(String owner) {
+        Class<?> type = findLoadableClass(owner);
+        return type != null && (java.util.Collection.class.isAssignableFrom(type)
+                || java.util.stream.Stream.class.isAssignableFrom(type));
+    }
+
+    boolean isAssignableArrayComponent(String array, String target) {
+        if (Object.class.getName().equals(target) || array.equals("[L" + target + ";")
+                || array.equals("[" + target)) {
+            return true;
+        }
+        Class<?> arrayType = findLoadableClass(array);
+        Class<?> targetType = findLoadableClass(target);
+        return arrayType != null && targetType != null && targetType.isAssignableFrom(arrayType.getComponentType());
+    }
+
+    private QinIrTypeRef visibleSourceFieldType(String ownerBinaryName, JavaAstIdentifierExpression identifier) {
+        String fieldName = identifier.name();
         QinIrTypeRef fieldType = sourceFieldType(ownerBinaryName, fieldName, false);
         if (fieldType != null) {
             return fieldType;
@@ -1246,6 +1290,9 @@ public final class QinJavaSemanticAnalyzer {
             }
             fieldType = sourceFieldType(current, fieldName, false);
             if (fieldType != null) {
+                if (sourceStaticFieldType(current, fieldName) != null) {
+                    enclosingStaticOwners.put(identifier, current);
+                }
                 return fieldType;
             }
         }
@@ -2212,15 +2259,15 @@ public final class QinJavaSemanticAnalyzer {
                         ifStatement.consequentStatements());
                 analyzeStatements(packageName, importedTypes, alternateLocals, fieldTypes, methodReturnTypes, classBinaryName,
                         ifStatement.alternateStatements());
-                if (isGuardReturn(ifStatement)) {
-                    locals.putAll(alternateLocals);
-                }
+                addIfFallthroughPatternLocals(ifStatement, packageName, importedTypes, locals);
                 continue;
             }
             if (statement instanceof JavaAstWhileStatement whileStatement) {
                 expressionType(whileStatement.test(), packageName, importedTypes, locals, fieldTypes, methodReturnTypes,
                         classBinaryName);
-                analyzeStatements(packageName, importedTypes, new LinkedHashMap<>(locals), fieldTypes, methodReturnTypes, classBinaryName,
+                Map<String, QinIrTypeRef> bodyLocals = new LinkedHashMap<>(locals);
+                addPositiveInstanceofPatternLocals(whileStatement.test(), packageName, importedTypes, bodyLocals);
+                analyzeStatements(packageName, importedTypes, bodyLocals, fieldTypes, methodReturnTypes, classBinaryName,
                         whileStatement.bodyStatements());
             }
         }
@@ -2327,10 +2374,31 @@ public final class QinJavaSemanticAnalyzer {
                 locals);
     }
 
-    private boolean isGuardReturn(JavaAstIfStatement ifStatement) {
-        return ifStatement.alternateStatements().isEmpty()
-                && ifStatement.consequentStatements().size() == 1
-                && ifStatement.consequentStatements().get(0) instanceof JavaAstReturnStatement;
+    void addIfFallthroughPatternLocals(
+            JavaAstIfStatement statement,
+            String packageName,
+            Map<String, String> importedTypes,
+            Map<String, QinIrTypeRef> locals) {
+        boolean consequentExits = statementsEndAbruptly(statement.consequentStatements());
+        boolean alternateExits = statementsEndAbruptly(statement.alternateStatements());
+        if (consequentExits && !alternateExits) {
+            addNegativeInstanceofPatternLocals(statement.test(), packageName, importedTypes, locals);
+        } else if (alternateExits && !consequentExits) {
+            addInstanceofPatternLocals(statement.test(), packageName, importedTypes, locals, new LinkedHashMap<>());
+        }
+    }
+
+    private boolean statementsEndAbruptly(List<JavaAstStatement> statements) {
+        if (statements.isEmpty()) {
+            return false;
+        }
+        return switch (statements.getLast()) {
+            case JavaAstReturnStatement ignored -> true;
+            case JavaAstThrowStatement ignored -> true;
+            case JavaAstIfStatement nested -> statementsEndAbruptly(nested.consequentStatements())
+                    && statementsEndAbruptly(nested.alternateStatements());
+            default -> false;
+        };
     }
 
     private void analyzeDoWhileStatement(
@@ -2782,8 +2850,7 @@ public final class QinJavaSemanticAnalyzer {
 
     private QinIrTypeRef resolveEnclosingSourceStaticMethodReturnType(
             String classBinaryName,
-            String methodName,
-            List<QinIrTypeRef> argumentTypes) {
+            JavaAstMethodCallExpression call) {
         String ownerBinaryName = sourceOuterClassByBinaryName.get(classBinaryName);
         while (ownerBinaryName != null) {
             JavaAstClassDeclaration ownerClass = sourceClassesByBinaryName.get(ownerBinaryName);
@@ -2791,7 +2858,8 @@ public final class QinJavaSemanticAnalyzer {
                 Map<String, String> importedTypes = sourceImportedTypesByBinaryName.getOrDefault(ownerBinaryName, Map.of());
                 for (JavaAstMethodDeclaration method : ownerClass.methods()) {
                     if (method.staticMethod()
-                            && sourceMethodMatches(method, methodName, argumentTypes.size())) {
+                            && sourceMethodMatches(method, call.methodName(), call.arguments().size())) {
+                        enclosingStaticOwners.put(call, ownerBinaryName);
                         return resolveType(method.returnTypeName(), packageName(ownerBinaryName), importedTypes);
                     }
                 }
@@ -2923,10 +2991,14 @@ public final class QinJavaSemanticAnalyzer {
     }
 
     boolean isLoadableClass(String binaryName) {
+        return findLoadableClass(binaryName) != null;
+    }
+
+    private Class<?> findLoadableClass(String binaryName) {
         try {
-            return loadClass(binaryName) != null;
+            return loadClass(binaryName);
         } catch (ClassNotFoundException | LinkageError e) {
-            return false;
+            return null;
         }
     }
 
@@ -3104,33 +3176,45 @@ public final class QinJavaSemanticAnalyzer {
         if (superTypeName == null || superTypeName.isBlank()) {
             return resolved;
         }
-        QinIrTypeRef superType = resolveType(superTypeName, packageName, importedTypes);
-        if (superType.binaryName() == null || !isLoadableClass(superType.binaryName())) {
-            return resolved;
-        }
-        try {
-            Class<?> owner = loadClass(superType.binaryName());
-            String accessingPackage = packageName == null ? "" : packageName;
-            while (owner != null && owner != Object.class) {
-                String ownerPackage = owner.getPackageName() == null ? "" : owner.getPackageName();
-                for (Class<?> nestedClass : owner.getDeclaredClasses()) {
-                    int modifiers = nestedClass.getModifiers();
-                    if (Modifier.isPrivate(modifiers)) {
-                        continue;
+        String ownerName = resolveType(superTypeName, packageName, importedTypes).binaryName();
+        String accessingPackage = packageName == null ? "" : packageName;
+        Set<String> visited = new HashSet<>();
+        while (ownerName != null && !Object.class.getName().equals(ownerName) && visited.add(ownerName)) {
+            JavaAstClassDeclaration sourceOwner = sourceClassesByBinaryName.get(ownerName);
+            if (sourceOwner != null) {
+                for (JavaAstClassDeclaration nested : sourceOwner.nestedClasses()) {
+                    String nestedName = ownerName + "$" + nested.name();
+                    Class<?> compiledNested = findLoadableClass(nestedName);
+                    if (compiledNested == null || canInheritNestedType(compiledNested, accessingPackage)) {
+                        resolved.putIfAbsent(nested.name(), nestedName);
                     }
-                    if (!Modifier.isPublic(modifiers)
-                            && !Modifier.isProtected(modifiers)
-                            && !ownerPackage.equals(accessingPackage)) {
-                        continue;
-                    }
-                    resolved.putIfAbsent(nestedClass.getSimpleName(), nestedClass.getName());
                 }
-                owner = owner.getSuperclass();
+                if (sourceOwner.superTypeName() == null) {
+                    break;
+                }
+                Map<String, String> ownerImports = sourceImportedTypesByBinaryName.getOrDefault(ownerName, Map.of());
+                ownerName = resolveType(sourceOwner.superTypeName(), packageName(ownerName), ownerImports).binaryName();
+                continue;
             }
-            return resolved;
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Unknown Java superclass: " + superType.binaryName(), e);
+            Class<?> owner = findLoadableClass(ownerName);
+            if (owner == null) {
+                break;
+            }
+            for (Class<?> nested : owner.getDeclaredClasses()) {
+                if (canInheritNestedType(nested, accessingPackage)) {
+                    resolved.putIfAbsent(nested.getSimpleName(), nested.getName());
+                }
+            }
+            Class<?> superclass = owner.getSuperclass();
+            ownerName = superclass == null ? null : superclass.getName();
         }
+        return resolved;
+    }
+
+    private boolean canInheritNestedType(Class<?> type, String accessingPackage) {
+        int modifiers = type.getModifiers();
+        return !Modifier.isPrivate(modifiers) && (Modifier.isPublic(modifiers)
+                || Modifier.isProtected(modifiers) || type.getPackageName().equals(accessingPackage));
     }
 
     private Map<TypeVariable<?>, Type> nextTypeBindings(
@@ -4187,6 +4271,10 @@ public final class QinJavaSemanticAnalyzer {
             QinIrTypeRef elementType = receiverType.typeArguments().get(0);
             return List.of(functionalTargetType("java.util.Comparator", List.of(elementType, elementType)));
         }
+        if ("removeIf".equals(methodName) && argumentCount == 1) {
+            QinIrTypeRef predicate = listRemovalPredicateType(receiverType);
+            if (predicate != null) return List.of(predicate);
+        }
         if (("anyMatch".equals(methodName) || "allMatch".equals(methodName) || "noneMatch".equals(methodName))
                 && argumentCount == 1
                 && "java.util.stream.Stream".equals(receiverType.binaryName())) {
@@ -4286,6 +4374,15 @@ public final class QinJavaSemanticAnalyzer {
                             QinIrTypeRef.classType("java.util.stream.Stream", List.of(mappedType)))));
         }
         return List.of();
+    }
+
+    static QinIrTypeRef listRemovalPredicateType(QinIrTypeRef receiver) {
+        if (receiver == null || receiver.typeArguments().isEmpty()
+                || !("java.util.List".equals(receiver.binaryName())
+                     || "java.util.ArrayList".equals(receiver.binaryName()))) {
+            return null;
+        }
+        return QinIrTypeRef.classType("java.util.function.Predicate", List.of(receiver.typeArguments().getFirst()));
     }
 
     private QinIrTypeRef functionalTargetType(String binaryName, List<QinIrTypeRef> parameterTypes) {

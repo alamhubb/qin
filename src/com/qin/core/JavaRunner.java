@@ -47,19 +47,29 @@ public class JavaRunner {
     private final ClasspathBuilder classpathBuilder;
     private final DependencyGraphBuilder graphBuilder;
     private final IncrementalCompilationChecker incrementalChecker;
+    private final boolean dependenciesResolved;
 
     public JavaRunner(QinConfig config, String classpath) {
         this(config, classpath, QinConstants.getCwd());
     }
 
     public JavaRunner(QinConfig config, String classpath, String cwd) {
+        this(config, classpath, cwd, false);
+    }
+
+    public static JavaRunner withResolvedDependencies(QinConfig config, String classpath, String cwd) {
+        return new JavaRunner(config, classpath, cwd, true);
+    }
+
+    private JavaRunner(QinConfig config, String classpath, String cwd, boolean dependenciesResolved) {
         this.config = config;
         this.classpath = classpath;
         this.cwd = cwd;
+        this.dependenciesResolved = dependenciesResolved;
         this.javaCompileConfig = JavaCompileConfig.from(config);
         this.outputDir = Paths.get(cwd, javaCompileConfig.outputDir()).toString();
 
-        this.classpathBuilder = new ClasspathBuilder(cwd, outputDir, classpath, config);
+        this.classpathBuilder = new ClasspathBuilder(cwd, outputDir, classpath, config, dependenciesResolved);
         this.graphBuilder = new DependencyGraphBuilder();
         this.incrementalChecker = new IncrementalCompilationChecker(cwd);
     }
@@ -71,8 +81,13 @@ public class JavaRunner {
      */
     public CompileResult compile() {
         try {
-            // 1. 先编译所有过期的本地依赖
-            compileOutdatedLocalDependencies();
+            if (!dependenciesResolved) {
+                compileOutdatedLocalDependencies();
+            }
+            if (LibraryBuildScript.configured(config)) {
+                LibraryBuildScript.run(config, Path.of(cwd));
+                return CompileResult.success(0, outputDir);
+            }
 
             // 2. 编译当前项目
             Path compileLockPath = ensureCompileLockFile();
@@ -292,7 +307,7 @@ public class JavaRunner {
         ConfigLoader configLoader = new ConfigLoader(cwd);
         ParsedEntry parsed = configLoader.parseEntry(config.entry());
 
-        String fullClasspath = buildFullClasspath();
+        String fullClasspath = runtimeClasspath();
 
         List<String> javaArgs = new ArrayList<>();
         javaArgs.add("java");
@@ -382,7 +397,7 @@ public class JavaRunner {
     }
 
     public void runMainClass(String className, List<String> args, List<String> jvmArgs) throws Exception {
-        String fullClasspath = buildFullClasspath();
+        String fullClasspath = runtimeClasspath();
 
         List<String> javaArgs = new ArrayList<>();
         javaArgs.add("java");
@@ -621,7 +636,7 @@ public class JavaRunner {
         return classpathBuilder.buildCompileClasspath();
     }
 
-    private String buildFullClasspath() {
+    public String runtimeClasspath() {
         return classpathBuilder.buildRuntimeClasspath();
     }
 
@@ -941,6 +956,10 @@ public class JavaRunner {
      */
     private CompileResult compileCurrentOnly() {
         try {
+            if (LibraryBuildScript.configured(config)) {
+                LibraryBuildScript.run(config, Path.of(cwd));
+                return CompileResult.success(0, outputDir);
+            }
             Path compileLockPath = ensureCompileLockFile();
             try (RandomAccessFile lockHandle = new RandomAccessFile(compileLockPath.toFile(), "rw");
                     FileChannel lockChannel = lockHandle.getChannel();

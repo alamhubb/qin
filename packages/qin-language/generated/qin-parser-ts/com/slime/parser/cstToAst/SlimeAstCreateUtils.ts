@@ -222,23 +222,15 @@ class com_slime_parser_cstToAst_SlimeAstCreateUtils {
     let objectExpression: com_slime_ast_nodes_expressions_ObjectExpression = null as any;
     let objectProperty: com_slime_ast_nodes_misc_Property = null as any;
     if ((__qin_java_implements(expr, "com.slime.ast.Pattern") && (pattern = expr, true))) {
-      const __qin_pattern_pattern = pattern;
-      let pattern: com_slime_ast_Pattern = __qin_pattern_pattern as any;
       return pattern;
     }
     if ((__qin_instanceof__(expr, com_slime_ast_nodes_expressions_ParenthesizedExpression) && (parenthesizedExpression = expr, true))) {
-      const __qin_pattern_parenthesizedExpression = parenthesizedExpression;
-      let parenthesizedExpression: com_slime_ast_nodes_expressions_ParenthesizedExpression = __qin_pattern_parenthesizedExpression as any;
       return com_slime_parser_cstToAst_SlimeAstCreateUtils.toPattern(parenthesizedExpression.expression(), parenthesizedExpression.location());
     }
     if ((__qin_instanceof__(expr, com_slime_ast_nodes_misc_SpreadElement) && (spreadElement = expr, true))) {
-      const __qin_pattern_spreadElement = spreadElement;
-      let spreadElement: com_slime_ast_nodes_misc_SpreadElement = __qin_pattern_spreadElement as any;
       return new com_slime_ast_nodes_patterns_RestElement(com_slime_parser_cstToAst_SlimeAstCreateUtils.toPattern(spreadElement.argument(), spreadElement.argument().location()), spreadElement.location());
     }
     if ((__qin_instanceof__(expr, com_slime_ast_nodes_expressions_ArrayExpression) && (arrayExpression = expr, true))) {
-      const __qin_pattern_arrayExpression = arrayExpression;
-      let arrayExpression: com_slime_ast_nodes_expressions_ArrayExpression = __qin_pattern_arrayExpression as any;
       let elements: __QinJavaUtilList<com_slime_ast_Pattern> = new __QinJavaUtilArrayList();
       for (const element of arrayExpression.elements()) {
         elements.add((__qin_binary__("==", element, null) ? null : com_slime_parser_cstToAst_SlimeAstCreateUtils.toPattern(element, element.location())));
@@ -246,18 +238,12 @@ class com_slime_parser_cstToAst_SlimeAstCreateUtils {
       return new com_slime_ast_nodes_patterns_ArrayPattern(elements, arrayExpression.location());
     }
     if ((__qin_instanceof__(expr, com_slime_ast_nodes_expressions_ObjectExpression) && (objectExpression = expr, true))) {
-      const __qin_pattern_objectExpression = objectExpression;
-      let objectExpression: com_slime_ast_nodes_expressions_ObjectExpression = __qin_pattern_objectExpression as any;
       let properties: __QinJavaUtilList<com_slime_ast_AstNode> = new __QinJavaUtilArrayList();
       for (const property of objectExpression.properties()) {
         if ((__qin_instanceof__(property, com_slime_ast_nodes_misc_Property) && (objectProperty = property, true))) {
-          const __qin_pattern_objectProperty = objectProperty;
-          let objectProperty: com_slime_ast_nodes_misc_Property = __qin_pattern_objectProperty as any;
           properties.add(objectProperty);
         } else {
           if ((__qin_instanceof__(property, com_slime_ast_nodes_misc_SpreadElement) && (spreadElement = property, true))) {
-            const __qin_pattern_spreadElement = spreadElement;
-            let spreadElement: com_slime_ast_nodes_misc_SpreadElement = __qin_pattern_spreadElement as any;
             properties.add(new com_slime_ast_nodes_patterns_RestElement(com_slime_parser_cstToAst_SlimeAstCreateUtils.toPattern(spreadElement.argument(), spreadElement.argument().location()), spreadElement.location()));
           }
         }

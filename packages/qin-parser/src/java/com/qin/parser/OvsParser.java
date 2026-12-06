@@ -198,6 +198,14 @@ public class OvsParser extends CssTsParser {
     }
 
     @Override
+    @SubhutiDecisionPredicate
+    protected boolean isAdditionalDecoratedTargetAt(int offset) {
+        return matchIdentifierValue("view", offset)
+            && "IdentifierName".equals(tokenNameAt(offset + 1))
+            && !lineBreakBeforeTokenAt(offset + 1);
+    }
+
+    @Override
     @SubhutiRule
     public void ClassHeritage(DeclarationParams params) {
         tokenConsumer.Extends();

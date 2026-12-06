@@ -18,6 +18,11 @@ public final class QinWeb {
         return new QinWebApp();
     }
 
+    /** Starts a Qin application through the launcher and the native Spring Boot context. */
+    public static QinHttpApp run() {
+        return controllerClients(QinHttpApp.springBoot());
+    }
+
     /** Enables same-origin browser clients for this application's Spring REST controllers. */
     public static QinHttpApp controllerClients(QinHttpApp app) {
         return app.component(QinWebControllerClients.class);

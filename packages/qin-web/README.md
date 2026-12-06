@@ -84,11 +84,32 @@ HTTP verbs, RPC and Vite frontend serving on the same listener.
 
 ## Spring annotation integration
 
-For Qinall applications that compose business modules, depend on
-`com.qin:qin-pluginx` and use `QinPluginX.create(...).use(...).load(...)`
-in the backend entry. Each selection resolves its dependency closure before
-registering Spring components or lifecycle hooks. Register cleanup with the
-module that owns the corresponding resources.
+To start directly with Spring Boot, make `QinWeb.run()` the final expression of
+the backend entry:
+
+```ts
+import { QinWeb } from "java:com.qin.web"
+
+QinWeb.run()
+```
+
+`qin dev` compiles the backend source set and starts the generated
+`@SpringBootApplication` with Spring Boot's `SpringApplication.run`. Qin
+infers the package from the common package of the project's backend Java
+sources, or assigns an application package to a Qin-only project. Spring
+scans this package and its subpackages for annotated Java and Qin components.
+Use ordinary Spring configuration to enable modules from dependencies. Append
+Spring command-line options after `--`, such as
+`qin dev -- --spring.profiles.active=local`.
+
+This entry uses Spring Boot's MVC context and Tomcat for controllers and Qin
+frontend assets. Frontend edits use Vite HMR. Backend edits restart the Spring
+Boot context on the configured port. Compilation failures leave the running
+context available.
+
+For Qinall applications that compose business modules, use PluginX for
+selection and Spring annotations for bean registration and lifecycle. A module
+owns the cleanup of its resources.
 
 For local development, install `pluginx-core` from the PluginX checkout with
 `mvnw.cmd install` and declare `m2Local` in `qin.config.js` under

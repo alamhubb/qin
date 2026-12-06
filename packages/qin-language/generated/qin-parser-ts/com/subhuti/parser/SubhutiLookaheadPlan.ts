@@ -90,18 +90,12 @@ class com_subhuti_parser_SubhutiLookaheadPlan {
     let valueAwareLl1: com_subhuti_parser_SubhutiLookaheadPlan$ValueAwareLl1Definition = null as any;
     let llk: com_subhuti_parser_SubhutiLookaheadPlan$LlkDefinition = null as any;
     if ((__qin_instanceof__(definition, com_subhuti_parser_SubhutiLookaheadPlan$Ll1Definition) && (ll1 = definition, true))) {
-      const __qin_pattern_ll1 = ll1;
-      let ll1: com_subhuti_parser_SubhutiLookaheadPlan$Ll1Definition = __qin_pattern_ll1 as any;
       return new com_subhuti_parser_SubhutiLookaheadPlan$Ll1(ll1.lexerMode(), com_subhuti_parser_SubhutiLookaheadPlan.candidateArray(ll1.candidates()), ll1.selectors());
     }
     if ((__qin_instanceof__(definition, com_subhuti_parser_SubhutiLookaheadPlan$ValueAwareLl1Definition) && (valueAwareLl1 = definition, true))) {
-      const __qin_pattern_valueAwareLl1 = valueAwareLl1;
-      let valueAwareLl1: com_subhuti_parser_SubhutiLookaheadPlan$ValueAwareLl1Definition = __qin_pattern_valueAwareLl1 as any;
       return new com_subhuti_parser_SubhutiLookaheadPlan$ValueAwareLl1(valueAwareLl1.lexerMode(), com_subhuti_parser_SubhutiLookaheadPlan.candidateArray(valueAwareLl1.defaultCandidates()), com_subhuti_parser_SubhutiLookaheadPlan.valueCandidateArray(valueAwareLl1.valueCandidates()), valueAwareLl1.defaultSelectors(), com_subhuti_parser_SubhutiLookaheadPlan.valueSelectorArray(valueAwareLl1.valueSelectors()));
     }
     if ((__qin_instanceof__(definition, com_subhuti_parser_SubhutiLookaheadPlan$LlkDefinition) && (llk = definition, true))) {
-      const __qin_pattern_llk = llk;
-      let llk: com_subhuti_parser_SubhutiLookaheadPlan$LlkDefinition = __qin_pattern_llk as any;
       return new com_subhuti_parser_SubhutiLookaheadPlan$Llk(llk);
     }
     throw new __QinJavaLangIllegalArgumentException("unknown compiled lookahead definition");

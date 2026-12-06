@@ -76,7 +76,7 @@ function extractMessages(raw: string): { messages: LspMessage[], rest: string } 
 }
 
 function resolveServerPath(): string {
-  const serverPath = path.join(__dirname, '..', 'dist', 'language-server.cjs')
+  const serverPath = process.env.QIN_LSP_TEST_SERVER ?? path.join(__dirname, '..', 'dist', 'language-server.cjs')
   if (!fs.existsSync(serverPath)) {
     throw new Error(`Qin language server bundle not found: ${serverPath}`)
   }
@@ -85,6 +85,7 @@ function resolveServerPath(): string {
 
 function resolveTsdkPath(): string {
   const candidates = [
+    ...(process.env.QIN_LSP_TYPESCRIPT_TSDK ? [process.env.QIN_LSP_TYPESCRIPT_TSDK] : []),
     path.join(__dirname, '..', 'node_modules', 'typescript', 'lib'),
     path.join(__dirname, '..', '..', '..', 'node_modules', 'typescript', 'lib'),
     path.join(process.cwd(), 'node_modules', 'typescript', 'lib'),
@@ -284,9 +285,18 @@ function languageServerEnvironment(): NodeJS.ProcessEnv {
 async function main() {
   const serverPath = resolveServerPath()
   const tsdkPath = resolveTsdkPath()
+  const registryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'qin-lsp-package-versions-'))
+  const registry = path.join(registryDirectory, 'global.json')
+  const installed = [
+    { coordinate: 'com.qin:sample', version: 'dev-blue', classes: ['com.qin.fixture.Sample'], local: true },
+    { coordinate: 'com.qin:sample', version: '1.2.0', classes: ['com.qin.fixture.Sample'] },
+    { coordinate: 'com.qin:other', version: 'dev-other', classes: ['com.qin.fixture.Other'] },
+  ]
+  fs.writeFileSync(registry, JSON.stringify(installed))
+  process.once('exit', () => fs.rmSync(registryDirectory, { recursive: true, force: true }))
   const server = spawn('node', [serverPath, '--stdio'], {
-    cwd: path.join(__dirname, '..'),
-    env: languageServerEnvironment(),
+    cwd: path.dirname(path.dirname(serverPath)),
+    env: { ...languageServerEnvironment(), QIN_LSP_GLOBAL_PACKAGES: registry },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
 
@@ -368,7 +378,7 @@ async function main() {
         languageServer: {
           sourceExtension: '.qin',
           serviceExtension: '.ts',
-          generatedParserTarget: '@qin/generated-qin-parser-ts',
+          generatedParserTarget: 'JAVA_CHEVROTAIN',
           parserPackage: 'com.qin:qin-parser',
         },
       },
@@ -382,7 +392,7 @@ async function main() {
     throw new Error(`Qin language server initialize failed. exitCode=${exitCode} stderr=${stderr} messages=${JSON.stringify(messages)}`)
   }
   const completionTriggerCharacters = initResponse.result.capabilities.completionProvider?.triggerCharacters ?? []
-  for (const triggerCharacter of ['B', 'r', '_', '$']) {
+  for (const triggerCharacter of ['B', 'r', '_', '$', '@']) {
     if (!completionTriggerCharacters.includes(triggerCharacter)) {
       throw new Error(`Qin language server initialize did not expose identifier completion trigger ${JSON.stringify(triggerCharacter)} for IDEA LSP: ${JSON.stringify(initResponse.result.capabilities.completionProvider)}`)
     }
@@ -422,6 +432,45 @@ async function main() {
   }
 
   server.stdin.write(createNotification('initialized', {}))
+
+  const versionUri = toFileUri(path.join(registryDirectory, 'versions.qin'))
+  let versionDocument = 0
+  async function completeVersion(source: string, character: number, triggerCharacter?: string) {
+    const textDocument = { uri: versionUri, languageId: 'qin', version: ++versionDocument }
+    server.stdin!.write(versionDocument === 1
+      ? createNotification('textDocument/didOpen', { textDocument: { ...textDocument, text: source } })
+      : createNotification('textDocument/didChange', { textDocument, contentChanges: [{ text: source }] }))
+    const request = createRequest('textDocument/completion', {
+      textDocument, position: { line: 0, character },
+      context: triggerCharacter ? { triggerKind: 2, triggerCharacter } : { triggerKind: 1 },
+    })
+    server.stdin!.write(request.packet)
+    const { result } = await waitForResponse(request.id, messages, 'Qin global package versions')
+    return Array.isArray(result) ? result : result?.items ?? []
+  }
+  const importPrefix = 'import { Sample as S } from "java:com.qin.fixture@'
+  const versions = await completeVersion(importPrefix, importPrefix.length, '@')
+  const labels = versions.map((item: any) => item.label)
+  if (labels.length !== 2 || !labels.includes('dev-blue') || !labels.includes('1.2.0')) {
+    throw new Error(`Unexpected installed versions for the imported class: ${JSON.stringify(versions)}`)
+  }
+  fs.writeFileSync(registry, JSON.stringify([...installed,
+    { coordinate: 'com.qin:sample', version: 'dev-green', classes: ['com.qin.fixture.Sample'], local: true },
+  ]))
+  const partial = await completeVersion(`${importPrefix}dev-old";`, importPrefix.length + 4)
+  const green = partial.find((item: any) => item.label === 'dev-green')
+  if (partial.length !== 2 || !partial.some((item: any) => item.label === 'dev-blue')
+      || !green?.detail?.includes('local source')
+      || green.textEdit?.range.start.character !== importPrefix.length
+      || green.textEdit?.range.end.character !== importPrefix.length + 7
+      || green.textEdit?.newText !== 'dev-green') {
+    throw new Error(`Expected the refreshed version to replace only the version suffix: ${JSON.stringify(partial)}`)
+  }
+  const plainString = 'const value = "java:com.qin.fixture@';
+  const outsideImport = await completeVersion(`${plainString}";`, plainString.length, '@')
+  if (outsideImport.some((item: any) => item.label === 'dev-blue')) {
+    throw new Error('Global package versions must only complete inside Java imports')
+  }
 
   const validUri = toFileUri(path.join(__dirname, 'valid.qin'))
   server.stdin.write(createNotification('textDocument/didOpen', {
@@ -711,6 +760,16 @@ async function main() {
     '}',
     '',
   ].join('\n'))
+  fs.writeFileSync(path.join(javaSourceMainRoot, 'User.java'), `
+package demo;
+import jakarta.persistence.*;
+@MappedSuperclass class BaseUser { @Id private long id; }
+@Entity public class User extends BaseUser {
+  private String name;
+  @Transient private String ignored;
+  @OneToMany private java.util.List<User> friends;
+}
+`)
   const javaSourceQinUri = toFileUri(path.join(javaSourceMainRoot, 'App.qin'))
   const javaSourceQinSource = [
     'import { Greeter } from "java:demo"',
@@ -1849,6 +1908,69 @@ async function main() {
   }
   requireSemanticTokenAt(forOfSemanticTokensResponse.result, 2, 13, 'Qin for...of declaration itemValue')
   requireSemanticTokenAt(forOfSemanticTokensResponse.result, 3, 30, 'Qin for...of usage itemValue')
+
+  const parserCompletionUri = 'file:///qin-java-editor-parser.qin'
+  const imported = 'import { User } '
+  server.stdin.write(createNotification('textDocument/didOpen', {
+    textDocument: { uri: parserCompletionUri, languageId: 'qin', version: 1, text: imported },
+  }))
+  const keywordStarted = performance.now()
+  const keyword = createRequest('textDocument/completion', {
+    textDocument: { uri: parserCompletionUri }, position: { line: 0, character: imported.length },
+  })
+  server.stdin.write(keyword.packet)
+  const keywordResponse = (await waitForResponse(keyword.id, messages, 'Java parser contextual keyword')).result
+  if (!(keywordResponse?.items ?? keywordResponse ?? []).some((item: any) => item.label === 'from')) {
+    throw new Error(`Missing parser-provided from keyword: ${JSON.stringify(keywordResponse)}`)
+  }
+  const keywordMs = performance.now() - keywordStarted
+
+  const damaged = "const label = '中文😀';\r\nconst value = run(label\r\nconst nextNumber = 2;\r\nnex"
+  server.stdin.write(createNotification('textDocument/didChange', {
+    textDocument: { uri: parserCompletionUri, version: 2 }, contentChanges: [{ text: damaged.replace('nextNumber', 'nextOld') }],
+  }))
+  server.stdin.write(createNotification('textDocument/didChange', {
+    textDocument: { uri: parserCompletionUri, version: 3 }, contentChanges: [{ text: damaged }],
+  }))
+  const recoveredStarted = performance.now()
+  const recoveredRequest = createRequest('textDocument/completion', {
+    textDocument: { uri: parserCompletionUri }, position: { line: 3, character: 3 },
+  })
+  server.stdin.write(recoveredRequest.packet)
+  const recoveredResponse = (await waitForResponse(recoveredRequest.id, messages, 'completion after missing right parenthesis')).result
+  const recoveredLabels = (recoveredResponse?.items ?? recoveredResponse ?? []).map((item: any) => item.label)
+  if (!recoveredLabels.includes('nextNumber') || recoveredLabels.includes('nextOld')) {
+    throw new Error(`Java parser recovery did not use the latest document: ${JSON.stringify(recoveredLabels)}`)
+  }
+  console.log(`Recovered Qin LSP completion ${Math.round(performance.now() - recoveredStarted)} ms, parser keyword ${Math.round(keywordMs)} ms`)
+
+  const ormUri = toFileUri(path.join(javaSourceMainRoot, 'Query.qin'))
+  const ormSource = [
+    'import { User } from "java:demo"',
+    'const value = db.select(User.id).where(User.)',
+    'User.id.',
+  ].join('\r\n')
+  const ormStarted = performance.now()
+  server.stdin.write(createNotification('textDocument/didOpen', {
+    textDocument: { uri: ormUri, languageId: 'qin', version: 1, text: ormSource },
+  }))
+  const requestOrm = (line: number, character: number) => {
+    const request = createRequest('textDocument/completion', {
+      textDocument: { uri: ormUri }, position: { line, character },
+    })
+    server.stdin.write(request.packet)
+    return waitForResponse(request.id, messages, 'Qin ORM completion').then(reply =>
+      (reply.result?.items ?? reply.result ?? []).map((item: any) => item.label))
+  }
+  const columns = await requestOrm(1, ormSource.split('\r\n')[1].lastIndexOf('User.') + 'User.'.length)
+  if (!columns.includes('id') || !columns.includes('name') || columns.includes('ignored') || columns.includes('friends')) {
+    throw new Error(`Qin ORM completion did not match persistent columns: ${JSON.stringify(columns)}`)
+  }
+  console.log(`Qin LSP first ORM completion on document ${Math.round(performance.now() - ormStarted)} ms`)
+  const operationsStarted = performance.now()
+  const operations = await requestOrm(2, 'User.id.'.length)
+  if (!operations.includes('eq')) throw new Error(`Qin ORM column did not complete eq: ${JSON.stringify(operations)}`)
+  console.log(`Qin LSP ORM column completion ${Math.round(performance.now() - operationsStarted)} ms`)
 
   server.stdin.write(createRequest('shutdown', null).packet)
   await sleep(200)

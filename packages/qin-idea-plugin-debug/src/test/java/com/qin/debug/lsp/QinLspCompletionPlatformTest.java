@@ -1,6 +1,7 @@
 package com.qin.debug.lsp;
 
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
+import com.intellij.codeInsight.hints.presentation.PresentationRenderer;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupManager;
 import com.intellij.codeInsight.editorActions.TypedHandlerDelegate;
@@ -12,10 +13,17 @@ import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.lexer.Lexer;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
+import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
+import com.intellij.openapi.editor.impl.DocumentMarkupModel;
 import com.intellij.openapi.fileTypes.FileTypeManager;
 import com.intellij.openapi.fileTypes.SyntaxHighlighter;
 import com.intellij.openapi.fileTypes.SyntaxHighlighterFactory;
+import com.intellij.openapi.util.io.FileUtil;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.platform.lsp.api.LspServerDescriptor;
+import com.intellij.platform.lsp.api.LspServerSupportProvider.LspServerStarter;
 import com.intellij.platform.lsp.tests.LspTestUtilKt;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiClass;
@@ -30,15 +38,18 @@ import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.ReferencesSearch;
 import com.intellij.refactoring.rename.RenameProcessor;
+import com.intellij.testFramework.LightVirtualFile;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import com.intellij.psi.stubs.StubIndex;
 import com.intellij.util.ui.UIUtil;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public final class QinLspCompletionPlatformTest extends BasePlatformTestCase {
@@ -2052,6 +2063,87 @@ public final class QinLspCompletionPlatformTest extends BasePlatformTestCase {
                         .toArray(String[]::new)), hasValue);
     }
 
+    public void testQinCompletionFromJavaParserIncludesImportKeyword() throws Exception {
+        assertQinCompletion("import { User } fr<caret>", "from");
+    }
+
+    public void testQinCompletionFromJavaParserSurvivesMissingRightParen() throws Exception {
+        assertQinCompletion("""
+                const label = '中文😀';
+                const value = run(label
+                const nextNumber = 2;
+                nex<caret>
+                """, "nextNumber");
+    }
+
+    public void testQinCompletionFromJavaParserIncludesEntityColumnsAndOperations() throws Exception {
+        Path project = Files.createTempDirectory("qin-idea-orm-");
+        try {
+            Files.writeString(project.resolve("qin.config.js"), "export default { name: 'orm-editor' };");
+            Path sourceRoot = Files.createDirectories(project.resolve("src/main"));
+            Files.writeString(sourceRoot.resolve("User.java"), """
+                    package demo;
+                    import jakarta.persistence.*;
+                    @Entity public class User {
+                      @Id private long id;
+                      private String name;
+                      @Transient private String ignored;
+                    }
+                    """);
+            Path query = sourceRoot.resolve("Query.qin");
+            String source = "import { User } from \"java:demo\"\nconst value = db.select(User.id).where(User.)\nUser.id.\n";
+            Files.writeString(query, source);
+            VirtualFile file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(query);
+            assertNotNull(file);
+            myFixture.configureFromExistingVirtualFile(file);
+            long start = System.nanoTime();
+            LspTestUtilKt.waitUntilFileOpenedByLspServer(getProject(), file);
+            myFixture.getEditor().getCaretModel().moveToOffset(source.indexOf("User.)") + "User.".length());
+            LookupElement[] columns = myFixture.completeBasic();
+            assertNotNull("Expected entity columns", columns);
+            List<String> names = Arrays.stream(columns).map(QinLspCompletionPlatformTest::memberLookupName).toList();
+            assertTrue(names.toString(), names.contains("id") && names.contains("name") && !names.contains("ignored"));
+            long first = System.nanoTime();
+            LookupImpl lookup = (LookupImpl) LookupManager.getActiveLookup(myFixture.getEditor());
+            assertNotNull(lookup);
+            lookup.setCurrentItem(Arrays.stream(columns).filter(item -> memberLookupName(item).equals("id")).findFirst().orElseThrow());
+            lookup.markSelectionTouched();
+            myFixture.type("\n");
+            UIUtil.dispatchAllInvocationEvents();
+            String updated = myFixture.getEditor().getDocument().getText();
+            assertTrue(updated, updated.contains(".where(User.id)"));
+            myFixture.getEditor().getCaretModel().moveToOffset(updated.lastIndexOf("User.id.") + "User.id.".length());
+            LookupElement[] operations = myFixture.completeBasic();
+            assertNotNull("Expected column operations", operations);
+            assertTrue(Arrays.stream(operations).map(QinLspCompletionPlatformTest::memberLookupName).anyMatch("eq"::equals));
+            System.out.printf("Qin IDEA ORM first lookup %.0f ms, next lookup %.0f ms%n",
+                    (first - start) / 1_000_000.0, (System.nanoTime() - first) / 1_000_000.0);
+        } finally {
+            FileUtil.delete(project.toFile());
+        }
+    }
+
+    private static String memberLookupName(LookupElement element) {
+        String name = element.getLookupString();
+        return name.startsWith(".") ? name.substring(1) : name;
+    }
+
+    private void assertQinCompletion(String source, String expected) throws Exception {
+        myFixture.configureByText(QinLspFileType.INSTANCE, source);
+        LspTestUtilKt.waitUntilFileOpenedByLspServer(getProject(), myFixture.getFile().getVirtualFile());
+        int offset = myFixture.getEditor().getCaretModel().getOffset();
+        int start = offset;
+        while (start > 0 && Character.isJavaIdentifierPart(source.charAt(start - 1))) start--;
+        LookupElement[] elements = myFixture.completeBasic();
+        if (elements == null) {
+            assertTrue("Expected " + expected + " to be inserted by completion",
+                    myFixture.getEditor().getDocument().getText().startsWith(expected, start));
+            return;
+        }
+        assertTrue("Expected " + expected + " in IDEA completion",
+                Arrays.stream(elements).map(LookupElement::getLookupString).anyMatch(expected::equals));
+    }
+
     public void testQinNativeCompletionIncludesObjectMembersAfterObjectQualifier() {
         myFixture.configureByText(QinLspFileType.INSTANCE, """
                 export object Counter {
@@ -2361,6 +2453,41 @@ public final class QinLspCompletionPlatformTest extends BasePlatformTestCase {
                 myFixture.getEditor().getDocument().getText().contains("return this."));
     }
 
+    public void testQinTypingVersionSeparatorShowsInstalledVersions() throws Exception {
+        Path home = Files.createTempDirectory("qin-idea-global-versions-");
+        String previousHome = System.getProperty("user.home");
+        try {
+            Path registry = Files.createDirectories(home.resolve(".qin")).resolve("global.json");
+            Files.writeString(registry, """
+                    [
+                      {"coordinate":"com.qin:sample","version":"orm-dev","classes":["com.qin.fixture.Sample"],"local":true},
+                      {"coordinate":"com.qin:sample","version":"1.2.0","classes":["com.qin.fixture.Sample"]}
+                    ]
+                    """);
+            System.setProperty("user.home", home.toString());
+            myFixture.configureByText(QinLspFileType.INSTANCE,
+                    "import { Sample } from \"java:com.qin.fixture<caret>\";");
+            LspTestUtilKt.waitUntilFileOpenedByLspServer(getProject(), myFixture.getFile().getVirtualFile());
+            myFixture.type("@");
+            waitForLookup();
+            LookupImpl lookup = (LookupImpl) LookupManager.getActiveLookup(myFixture.getEditor());
+            assertNotNull("Typing @ in a Java import should open the version lookup", lookup);
+            assertTrue(lookup.getItems().stream().anyMatch(item -> "1.2.0".equals(item.getLookupString())));
+            LookupElement version = lookup.getItems().stream()
+                    .filter(item -> "orm-dev".equals(item.getLookupString()))
+                    .findFirst().orElseThrow();
+            lookup.setCurrentItem(version);
+            lookup.markSelectionTouched();
+            myFixture.type("\n");
+            UIUtil.dispatchAllInvocationEvents();
+            assertEquals("import { Sample } from \"java:com.qin.fixture@orm-dev\";",
+                    myFixture.getEditor().getDocument().getText());
+        } finally {
+            System.setProperty("user.home", previousHome);
+            FileUtil.delete(home.toFile());
+        }
+    }
+
     public void testQinTypingMemberPrefixShowsLookup() throws Exception {
         myFixture.configureByText(QinLspFileType.INSTANCE, """
                 export object Counter {
@@ -2413,6 +2540,188 @@ public final class QinLspCompletionPlatformTest extends BasePlatformTestCase {
                         .map(LookupElement::getLookupString)
                         .limit(40)
                         .toArray(String[]::new)), hasCounter);
+    }
+
+    public void testQinTypingSingleLetterShowsLocalVariableLookup() throws Exception {
+        myFixture.configureByText(QinLspFileType.INSTANCE, """
+                const abc = 123
+                const d = <caret>
+                """);
+
+        LspTestUtilKt.waitUntilFileOpenedByLspServer(getProject(), myFixture.getFile().getVirtualFile());
+        myFixture.type("a");
+        waitForLookup();
+        LookupElement[] elements = myFixture.getLookupElements();
+        assertNotNull("Typing a must open completion", elements);
+        assertTrue("Expected abc in completion after typing a",
+                Arrays.stream(elements).map(LookupElement::getLookupString).anyMatch("abc"::equals));
+        assertTrue(myFixture.getEditor().getDocument().getText().contains("const d = a"));
+    }
+
+    public void testQinHighlightsSemanticRolesWithJavaScriptStyles() throws Exception {
+        String source = """
+                const value = Number(1)
+                const nextNumber = value;
+                nextNumber.toFixed()
+                console.log(123)
+
+                function useLocal(input: number) {
+                  const value = { score: input }
+                  return value.score
+                }
+                useLocal(2)
+
+                object Counter { value = 1 }
+                Counter.value
+
+                class Box {
+                  static count = 1
+                  static size() { return Box.count }
+                }
+                Box.size()
+                """;
+        myFixture.configureByText(QinLspFileType.INSTANCE, source);
+        LspTestUtilKt.waitUntilFileOpenedByLspServer(getProject(), myFixture.getFile().getVirtualFile());
+        myFixture.doHighlighting();
+
+        var markup = DocumentMarkupModel.forDocument(myFixture.getEditor().getDocument(), getProject(), false);
+        var style = TextAttributesKey.find("JS.GLOBAL_VARIABLE");
+        List<Integer> highlightedOffsets;
+        var expectedOffsets = List.of(source.indexOf("value"), source.indexOf("nextNumber"),
+                source.indexOf("value;"), source.indexOf("nextNumber.toFixed"), source.indexOf("console"));
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        do {
+            UIUtil.dispatchAllInvocationEvents();
+            highlightedOffsets = Arrays.stream(markup.getAllHighlighters())
+                    .filter(highlighter -> style.equals(highlighter.getTextAttributesKey()))
+                    .map(highlighter -> highlighter.getStartOffset())
+                    .sorted()
+                    .toList();
+            if (highlightedOffsets.containsAll(expectedOffsets)) {
+                break;
+            }
+            Thread.sleep(25);
+        } while (System.nanoTime() < deadline);
+
+        assertEquals(expectedOffsets, highlightedOffsets.stream()
+                .filter(offset -> offset < source.indexOf("object Counter")).toList());
+        assertTrue("Expected the JavaScript member function style on the built-in log method",
+                Arrays.stream(markup.getAllHighlighters()).anyMatch(highlighter ->
+                        highlighter.getStartOffset() == source.indexOf("log(123)")
+                                && TextAttributesKey.find("JS.INSTANCE_MEMBER_FUNCTION")
+                                        .equals(highlighter.getTextAttributesKey())));
+        var styleBySource = Map.of(
+                "value = {", "JS.LOCAL_VARIABLE",
+                "value.score", "JS.LOCAL_VARIABLE",
+                "input: number", "JS.PARAMETER",
+                "input }", "JS.PARAMETER",
+                "score: input", "JS.INSTANCE_MEMBER_VARIABLE",
+                "score\n", "JS.INSTANCE_MEMBER_VARIABLE",
+                "useLocal(input", "JS.GLOBAL_FUNCTION",
+                "useLocal(2)", "JS.GLOBAL_FUNCTION",
+                "count = 1", "JS.STATIC_MEMBER_VARIABLE",
+                "size() {", "JS.STATIC_MEMBER_FUNCTION");
+        for (var expected : styleBySource.entrySet()) {
+            int offset = source.indexOf(expected.getKey());
+            assertTrue("Expected " + expected.getValue() + " at " + expected.getKey(),
+                    Arrays.stream(markup.getAllHighlighters()).anyMatch(highlighter ->
+                            highlighter.getStartOffset() == offset
+                                    && TextAttributesKey.find(expected.getValue())
+                                            .equals(highlighter.getTextAttributesKey())));
+        }
+        var darkScheme = EditorColorsManager.getInstance().getScheme("Darcula");
+        assertNotNull(darkScheme);
+        var configuredStyle = darkScheme.getAttributes(style);
+        assertNotNull(configuredStyle.getForegroundColor());
+        assertTrue("JavaScript global variable style must be italic in Darcula",
+                (configuredStyle.getFontType() & java.awt.Font.ITALIC) != 0);
+
+        for (int offset : List.of(source.indexOf("Counter"), source.indexOf("Counter.value"))) {
+            var appliedStyle = Arrays.stream(markup.getAllHighlighters())
+                    .filter(highlighter -> highlighter.getStartOffset() == offset
+                            && highlighter.getEndOffset() == offset + "Counter".length())
+                    .max(java.util.Comparator.comparingInt(com.intellij.openapi.editor.markup.RangeHighlighter::getLayer))
+                    .orElseThrow();
+            assertEquals(DefaultLanguageHighlighterColors.CLASS_NAME, appliedStyle.getTextAttributesKey());
+        }
+        assertFalse("Qin object fields use native highlighting",
+                Arrays.stream(markup.getAllHighlighters()).anyMatch(highlighter ->
+                        highlighter.getStartOffset() == source.indexOf("Counter.value") + "Counter.".length()
+                                && TextAttributesKey.find("JS.INSTANCE_MEMBER_VARIABLE")
+                                        .equals(highlighter.getTextAttributesKey())));
+    }
+
+    public void testQinShowsNumericTypeAndParameterInlays() throws Exception {
+        String source = """
+                const value = Number(1)
+                const nextNumber = value;
+                nextNumber.toFixed()
+                """;
+        myFixture.configureByText(QinLspFileType.INSTANCE, source);
+        LspTestUtilKt.waitUntilFileOpenedByLspServer(getProject(), myFixture.getFile().getVirtualFile());
+        myFixture.doHighlighting();
+
+        var inlayModel = myFixture.getEditor().getInlayModel();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (inlayModel.getInlineElementsInRange(0, source.length(), PresentationRenderer.class).size() < 3
+                && System.nanoTime() < deadline) {
+            UIUtil.dispatchAllInvocationEvents();
+            Thread.sleep(25);
+        }
+        var displayedHints = inlayModel.getInlineElementsInRange(0, source.length(), PresentationRenderer.class)
+                .stream()
+                .map(inlay -> inlay.getOffset() + " " + inlay.getRenderer().getPresentation().toString().strip())
+                .toList();
+        assertEquals(List.of(
+                source.indexOf(" =") + " : number",
+                source.indexOf("1)") + " value:",
+                source.indexOf(" =", source.indexOf("nextNumber")) + " : number"), displayedHints);
+        assertEquals(source, myFixture.getEditor().getDocument().getText());
+    }
+
+    public void testQinLspSkipsOrdinaryFilesBeforeResolvingWorkspace() throws Exception {
+        String key = "qin.lsp.workspaceRoot";
+        String workspace = System.getProperty(key);
+        Path unrelated = Files.createTempDirectory("qin-lsp-unrelated-project-");
+        try {
+            System.setProperty(key, unrelated.toString());
+            var ordinary = new LightVirtualFile("index.js", "const abc = 123");
+            new QinLspServerSupportProvider().fileOpened(getProject(), ordinary,
+                    (LspServerStarter) descriptor -> fail("Qin LSP must not start for a JavaScript file"));
+        } finally {
+            System.setProperty(key, workspace);
+            Files.delete(unrelated);
+        }
+    }
+
+    public void testQinLspStartsFromInstalledRuntimeWithoutAWorkspace() throws Exception {
+        String key = "qin.lsp.workspaceRoot";
+        String workspace = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            var outside = new LightVirtualFile("external.qin", QinLspFileType.INSTANCE, "const value = 1");
+            List<LspServerDescriptor> descriptors = new ArrayList<>();
+            new QinLspServerSupportProvider().fileOpened(getProject(), outside, (LspServerStarter) descriptors::add);
+            assertEquals(1, descriptors.size());
+            var command = descriptors.getFirst().createCommandLine();
+            String parser = command.getEnvironment().get("QIN_LSP_PARSER_JAR");
+            assertNotNull(parser);
+            assertEquals("qin-lsp", Path.of(parser).getParent().getFileName().toString());
+            assertTrue(Files.isRegularFile(Path.of(parser)));
+        } finally {
+            System.setProperty(key, workspace);
+        }
+    }
+
+    public void testQinTypingCompletesAnExternalQinFile() throws Exception {
+        String key = "qin.lsp.workspaceRoot";
+        String workspace = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            testQinTypingSingleLetterShowsLocalVariableLookup();
+        } finally {
+            System.setProperty(key, workspace);
+        }
     }
 
     public void testQinTypingMemberPrefixEnterInsertsLookupItem() throws Exception {
@@ -2469,6 +2778,27 @@ public final class QinLspCompletionPlatformTest extends BasePlatformTestCase {
         assertInstanceOf(reference.resolve(), PsiClass.class);
         assertEquals("demo.Greeter", ((PsiClass) reference.resolve()).getQualifiedName());
         assertSingleQinJavaReference(reference.getElement());
+    }
+
+    public void testQinJpaColumnReferenceResolvesToPrivateEntityField() {
+        myFixture.addFileToProject("src/main/jakarta/persistence/Entity.java", "package jakarta.persistence; public @interface Entity {}");
+        myFixture.addFileToProject("src/main/jakarta/persistence/Id.java", "package jakarta.persistence; public @interface Id {}");
+        myFixture.addFileToProject("src/main/demo/User.java", """
+                package demo;
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Id;
+                @Entity public class User { @Id private long id; }
+                """);
+        var qinFile = myFixture.addFileToProject("src/main/Query.qin", """
+                import { User } from "java:demo"
+                const id = User.i<caret>d
+                """);
+        myFixture.configureFromExistingVirtualFile(qinFile.getVirtualFile());
+        var reference = myFixture.getFile().findReferenceAt(myFixture.getCaretOffset());
+        assertNotNull(reference);
+        var field = assertInstanceOf(reference.resolve(), PsiField.class);
+        assertEquals("id", field.getName());
+        assertEquals("demo.User", field.getContainingClass().getQualifiedName());
     }
 
     public void testQinJavaMemberReferenceResolvesToPsiMethod() {

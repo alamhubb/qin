@@ -14,9 +14,7 @@ interface ParserCase {
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const languageRoot = path.resolve(__dirname, '..')
-const workspaceRoot = path.resolve(languageRoot, '..', '..', '..')
-const qinParserRoot = path.join(workspaceRoot, 'qin', 'packages', 'qin-parser')
-const qinCommand = path.join(workspaceRoot, 'qin', process.platform === 'win32' ? 'qin.bat' : 'qin')
+const qinParserRoot = path.resolve(languageRoot, '..', 'qin-parser')
 
 const cases: ParserCase[] = [
   {
@@ -475,24 +473,29 @@ for (const testCase of cases) {
   if (javaOk === undefined) {
     throw new Error(`Java parser batch probe did not report ${testCase.name}`)
   }
-  const tsProbe = probeGeneratedQinParser(testCase.source)
-  if (!tsProbe.available) {
-    throw new Error('Generated Qin parser package is required for parser parity smoke')
+  const workerProbe = probeGeneratedQinParser(testCase.source)
+  if (!workerProbe.available) {
+    throw new Error('Java Qin parser worker is required for parser parity smoke')
   }
-  const tsOk = tsProbe.ok
 
-  if (javaOk !== tsOk || javaOk !== testCase.ok) {
+  if (javaOk !== workerProbe.ok || javaOk !== testCase.ok) {
     throw new Error([
       `Qin parser parity failed for ${testCase.name}`,
       `expected=${testCase.ok}`,
-      `java=${javaOk}`,
-      `typescript=${tsOk}`,
-      `typescriptProbe=${JSON.stringify(tsProbe)}`,
+      `compiler=${javaOk}`,
+      `worker=${workerProbe.ok}`,
+      `workerProbe=${JSON.stringify(workerProbe)}`,
     ].join('\n'))
+  }
+  if (testCase.ok) {
+    const editor = probeGeneratedQinParser(testCase.source, { mode: 'editor' })
+    if (!editor.ok || editor.cstName !== 'Program') {
+      throw new Error(`Java Qin editor mode rejected valid compiler input ${testCase.name}: ${JSON.stringify(editor)}`)
+    }
   }
 }
 
-console.log('Qin generated parser parity smoke passed')
+console.log(`Qin compiler and Java parser worker parity passed (${cases.length} cases)`)
 
 function runJavaParserBatchProbe(parserCases: ParserCase[]): Map<string, boolean> {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qin-parser-parity-'))
@@ -502,15 +505,21 @@ function runJavaParserBatchProbe(parserCases: ParserCase[]): Map<string, boolean
       fs.writeFileSync(sourceFile, testCase.source, 'utf8')
       return sourceFile
     })
-    const qinArgs = [
-      'run',
-      'com.qin.parser.QinParserBatchProbeMain',
+    const java = process.env.QIN_LSP_JAVA ?? (process.env.JAVA_HOME
+      ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java')
+    const classpath = [
+      process.env.QIN_LSP_PARSER_JAR ?? path.join(qinParserRoot, 'build', 'qin-parser.jar'),
+      path.resolve(qinParserRoot, '..', 'qin-lang-ir', 'build', 'classes'),
+    ].join(path.delimiter)
+    const probe = path.join(tempDir, 'com', 'qin', 'parser', 'QinParserBatchProbeMain.java')
+    fs.mkdirSync(path.dirname(probe), { recursive: true })
+    fs.copyFileSync(path.join(qinParserRoot, 'src/java/com/qin/parser/QinParserBatchProbeMain.java'), probe)
+    const result = spawnSync(java, [
+      '-XX:+UnlockExperimentalVMOptions', '-XX:-UseJVMCICompiler', '-cp', classpath,
+      probe,
       'Program',
       ...sourceFiles,
-    ]
-    const command = process.platform === 'win32' ? 'cmd.exe' : qinCommand
-    const args = process.platform === 'win32' ? ['/c', qinCommand, ...qinArgs] : qinArgs
-    const result = spawnSync(command, args, {
+    ], {
       cwd: qinParserRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],

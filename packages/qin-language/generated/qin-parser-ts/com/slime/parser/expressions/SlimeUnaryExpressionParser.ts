@@ -115,13 +115,9 @@ class com_slime_parser_expressions_SlimeUnaryExpressionParser extends com_slime_
     let number: __QinJavaLangNumber = null as any;
     let text: any = null as any;
     if ((__qin_instanceof__(variantKey, __QinJavaLangNumber) && (number = variantKey, true))) {
-      const __qin_pattern_number = number;
-      let number: __QinJavaLangNumber = __qin_pattern_number as any;
       return (__qin_binary__("==", __QinJavaLangNumber.intValue(number), expected) && __qin_binary__("==", __QinJavaLangDouble.compare(__QinJavaLangNumber.doubleValue(number), expected), 0.0));
     }
     if ((__qin_java_implements(variantKey, "java.lang.CharSequence") && (text = variantKey, true))) {
-      const __qin_pattern_text = text;
-      let text: any = __qin_pattern_text as any;
       try {
         return __qin_binary__("==", __QinJavaLangInteger.parseInt(text.toString()), expected);
       } catch (ignored) {

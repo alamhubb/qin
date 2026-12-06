@@ -38,8 +38,6 @@ class com_slime_parser_consumer_SlimeJavascriptTokenConsumer extends com_subhuti
   requireTokenMatchParser(): com_subhuti_lookahead_SubhutiTokenMatchParser {
     let tokenMatchParser: com_subhuti_lookahead_SubhutiTokenMatchParser = null as any;
     if ((__qin_java_implements(this.__qin_field_parser, "com.subhuti.lookahead.SubhutiTokenMatchParser") && (tokenMatchParser = this.__qin_field_parser, true))) {
-      const __qin_pattern_tokenMatchParser = tokenMatchParser;
-      let tokenMatchParser: com_subhuti_lookahead_SubhutiTokenMatchParser = __qin_pattern_tokenMatchParser as any;
       return tokenMatchParser;
     }
     throw new __QinJavaLangIllegalStateException("Parser does not implement SubhutiTokenMatchParser");

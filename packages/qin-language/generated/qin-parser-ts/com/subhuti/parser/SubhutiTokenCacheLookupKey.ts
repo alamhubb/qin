@@ -36,8 +36,6 @@ class com_subhuti_parser_SubhutiTokenCacheLookupKey {
     let key: com_subhuti_parser_SubhutiTokenCacheKey = null as any;
     let that: com_subhuti_parser_SubhutiTokenCacheLookupKey = null as any;
     if ((__qin_instanceof__(other, com_subhuti_parser_SubhutiTokenCacheKey) && (key = other, true))) {
-      const __qin_pattern_key = key;
-      let key: com_subhuti_parser_SubhutiTokenCacheKey = __qin_pattern_key as any;
       return key.matches(this.__qin_field_index, this.__qin_field_mode, this.__qin_field_previousTokenName);
     }
     if ((!(__qin_instanceof__(other, com_subhuti_parser_SubhutiTokenCacheLookupKey) && (that = other, true)))) {

@@ -276,8 +276,6 @@ class com_slime_parser_identifier_SlimeIdentifierParser$IdentifierStaticRuntime 
   canStartIdentifierStaticRule(ruleName: string, variantKey: any, lookaheadOffset: number): boolean {
     let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = null as any;
     if ((__qin_instanceof__(variantKey, com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams) && (expressionParams = variantKey, true))) {
-      const __qin_pattern_expressionParams = expressionParams;
-      let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_pattern_expressionParams as any;
       if (__QinJavaLangString.equals("IdentifierReference", ruleName)) {
         return this.__qin_field_parser.canStartIdentifierReference(expressionParams, lookaheadOffset);
       }
@@ -313,8 +311,6 @@ class com_slime_parser_identifier_SlimeIdentifierParser$IdentifierStaticRuntime 
   invokeIdentifierStaticRule(ruleName: string, variantKey: any): void {
     let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = null as any;
     if ((__qin_instanceof__(variantKey, com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams) && (expressionParams = variantKey, true))) {
-      const __qin_pattern_expressionParams = expressionParams;
-      let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_pattern_expressionParams as any;
       if (__QinJavaLangString.equals("IdentifierReference", ruleName)) {
         {
           const __qin_typed_receiver_395: com_slime_parser_identifier_SlimeIdentifierParser = this.__qin_field_parser;

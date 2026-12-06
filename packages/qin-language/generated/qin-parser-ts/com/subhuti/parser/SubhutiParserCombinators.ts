@@ -1139,8 +1139,6 @@ class com_subhuti_parser_SubhutiParserCombinators extends com_subhuti_parser_Sub
     let number: __QinJavaLangNumber = null as any;
     let variantKey: any = rule.variantKey();
     if ((__qin_instanceof__(variantKey, __QinJavaLangNumber) && (number = variantKey, true))) {
-      const __qin_pattern_number = number;
-      let number: __QinJavaLangNumber = __qin_pattern_number as any;
       return __QinJavaLangNumber.intValue(number);
     }
     return __QinJavaLangInteger.parseInt(__QinJavaLangString.valueOf(variantKey));

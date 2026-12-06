@@ -3,7 +3,7 @@ import { __QinJavaUtilOptional } from "./optional.js";
 import { __qin_collection_add__, __qin_collection_to_array__, __qin_java_new_array__ } from "../core/runtime.js";
 import { __qin_java_values_equal__ } from "./hash.js";
 
-function __qin_java_compare_values(left, right): number {
+function __qin_java_compare_values(left, right)         {
   if (left === right) {
     return 0;
   }
@@ -30,7 +30,7 @@ function __qin_java_compare_values(left, right): number {
   return leftText < rightText ? -1 : 1;
 }
 
-function __qin_java_comparator_compare(comparator: QinJavaComparator, left, right): number {
+function __qin_java_comparator_compare(comparator                   , left, right)         {
   if (comparator == null) {
     return __qin_java_compare_values(left, right);
   }
@@ -66,7 +66,7 @@ export const __QinJavaUtilComparator = {
 };
 
 class __QinJavaUtilCollector {
-  __collect(items: any[]): any {
+  __collect(items       )      {
     return null;
   }
 }
@@ -75,25 +75,25 @@ export class __QinJavaUtilStream {
   constructor(source) {
     this.__items = source == null ? [] : Array.from(source);
   }
-  static __compareWithComparator(comparator: QinJavaComparator, left, right): number {
+  static __compareWithComparator(comparator                   , left, right)         {
     if (comparator == null) {
       return 0;
     }
     return Number(comparator.compare(left, right));
   }
-  filter(predicate: QinJavaPredicate) {
+  filter(predicate                  ) {
     const result = [];
     for (const item of this.__items) {
-      if (predicate.test(item)) {
+      if (typeof predicate === "function" ? predicate(item) : predicate.test(item)) {
         result.push(item);
       }
     }
     return new __QinJavaUtilStream(result);
   }
-  map(mapper: QinJavaFunction) {
+  map(mapper                 ) {
     const result = [];
     for (const item of this.__items) {
-      result.push(mapper.apply(item));
+      result.push(typeof mapper === "function" ? mapper(item) : mapper.apply(item));
     }
     return new __QinJavaUtilStream(result);
   }
@@ -113,7 +113,7 @@ export class __QinJavaUtilStream {
     }
     return new __QinJavaUtilStream(result);
   }
-  sorted(comparator: QinJavaComparator) {
+  sorted(comparator                   ) {
     const sorted = [];
     for (const item of this.__items) {
       sorted.push(item);
@@ -132,42 +132,37 @@ export class __QinJavaUtilStream {
     }
     return new __QinJavaUtilStream(sorted);
   }
-  anyMatch(predicate: QinJavaPredicate) {
+  anyMatch(predicate                  ) {
     for (const item of this.__items) {
-      if (predicate.test(item)) {
+      if (typeof predicate === "function" ? predicate(item) : predicate.test(item)) {
         return true;
       }
     }
     return false;
   }
-  allMatch(predicate: QinJavaPredicate) {
+  allMatch(predicate                  ) {
     for (const item of this.__items) {
-      if (!predicate.test(item)) {
+      if (!(typeof predicate === "function" ? predicate(item) : predicate.test(item))) {
         return false;
       }
     }
     return true;
   }
-  noneMatch(predicate: QinJavaPredicate) {
-    for (const item of this.__items) {
-      if (predicate.test(item)) {
-        return false;
-      }
-    }
-    return true;
+  noneMatch(predicate                  ) {
+    return !this.anyMatch(predicate);
   }
   count() {
     return this.__items.length;
   }
-  forEach(consumer: QinJavaConsumer) {
+  forEach(consumer                 ) {
     for (const item of this.__items) {
       consumer.accept(item);
     }
   }
-  flatMap(mapper: QinJavaFunction) {
+  flatMap(mapper                 ) {
     const result = [];
     for (const item of this.__items) {
-      const mapped: any[] = __qin_collection_to_array__(mapper.apply(item));
+      const mapped        = __qin_collection_to_array__(mapper.apply(item));
       if (mapped != null) {
         for (const child of mapped) {
           result.push(child);
@@ -176,17 +171,17 @@ export class __QinJavaUtilStream {
     }
     return new __QinJavaUtilStream(result);
   }
-  mapToInt(mapper: QinJavaFunction) {
+  mapToInt(mapper                 ) {
     const result = [];
     for (const item of this.__items) {
       result.push(Number(mapper.apply(item)));
     }
     return new __QinJavaUtilIntStream(result);
   }
-  flatMapToInt(mapper: QinJavaFunction) {
+  flatMapToInt(mapper                 ) {
     const result = [];
     for (const item of this.__items) {
-      const mapped: any[] = __qin_collection_to_array__(mapper.apply(item));
+      const mapped        = __qin_collection_to_array__(mapper.apply(item));
       if (mapped != null) {
         for (const child of mapped) {
           result.push(Number(child));
@@ -200,7 +195,7 @@ export class __QinJavaUtilStream {
       ? __QinJavaUtilOptional.empty()
       : __QinJavaUtilOptional.ofNullable(this.__items[0]);
   }
-  collect(collector: __QinJavaUtilCollector) {
+  collect(collector                        ) {
     if (collector == null) {
       throw new TypeError("java.util.stream.Stream.collect requires a Qin collector");
     }
@@ -222,13 +217,13 @@ export class __QinJavaUtilStream {
   static concat(left, right) {
     const result = [];
     if (left != null) {
-      const leftItems: any[] = __qin_collection_to_array__(left);
+      const leftItems        = __qin_collection_to_array__(left);
       for (const item of leftItems) {
         result.push(item);
       }
     }
     if (right != null) {
-      const rightItems: any[] = __qin_collection_to_array__(right);
+      const rightItems        = __qin_collection_to_array__(right);
       for (const item of rightItems) {
         result.push(item);
       }
@@ -240,9 +235,9 @@ export class __QinJavaUtilStream {
   }
 }
 class __QinJavaUtilOptionalNumber {
-  __present: boolean = false;
-  __value: number = 0;
-  constructor(present: boolean, value: number) {
+  __present          = false;
+  __value         = 0;
+  constructor(present         , value        ) {
     this.__present = present;
     this.__value = value;
   }
@@ -257,15 +252,15 @@ class __QinJavaUtilOptionalNumber {
   }
 }
 class __QinJavaUtilIntStream {
-  __items: __QinJavaUtilArrayList = null as any;
+  __items                         = null       ;
   constructor(source) {
     this.__items = new __QinJavaUtilArrayList();
-    const values: any[] = source == null ? [] : __qin_collection_to_array__(source);
+    const values        = source == null ? [] : __qin_collection_to_array__(source);
     for (const item of values) {
       this.__items.add(Number(item));
     }
   }
-  filter(predicate: QinJavaPredicate) {
+  filter(predicate                  ) {
     const result = new __QinJavaUtilArrayList();
     for (const item of this.__items) {
       if (predicate.test(item)) {
@@ -274,7 +269,7 @@ class __QinJavaUtilIntStream {
     }
     return new __QinJavaUtilIntStream(result);
   }
-  map(mapper: QinJavaFunction) {
+  map(mapper                 ) {
     const result = new __QinJavaUtilArrayList();
     for (const item of this.__items) {
       result.add(Number(mapper.apply(item)));
@@ -322,7 +317,7 @@ class __QinJavaUtilIntStream {
     }
     return result;
   }
-  forEach(consumer: QinJavaConsumer) {
+  forEach(consumer                 ) {
     for (const item of this.__items) {
       consumer.accept(item);
     }
@@ -335,7 +330,7 @@ class __QinJavaUtilToListCollector extends __QinJavaUtilCollector {
   constructor() {
     super();
   }
-  __collect(items: any[]) {
+  __collect(items       ) {
     return new __QinJavaUtilArrayList(items);
   }
 }
@@ -344,7 +339,7 @@ class __QinJavaUtilToCollectionCollector extends __QinJavaUtilCollector {
     super();
     this.__supplier = supplier;
   }
-  __collect(items: any[]) {
+  __collect(items       ) {
     const supplier = this.__supplier;
     if (supplier == null || typeof supplier !== "function") {
       throw new TypeError("Collectors.toCollection requires a supplier");
@@ -364,12 +359,12 @@ class __QinJavaUtilJoiningCollector extends __QinJavaUtilCollector {
     super();
     this.__delimiter = delimiter;
   }
-  __collect(items: any[]) {
-    let result: string = "";
-    let first: boolean = true;
-    const delimiter: string = String(this.__delimiter);
+  __collect(items       ) {
+    let result         = "";
+    let first          = true;
+    const delimiter         = String(this.__delimiter);
     for (const item of items) {
-      const text: string = String(item);
+      const text         = String(item);
       if (first) {
         first = false;
       } else {

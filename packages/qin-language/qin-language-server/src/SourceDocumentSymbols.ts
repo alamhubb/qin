@@ -1,4 +1,5 @@
 import ts from 'typescript'
+import { readCstChildren, readCstName, readCstValue, readTokenStart, readTokenEnd } from './QinCst'
 import type { DocumentSymbol } from 'vscode-languageserver-protocol'
 import { SymbolKind } from 'vscode-languageserver-protocol'
 import type { TextDocument } from 'vscode-languageserver-textdocument'
@@ -235,54 +236,6 @@ function findNearestParent(parents: unknown[], name: string): unknown | undefine
     }
   }
   return undefined
-}
-
-function readCstChildren(cst: unknown): unknown[] {
-  const children = callMethod(cst, 'getChildren') ?? (cst as { __qin_field_children?: unknown }).__qin_field_children
-  if (!children) {
-    return []
-  }
-  if (Array.isArray(children)) {
-    return children
-  }
-  if (typeof (children as { [Symbol.iterator]?: unknown })[Symbol.iterator] === 'function') {
-    return Array.from(children as Iterable<unknown>)
-  }
-  return []
-}
-
-function readCstName(cst: unknown): string | undefined {
-  const value = callMethod(cst, 'getName') ?? (cst as { __qin_field_name?: unknown }).__qin_field_name
-  return value == null ? undefined : String(value)
-}
-
-function readCstValue(cst: unknown): string | undefined {
-  const value = callMethod(cst, 'getValue') ?? (cst as { __qin_field_value?: unknown }).__qin_field_value
-  return value == null ? undefined : String(value)
-}
-
-function readTokenStart(cst: unknown): number {
-  return readTokenPosition(cst, 'getStart', '__qin_field_start')
-}
-
-function readTokenEnd(cst: unknown): number {
-  return readTokenPosition(cst, 'getEnd', '__qin_field_end')
-}
-
-function readTokenPosition(cst: unknown, methodName: string, fieldName: string): number {
-  const loc = callMethod(cst, 'getLoc') ?? callMethod(cst, 'getLocation') ?? (cst as { __qin_field_loc?: unknown }).__qin_field_loc
-  const position = callMethod(loc, methodName) ?? (loc as Record<string, unknown> | undefined)?.[fieldName]
-  const index = callMethod(position, 'getIndex') ?? callMethod(position, 'index') ?? (position as { __qin_field_index?: unknown } | undefined)?.__qin_field_index
-  const value = Number(index)
-  return Number.isFinite(value) ? value : -1
-}
-
-function callMethod(value: unknown, methodName: string): unknown {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const method = (value as Record<string, unknown>)[methodName]
-  return typeof method === 'function' ? method.call(value) : undefined
 }
 
 function isValidRange(start: number, end: number, sourceLength: number): boolean {

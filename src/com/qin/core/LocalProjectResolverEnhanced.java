@@ -44,7 +44,7 @@ public class LocalProjectResolverEnhanced {
             return new ResolutionResult("", new LinkedHashMap<>(), 0, 0, List.of());
         }
 
-        Map<String, ProjectInfo> localProjects = discoverLocalProjects();
+        Map<String, ProjectInfo> localProjects = null;
 
         Map<String, ProjectInfo> requiredLocalProjects = new LinkedHashMap<>();
         Map<String, String> remoteDependencies = new LinkedHashMap<>();
@@ -62,9 +62,21 @@ public class LocalProjectResolverEnhanced {
                 continue;
             }
 
-            ProjectInfo project = findProject(localProjects, fullName);
+            if (version != null && version.startsWith("maven:")) {
+                String mavenVersion = version.substring("maven:".length()).strip();
+                if (mavenVersion.isEmpty() || !fullName.contains(":")) {
+                    throw new IllegalArgumentException("Expected group:artifact and a version for Maven dependency " + fullName);
+                }
+                remoteDependencies.put(fullName, mavenVersion);
+                continue;
+            }
+
+            ProjectInfo project = findFileDependencyProject(fullName, version);
             if (project == null) {
-                project = findFileDependencyProject(fullName, version);
+                if (localProjects == null) {
+                    localProjects = discoverLocalProjects();
+                }
+                project = findProject(localProjects, fullName);
             }
             if (project != null) {
                 if (!requiredLocalProjects.containsKey(project.fullName)) {
@@ -205,6 +217,15 @@ public class LocalProjectResolverEnhanced {
     }
 
     private boolean ensureCompiled(ProjectInfo project) {
+        if (LibraryBuildScript.configured(project.config)) {
+            try {
+                LibraryBuildScript.run(project.config, project.projectDir);
+                return true;
+            } catch (IOException | InterruptedException failure) {
+                if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+                throw new RuntimeException("Failed to build " + project.fullName, failure);
+            }
+        }
         Path classesDir = project.buildClassesPath;
         if (Files.exists(classesDir) && !needsRecompilation(project)) {
             return false;

@@ -798,8 +798,6 @@ class com_slime_java_ast_JavaCstToAst {
     let returnStatement: com_slime_java_ast_JavaAstReturnStatement = null as any;
     for (let i: number = __qin_binary__("-", __qin_collection_size__(statements), 1.0); __qin_binary__(">=", i, 0.0); i--) {
       if ((() => { const __qin_pattern_value = __qin_collection_get__(statements, i); return __qin_instanceof__(__qin_pattern_value, com_slime_java_ast_JavaAstReturnStatement) && (returnStatement = __qin_pattern_value, true); })()) {
-        const __qin_pattern_returnStatement = returnStatement;
-        let returnStatement: com_slime_java_ast_JavaAstReturnStatement = __qin_pattern_returnStatement as any;
         return returnStatement.expression();
       }
     }
@@ -1012,8 +1010,6 @@ class com_slime_java_ast_JavaCstToAst {
     let operator: string = null;
     for (const part of parts) {
       if ((__qin_instanceof__(part, __QinJavaLangString) && (nextOperator = part, true))) {
-        const __qin_pattern_nextOperator = nextOperator;
-        let nextOperator: string = __qin_pattern_nextOperator as any;
         operator = nextOperator;
         continue;
       }
@@ -1147,21 +1143,15 @@ class com_slime_java_ast_JavaCstToAst {
     let memberAccessExpression: com_slime_java_ast_JavaAstMemberAccessExpression = null as any;
     let methodCallExpression: com_slime_java_ast_JavaAstMethodCallExpression = null as any;
     if ((__qin_instanceof__(expression, com_slime_java_ast_JavaAstIdentifierExpression) && (identifierExpression = expression, true))) {
-      const __qin_pattern_identifierExpression = identifierExpression;
-      let identifierExpression: com_slime_java_ast_JavaAstIdentifierExpression = __qin_pattern_identifierExpression as any;
       return identifierExpression.name();
     }
     if ((() => { const __qin_instanceof_value = expression; return __qin_java_implements(__qin_instanceof_value, "com.slime.java.ast.JavaAstThisExpression"); })()) {
       return "this";
     }
     if ((__qin_instanceof__(expression, com_slime_java_ast_JavaAstMemberAccessExpression) && (memberAccessExpression = expression, true))) {
-      const __qin_pattern_memberAccessExpression = memberAccessExpression;
-      let memberAccessExpression: com_slime_java_ast_JavaAstMemberAccessExpression = __qin_pattern_memberAccessExpression as any;
       return (com_slime_java_ast_JavaCstToAst.methodReferenceOwnerName(memberAccessExpression.receiver()) + "." + memberAccessExpression.propertyName());
     }
     if (((__qin_instanceof__(expression, com_slime_java_ast_JavaAstMethodCallExpression) && (methodCallExpression = expression, true)) && methodCallExpression.arguments().isEmpty())) {
-      const __qin_pattern_methodCallExpression = methodCallExpression;
-      let methodCallExpression: com_slime_java_ast_JavaAstMethodCallExpression = __qin_pattern_methodCallExpression as any;
       return (com_slime_java_ast_JavaCstToAst.methodReferenceOwnerName(methodCallExpression.receiver()) + "." + methodCallExpression.methodName() + "()");
     }
     throw new __QinJavaLangIllegalArgumentException(("Unsupported Java method reference owner expression: " + expression));

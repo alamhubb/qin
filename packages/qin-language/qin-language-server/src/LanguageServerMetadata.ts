@@ -9,7 +9,7 @@ export interface LanguageServerMetadata {
 export const EXPECTED_QIN_LANGUAGE_SERVER_METADATA: LanguageServerMetadata = {
   sourceExtension: '.qin',
   serviceExtension: '.ts',
-  generatedParserTarget: '@qin/generated-qin-parser-ts',
+  generatedParserTarget: 'JAVA_CHEVROTAIN',
   parserPackage: 'com.qin:qin-parser',
 }
 

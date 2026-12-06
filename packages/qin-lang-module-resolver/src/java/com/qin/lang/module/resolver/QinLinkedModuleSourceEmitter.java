@@ -111,6 +111,10 @@ public final class QinLinkedModuleSourceEmitter {
     }
 
     public QinLinkedModuleSource emit(QinModuleGraph graph) {
+        return emit(graph, null, null);
+    }
+
+    public QinLinkedModuleSource emit(QinModuleGraph graph, Path projectRoot, String declarationPackage) {
         StringBuilder output = new StringBuilder();
         List<Path> moduleFiles = new ArrayList<>();
         List<QinLinkedModuleSection> moduleSections = new ArrayList<>();
@@ -124,7 +128,7 @@ public final class QinLinkedModuleSourceEmitter {
             moduleIndex.put(module.file(), index++);
             parsedModules.put(module.file(), parseModule(module));
         }
-        assignCollidingJvmTypeNames(parsedModules, moduleIndex);
+        assignJvmTypeNames(parsedModules, moduleIndex, projectRoot, declarationPackage);
         markAliasExportsTypeOnly(parsedModules);
 
         List<String> exportSlots = collectExportSlots(parsedModules, moduleIndex);
@@ -1856,8 +1860,8 @@ public final class QinLinkedModuleSourceEmitter {
         return "__qesm_bind_" + slotExpr.replaceAll("[^A-Za-z0-9_$]", "_");
     }
 
-    private void assignCollidingJvmTypeNames(
-            Map<Path, ModuleParsed> parsedModules, Map<Path, Integer> moduleIndex) {
+    private void assignJvmTypeNames(Map<Path, ModuleParsed> parsedModules, Map<Path, Integer> moduleIndex,
+                                    Path projectRoot, String declarationPackage) {
         Map<String, Integer> declarationCounts = new LinkedHashMap<>();
         for (ModuleParsed module : parsedModules.values()) {
             for (String name : module.declaredTypes().keySet()) {
@@ -1866,12 +1870,16 @@ public final class QinLinkedModuleSourceEmitter {
         }
         Set<String> usedNames = new HashSet<>(declarationCounts.keySet());
         parsedModules.replaceAll((file, module) -> {
+            boolean applicationSource = declarationPackage != null && file.startsWith(projectRoot)
+                    && !projectRoot.relativize(file).startsWith("node_modules");
             Map<String, String> localNames = new LinkedHashMap<>();
             for (String name : module.declaredTypes().keySet()) {
-                if (declarationCounts.get(name) <= 1) {
+                boolean collision = declarationCounts.get(name) > 1;
+                if (!applicationSource && !collision) {
                     continue;
                 }
-                String binaryName = "__QinModule" + moduleIndex.get(file) + "$" + name;
+                String simpleName = collision ? "__QinModule" + moduleIndex.get(file) + "$" + name : name;
+                String binaryName = applicationSource ? declarationPackage + "." + simpleName : simpleName;
                 while (!usedNames.add(binaryName)) {
                     binaryName += "$";
                 }

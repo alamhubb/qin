@@ -21,8 +21,7 @@ public final class QinLspAutoPopupTypedHandler extends TypedHandlerDelegate {
     @Override
     public @NotNull Result charTyped(char charTyped, @NotNull Project project, @NotNull Editor editor, @NotNull PsiFile file) {
         if (!isQinLspFile(file)
-                || !isCompletionTrigger(charTyped)
-                || !isAfterCompletionPrefix(editor)
+                || !shouldAutoPopup(charTyped, editor, file)
                 || LookupManager.getActiveLookup(editor) != null) {
             return Result.CONTINUE;
         }
@@ -41,7 +40,7 @@ public final class QinLspAutoPopupTypedHandler extends TypedHandlerDelegate {
             if (project.isDisposed()
                     || editor.isDisposed()
                     || LookupManager.getActiveLookup(editor) != null
-                    || !isAfterCompletionPrefix(editor)) {
+                    || !shouldAutoPopup(charTyped, editor, file)) {
                 return;
             }
             CodeCompletionHandlerBase
@@ -61,6 +60,27 @@ public final class QinLspAutoPopupTypedHandler extends TypedHandlerDelegate {
                 || value == '_'
                 || value == '$'
                 || Character.isLetterOrDigit(value);
+    }
+
+    private static boolean shouldAutoPopup(char value, Editor editor, PsiFile file) {
+        if (value == '@' || value == '-' || value == '+') {
+            return file.getFileType() == QinLspFileType.INSTANCE && isAfterJavaImportVersionPrefix(editor);
+        }
+        return isCompletionTrigger(value) && isAfterCompletionPrefix(editor);
+    }
+
+    private static boolean isAfterJavaImportVersionPrefix(Editor editor) {
+        int offset = editor.getCaretModel().getOffset();
+        CharSequence source = editor.getDocument().getImmutableCharSequence();
+        for (var declaration : QinSourceStructure.parse(source).importDeclarations()) {
+            var range = declaration.moduleSpecifierRange();
+            if (range.containsOffset(offset - 1)
+                    && QinModuleSpecifierFacts.javaModuleName(declaration.moduleSpecifier()) != null
+                    && source.subSequence(range.startOffset() + 1, offset).toString().contains("@")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean isAfterMemberAccess(Editor editor) {

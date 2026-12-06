@@ -1,0 +1,136 @@
+// sourceFile: C:\Users\qinky\AppData\Local\Temp\qin-ovs-compiler-3171065019108041096\.qin\runtime\npm-host\node_modules\@qin\generated-qin-parser-ts\com\subhuti\parser\SubhutiBackData.ts
+// moduleIndex: 83
+// className: com.qin.runtime.generated.npm.InvokeVite_plugin_ovs_transform_d38acc07bd1bef40$QinModule83
+const __qesm_m2_e___qin_java_class_info__ = __qin_global__("__qesm_m2_e___qin_java_class_info__");
+const __qesm_m2_e___qin_instanceof__ = __qin_global__("__qesm_m2_e___qin_instanceof__");
+const __qesm_m2_e___qin_binary__ = __qin_global__("__qesm_m2_e___qin_binary__");
+const __qesm_m2_e___qin_logical__ = __qin_global__("__qesm_m2_e___qin_logical__");
+const __qesm_m2_e___qin_builtin_constructor__ = __qin_global__("__qesm_m2_e___qin_builtin_constructor__");
+const __qesm_m2_e___qin_java_pattern_regexp__ = __qin_global__("__qesm_m2_e___qin_java_pattern_regexp__");
+const __qesm_m13_e___qin_java_string_hash_code__ = __qin_global__("__qesm_m13_e___qin_java_string_hash_code__");
+const __qesm_m13_e___qin_java_identity_hash_code__ = __qin_global__("__qesm_m13_e___qin_java_identity_hash_code__");
+const __qesm_m13_e___qin_java_value_hash_code__ = __qin_global__("__qesm_m13_e___qin_java_value_hash_code__");
+const __qesm_m13_e___qin_java_values_equal__ = __qin_global__("__qesm_m13_e___qin_java_values_equal__");
+const __qesm_m13_e___qin_java_hash_key__ = __qin_global__("__qesm_m13_e___qin_java_hash_key__");
+const __qesm_m13_e___qin_java_hash_key_equals__ = __qin_global__("__qesm_m13_e___qin_java_hash_key_equals__");
+const __qesm_m83_e_com_subhuti_parser_SubhutiBackData = __qin_global__("__qesm_m83_e_com_subhuti_parser_SubhutiBackData");
+const __qin_builtin_constructor__ = __qin_export_get__(__qesm_m2_e___qin_builtin_constructor__);
+const __qin_java_pattern_regexp__ = __qin_export_get__(__qesm_m2_e___qin_java_pattern_regexp__);
+const __qin_java_class_info__ = __qin_export_get__(__qesm_m2_e___qin_java_class_info__);
+const __qin_binary__ = __qin_export_get__(__qesm_m2_e___qin_binary__);
+const __qin_instanceof__ = __qin_export_get__(__qesm_m2_e___qin_instanceof__);
+const __qin_logical__ = __qin_export_get__(__qesm_m2_e___qin_logical__);
+const __qin_java_string_hash_code__ = __qin_export_get__(__qesm_m13_e___qin_java_string_hash_code__);
+const __qin_java_identity_hash_code__ = __qin_export_get__(__qesm_m13_e___qin_java_identity_hash_code__);
+const __qin_java_value_hash_code__ = __qin_export_get__(__qesm_m13_e___qin_java_value_hash_code__);
+const __qin_java_values_equal__ = __qin_export_get__(__qesm_m13_e___qin_java_values_equal__);
+const __qin_java_hash_key__ = __qin_export_get__(__qesm_m13_e___qin_java_hash_key__);
+const __qin_java_hash_key_equals__ = __qin_export_get__(__qesm_m13_e___qin_java_hash_key_equals__);
+function __qin_structural_object__(value) {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return false;
+  return value.__qin_structural_object__ === true || value.constructor == null || value.constructor === Object;
+}
+class com_subhuti_parser_SubhutiBackData {
+  __qin_field_tokenCursor: number | null = null as any;
+  __qin_field_codeIndex: number | null = null as any;
+  __qin_field_codeLine: number | null = null as any;
+  __qin_field_codeColumn: number | null = null as any;
+  __qin_field_lastTokenName: string | null = null as any;
+  __qin_field_curCstChildrenLength: number | null = null as any;
+  __qin_field_parsedTokensLength: number | null = null as any;
+  constructor(...__qin_args: any[]) {
+    if (__qin_args.length === 7 && typeof __qin_args[0] === "number" && typeof __qin_args[1] === "number" && typeof __qin_args[2] === "number" && typeof __qin_args[3] === "number" && (__qin_args[4] === null || typeof __qin_args[4] === "string") && typeof __qin_args[5] === "number" && typeof __qin_args[6] === "number") {
+      const tokenCursor: any = __qin_args[0];
+      const codeIndex: any = __qin_args[1];
+      const codeLine: any = __qin_args[2];
+      const codeColumn: any = __qin_args[3];
+      const lastTokenName: any = __qin_args[4];
+      const curCstChildrenLength: any = __qin_args[5];
+      const parsedTokensLength: any = __qin_args[6];
+      this.__qin_constructor_com_subhuti_parser_SubhutiBackData_7_0(tokenCursor, codeIndex, codeLine, codeColumn, lastTokenName, curCstChildrenLength, parsedTokensLength);
+      return;
+    }
+    throw new Error("Unsupported Java constructor overload: SubhutiBackData/" + __qin_args.length);
+  }
+  __qin_constructor_com_subhuti_parser_SubhutiBackData_7_0(tokenCursor: number, codeIndex: number, codeLine: number, codeColumn: number, lastTokenName: string, curCstChildrenLength: number, parsedTokensLength: number): void {
+    this.__qin_field_tokenCursor = null;
+    this.__qin_field_codeIndex = null;
+    this.__qin_field_codeLine = null;
+    this.__qin_field_codeColumn = null;
+    this.__qin_field_lastTokenName = null;
+    this.__qin_field_curCstChildrenLength = null;
+    this.__qin_field_parsedTokensLength = null;
+    (() => {
+      this.__qin_field_tokenCursor = tokenCursor;
+      this.__qin_field_codeIndex = codeIndex;
+      this.__qin_field_codeLine = codeLine;
+      this.__qin_field_codeColumn = codeColumn;
+      this.__qin_field_lastTokenName = lastTokenName;
+      this.__qin_field_curCstChildrenLength = curCstChildrenLength;
+      this.__qin_field_parsedTokensLength = parsedTokensLength;
+      return null;
+    })();
+  }
+  static of(tokenCursor: number, codeIndex: number, codeLine: number, codeColumn: number, lastTokenName: string, curCstChildrenLength: number, parsedTokensLength: number): any {
+    return new com_subhuti_parser_SubhutiBackData(tokenCursor, codeIndex, codeLine, codeColumn, lastTokenName, curCstChildrenLength, parsedTokensLength);
+  }
+  tokenCursor(): any {
+    return this.__qin_field_tokenCursor;
+  }
+  codeIndex(): any {
+    return this.__qin_field_codeIndex;
+  }
+  codeLine(): any {
+    return this.__qin_field_codeLine;
+  }
+  codeColumn(): any {
+    return this.__qin_field_codeColumn;
+  }
+  lastTokenName(): any {
+    return this.__qin_field_lastTokenName;
+  }
+  curCstChildrenLength(): any {
+    return this.__qin_field_curCstChildrenLength;
+  }
+  parsedTokensLength(): any {
+    return this.__qin_field_parsedTokensLength;
+  }
+  equals(other) {
+    if (this === other) return true;
+    if (!__qin_instanceof__(other, com_subhuti_parser_SubhutiBackData)) return false;
+    return __qin_java_values_equal__(this.__qin_field_tokenCursor, other.__qin_field_tokenCursor)
+      && __qin_java_values_equal__(this.__qin_field_codeIndex, other.__qin_field_codeIndex)
+      && __qin_java_values_equal__(this.__qin_field_codeLine, other.__qin_field_codeLine)
+      && __qin_java_values_equal__(this.__qin_field_codeColumn, other.__qin_field_codeColumn)
+      && __qin_java_values_equal__(this.__qin_field_lastTokenName, other.__qin_field_lastTokenName)
+      && __qin_java_values_equal__(this.__qin_field_curCstChildrenLength, other.__qin_field_curCstChildrenLength)
+      && __qin_java_values_equal__(this.__qin_field_parsedTokensLength, other.__qin_field_parsedTokensLength);
+  }
+  hashCode() {
+    let result = 1;
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_tokenCursor);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_codeIndex);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_codeLine);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_codeColumn);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_lastTokenName);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_curCstChildrenLength);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_parsedTokensLength);
+    return result;
+  }
+  toString() {
+    return ["SubhutiBackData[", "tokenCursor=", this.__qin_field_tokenCursor, ", ", "codeIndex=", this.__qin_field_codeIndex, ", ", "codeLine=", this.__qin_field_codeLine, ", ", "codeColumn=", this.__qin_field_codeColumn, ", ", "lastTokenName=", this.__qin_field_lastTokenName, ", ", "curCstChildrenLength=", this.__qin_field_curCstChildrenLength, ", ", "parsedTokensLength=", this.__qin_field_parsedTokensLength, "]"].join("");
+  }
+}
+const SubhutiBackData = com_subhuti_parser_SubhutiBackData;
+
+function run() {
+  return null;
+}
+
+const __qinResult = run();
+if (typeof globalThis !== 'undefined') {
+  const __qinGlobal = globalThis as any;
+  __qinGlobal.__qinResult = __qinResult;
+}
+
+const __qesm_init___qesm_m83_e_com_subhuti_parser_SubhutiBackData = __qin_export_init__(__qesm_m83_e_com_subhuti_parser_SubhutiBackData, com_subhuti_parser_SubhutiBackData);

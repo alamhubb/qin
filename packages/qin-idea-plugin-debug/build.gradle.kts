@@ -1,16 +1,19 @@
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 
 plugins {
     id("java")
-    kotlin("jvm") version "2.3.0"
-    id("org.jetbrains.intellij.platform") version "2.10.5"
+    kotlin("jvm") version "2.4.21"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 val buildTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("MMddHHmm"))
 val lspUiFixture = file("fixtures/lsp-ui").canonicalFile
 val workspaceRoot = file("../../..").canonicalFile
+val qinLanguage = workspaceRoot.resolve("qin/packages/qin-language")
+val qinParser = workspaceRoot.resolve("qin/packages/qin-parser")
 val qinCommand = workspaceRoot.resolve("qin/qin.bat")
 val subhutiJavaSource = workspaceRoot.resolve("slime/java-slime/subhuti-java/src/main/java")
 val slimeTokenSource = workspaceRoot.resolve("slime/java-slime/slime-token/src/main/java")
@@ -18,6 +21,7 @@ val localIdeaHome = providers.gradleProperty("qinLocalIdeaHome")
     .orElse(providers.environmentVariable("QIN_LOCAL_IDEA_HOME"))
 val stableSmokeJvmArgs = listOf(
     "-Xmx256m",
+    "-XX:+UseSerialGC",
     "-Dfile.encoding=UTF-8",
     "-Dstdout.encoding=UTF-8",
     "-Dstderr.encoding=UTF-8",
@@ -33,6 +37,9 @@ val qinCliClasses = file("../../build/classes").canonicalFile
 repositories {
     gradlePluginPortal()
     mavenCentral()
+    maven("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") {
+        content { includeGroup("org.jetbrains.intellij.deps") }
+    }
     intellijPlatform {
         defaultRepositories()
     }
@@ -49,39 +56,74 @@ dependencies {
         if (localIdeaHome.isPresent) {
             local(localIdeaHome)
         } else {
-            intellijIdeaUltimate("2025.3.1")
+            intellijIdea("2026.3.0.1")
         }
         bundledPlugin("com.intellij.java")
-        // The 2025.3 LSP API is packaged in product-backend.jar.
-        bundledLibrary("lib/product-backend.jar")
+        bundledPlugin("com.intellij.platform.testRunner")
+        bundledModule("intellij.platform.debugger")
+        bundledModule("intellij.platform.lsp")
         testFramework(TestFrameworkType.Platform)
         testFramework(TestFrameworkType.Plugin.LSP)
     }
 }
 
 kotlin {
-    // Use the locally installed JDK 25 but keep plugin bytecode on Java 21.
     jvmToolchain(25)
 }
 
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {
-            sinceBuild = "253"
-            untilBuild = "262.*"
+            sinceBuild = "263"
+            untilBuild = "263.*"
         }
     }
 }
 
 tasks {
+    val buildQinLspBundle = register<Exec>("buildQinLspBundle") {
+        workingDir = qinLanguage
+        commandLine("node", "node_modules/tsdown/dist/run.mjs")
+        inputs.dir(qinLanguage.resolve("qin-language-server/src"))
+        inputs.files(qinLanguage.resolve("tsdown.config.ts"), qinLanguage.resolve("package-lock.json"))
+        outputs.dir(qinLanguage.resolve("dist"))
+    }
+
+    val qinLspParserOutput = layout.buildDirectory.dir("qin-lsp-parser").get().asFile
+    val buildQinLspParser = register<Exec>("buildQinLspParser") {
+        workingDir = qinParser
+        commandLine("python", "-X", "utf8", "build-chevrotain-parser.py", "--build-dir", qinLspParserOutput)
+    }
+
+    withType<PrepareSandboxTask>().configureEach {
+        dependsOn(buildQinLspBundle, buildQinLspParser)
+        val runtime = pluginName.map { "$it/qin-lsp" }
+        from(qinLanguage.resolve("dist")) {
+            include("*.cjs")
+            into(runtime.map { "$it/dist" })
+        }
+        from(listOf(qinLanguage.resolve("qin.config.js"), qinLspParserOutput.resolve("qin-parser.jar"))) {
+            into(runtime)
+        }
+        from(qinLanguage.resolve("node_modules/typescript")) {
+            include("lib/**", "LICENSE.txt", "ThirdPartyNoticeText.txt")
+            into(runtime.map { "$it/typescript" })
+        }
+    }
+
+    named<JavaCompile>("compileJava") {
+        source(workspaceRoot.resolve("qin/packages/qin-parser/src/java/com/qin/semantic/QinJpaProperties.java"))
+        source(workspaceRoot.resolve("qin/src/com/qin/cli/QinGlobalPackages.java"))
+    }
+
     withType<JavaCompile> {
-        sourceCompatibility = "21"
-        targetCompatibility = "21"
+        sourceCompatibility = "25"
+        targetCompatibility = "25"
     }
 
     withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
         compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
         }
     }
 

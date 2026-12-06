@@ -240,9 +240,7 @@ public class DependencyResolver {
         }
 
         try {
-            List<String> args = new ArrayList<>();
-            args.add(csCommand);
-            args.add("fetch");
+            List<String> args = coursierCommand(csCommand, "fetch");
             args.addAll(deps);
             args.add("--classpath");
 
@@ -314,6 +312,19 @@ public class DependencyResolver {
         } catch (Exception e) {
             return ResolveResult.failure(e.getMessage());
         }
+    }
+
+    static List<String> coursierCommand(String command, String subcommand) {
+        String launcher = command.startsWith("java -jar ") ? command.substring("java -jar ".length()) : command;
+        List<String> args = new ArrayList<>();
+        if (launcher.endsWith(".jar")) {
+            String java = QinConstants.isWindows() ? "java.exe" : "java";
+            args.add(Path.of(System.getProperty("java.home"), "bin", java).toString());
+            args.add("-jar");
+        }
+        args.add(launcher);
+        args.add(subcommand);
+        return args;
     }
 
     private List<String> copyToRepository(List<String> globalPaths) throws IOException {

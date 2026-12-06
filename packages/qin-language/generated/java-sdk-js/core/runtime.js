@@ -16,6 +16,10 @@ export const __qin_java_pattern_regexp__ = globalThis.__qin_java_pattern_regexp_
   return new RegExp(jsSource, jsFlags);
 });
 export const __qin_java_regex_pattern_compile__ = globalThis.__qin_java_regex_pattern_compile__ || ((source, flags = 0) => {
+  if (typeof flags === "number") {
+    const jsFlags = (flags & 2 ? "i" : "") + (flags & 8 ? "m" : "") + (flags & 32 ? "s" : "");
+    return __qin_java_pattern_regexp__(source, jsFlags);
+  }
   return __qin_java_pattern_regexp__(source, flags);
 });
 export const __qin_java_regex_pattern_exec__ = globalThis.__qin_java_regex_pattern_exec__ || ((pattern, input) => {
@@ -77,7 +81,7 @@ export const __qin_java_regex_matcher_region__ = globalThis.__qin_java_regex_mat
   return matcher;
 });
 export const __qin_java_regex_matcher_reset__ = globalThis.__qin_java_regex_matcher_reset__ || ((matcher, input) => {
-  if (arguments.length > 1) {
+  if (input !== undefined) {
     matcher.__input = String(input);
   }
   matcher.__regionStart = 0;
@@ -146,9 +150,9 @@ export const __qin_java_regex_matcher_append_tail__ = globalThis.__qin_java_rege
   matcher.__appendPosition = matcher.__input.length;
   return buffer;
 });
-const arrayPrototype = Array.prototype as any;
+const arrayPrototype = Array.prototype       ;
 if (arrayPrototype != null && typeof arrayPrototype.clone !== "function") {
-  arrayPrototype.clone = function clone(this: unknown[]) {
+  arrayPrototype.clone = function clone(               ) {
     return this.slice();
   };
 }
@@ -415,7 +419,8 @@ export function __qin_java_functional(fn) {
   if (fn == null || fn.__qinJavaFunctional) return fn;
   const functional = (...args) => fn(...args);
   functional.__qinJavaFunctional = true;
-  functional.get = () => fn();
+  // Java Supplier.get() returns a reference. A JS callback that falls through has no value.
+  functional.get = () => fn() ?? null;
   functional.run = () => fn();
   functional.execute = () => fn();
   functional.apply = (...args) => fn(...args);
@@ -712,11 +717,16 @@ function __qin_native_mirror_instanceof__(value, ctor) {
   }
   return false;
 }
-const objectPrototype = Object.prototype as any;
+const objectPrototype = Object.prototype       ;
 if (objectPrototype != null && objectPrototype.getClass == null) {
-  objectPrototype.getClass = function getClass() {
-    return __qin_java_class_info__(this == null ? Object : this.constructor);
-  };
+  Object.defineProperty(objectPrototype, 'getClass', {
+    value: function getClass() {
+      return __qin_java_class_info__(this == null ? Object : this.constructor);
+    },
+    configurable: true,
+    writable: true,
+    enumerable: false
+  });
 }
 export class __QinJavaMathBigInteger {
   constructor(value, radix = 10) {
@@ -737,6 +747,12 @@ export function __qin_binary__(operator, left, right) {
     case "*": return left * right;
     case "/": return left / right;
     case "%": return left % right;
+    case "|": return left | right;
+    case "&": return left & right;
+    case "^": return left ^ right;
+    case "<<": return left << right;
+    case ">>": return left >> right;
+    case ">>>": return left >>> right;
     case "==": return __qin_generated_java_enum_equal__(left, right) || left == right;
     case "!=": return !__qin_generated_java_enum_equal__(left, right) && left != right;
     case "===": return __qin_generated_java_enum_equal__(left, right) || left === right;

@@ -94,8 +94,8 @@ if (!diagnosticsProvider) {
 
 const editorCompletionDocument = TextDocument.create('file:///completion.qin', 'qin', 1, tsSubsetEditingSource)
 const editorCompletionDiagnostics = await diagnosticsProvider(editorCompletionDocument, {} as never)
-if (editorCompletionDiagnostics?.some(item => item.source === 'qin-parser')) {
-  throw new Error(`Dangling member access used for editor completion must not produce parser diagnostics: ${JSON.stringify(editorCompletionDiagnostics)}`)
+if (!editorCompletionDiagnostics?.some(item => item.source === 'qin-parser' && item.range.start.line === 1 && item.range.start.character === 9)) {
+  throw new Error(`Dangling member access must report its missing identifier at the dot: ${JSON.stringify(editorCompletionDiagnostics)}`)
 }
 
 const validDocument = TextDocument.create('file:///valid.qin', 'qin', 1, source)
@@ -135,14 +135,14 @@ if (!unavailableDiagnostics.length) {
   throw new Error('Missing generated Qin parser package must produce a visible diagnostic')
 }
 if (unavailableDiagnostics[0].source !== 'qin-parser'
-  || !unavailableDiagnostics[0].message.includes('Generated Qin parser package is not available')) {
+  || !unavailableDiagnostics[0].message.includes('Java Qin parser is not available')) {
   throw new Error(`Missing generated Qin parser diagnostic is not explicit: ${JSON.stringify(unavailableDiagnostics)}`)
 }
 
 const sharedBareImportDocument = TextDocument.create('file:///workspace/shared/shared-bare.qin', 'qin', 1, "import lodash from 'lodash'\n")
 const sharedBareImportDiagnostics = await diagnosticsProvider(sharedBareImportDocument, {} as never)
 if (!sharedBareImportDiagnostics?.some(item => item.source === 'qin-import-policy'
-  && item.message.includes('QIN1003 shared code cannot import bare/non-local modules'))) {
+  && typeof item.message === 'string' && item.message.includes('QIN1003 shared code cannot import bare/non-local modules'))) {
   throw new Error(`Shared Qin bare import must produce QIN1003 diagnostic: ${JSON.stringify(sharedBareImportDiagnostics)}`)
 }
 

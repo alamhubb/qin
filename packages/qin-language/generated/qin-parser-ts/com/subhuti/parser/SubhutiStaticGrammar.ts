@@ -327,10 +327,6 @@ class com_subhuti_parser_SubhutiStaticGrammar {
     let leftNumber: __QinJavaLangNumber = null as any;
     let rightNumber: __QinJavaLangNumber = null as any;
     if (((__qin_instanceof__(left, __QinJavaLangNumber) && (leftNumber = left, true)) && (__qin_instanceof__(right, __QinJavaLangNumber) && (rightNumber = right, true)))) {
-      const __qin_pattern_leftNumber = leftNumber;
-      let leftNumber: __QinJavaLangNumber = __qin_pattern_leftNumber as any;
-      const __qin_pattern_rightNumber = rightNumber;
-      let rightNumber: __QinJavaLangNumber = __qin_pattern_rightNumber as any;
       let leftValue: number = __QinJavaLangNumber.doubleValue(leftNumber);
       let rightValue: number = __QinJavaLangNumber.doubleValue(rightNumber);
       return __qin_binary__("==", __QinJavaLangDouble.compare(leftValue, rightValue), 0.0);
@@ -493,8 +489,6 @@ class com_subhuti_parser_SubhutiStaticGrammar {
   static normalizeVariantKey(variantKey: any): any {
     let number: __QinJavaLangNumber = null as any;
     if ((__qin_instanceof__(variantKey, __QinJavaLangNumber) && (number = variantKey, true))) {
-      const __qin_pattern_number = number;
-      let number: __QinJavaLangNumber = __qin_pattern_number as any;
       let value: number = __QinJavaLangNumber.doubleValue(number);
       let integral: number = __QinJavaLangNumber.longValue(number);
       if ((__qin_binary__(">=", value, __QinJavaLangLong.MIN_VALUE) && __qin_binary__("<=", value, __QinJavaLangLong.MAX_VALUE) && __qin_binary__("==", value, integral))) {
@@ -615,7 +609,7 @@ class com_subhuti_parser_SubhutiStaticGrammar$RuleVariantKey {
     this.__qin_field_ruleName = null;
     this.__qin_field_variantKey = null;
     com_subhuti_parser_SubhutiStaticGrammar.requireName(ruleName, "ruleName");
-    variantKey = this.normalizeVariantKey(variantKey);
+    variantKey = com_subhuti_parser_SubhutiStaticGrammar.normalizeVariantKey(variantKey);
     if (__qin_binary__("==", variantKey, null)) {
       throw new __QinJavaLangIllegalArgumentException("variantKey cannot be null");
     }

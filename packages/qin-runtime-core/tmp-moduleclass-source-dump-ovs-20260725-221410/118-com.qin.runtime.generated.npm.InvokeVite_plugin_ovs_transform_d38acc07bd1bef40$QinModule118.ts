@@ -1,0 +1,183 @@
+// sourceFile: C:\Users\qinky\AppData\Local\Temp\qin-ovs-compiler-3171065019108041096\.qin\runtime\npm-host\node_modules\@qin\generated-qin-parser-ts\com\slime\parser\function\SlimeFunctionStaticGrammar.ts
+// moduleIndex: 118
+// className: com.qin.runtime.generated.npm.InvokeVite_plugin_ovs_transform_d38acc07bd1bef40$QinModule118
+const __qesm_m2_e___qin_java_class_info__ = __qin_global__("__qesm_m2_e___qin_java_class_info__");
+const __qesm_m2_e___qin_instanceof__ = __qin_global__("__qesm_m2_e___qin_instanceof__");
+const __qesm_m2_e___qin_binary__ = __qin_global__("__qesm_m2_e___qin_binary__");
+const __qesm_m2_e___qin_logical__ = __qin_global__("__qesm_m2_e___qin_logical__");
+const __qesm_m2_e___qin_builtin_constructor__ = __qin_global__("__qesm_m2_e___qin_builtin_constructor__");
+const __qesm_m2_e___qin_java_pattern_regexp__ = __qin_global__("__qesm_m2_e___qin_java_pattern_regexp__");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$NodeKind = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$NodeKind");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$SourceRef = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$SourceRef");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleVariantKey = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleVariantKey");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleDef = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleDef");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$AlternativeDef = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$AlternativeDef");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$Node = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$Node");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$GrammarBuilder = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$GrammarBuilder");
+const __qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$OccurrenceAssigner = __qin_global__("__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$OccurrenceAssigner");
+const __qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase = __qin_global__("__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase");
+const __qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_global__("__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams");
+const __qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = __qin_global__("__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$StatementParams");
+const __qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams = __qin_global__("__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams");
+const __qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$TemplateLiteralParams = __qin_global__("__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$TemplateLiteralParams");
+const __qesm_m118_e_com_slime_parser_function_SlimeFunctionStaticGrammar = __qin_global__("__qesm_m118_e_com_slime_parser_function_SlimeFunctionStaticGrammar");
+const com_slime_parser_base_SlimeJavascriptParserBase = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase);
+const SlimeJavascriptParserBase = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase);
+const com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams);
+const ExpressionParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams);
+const com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$StatementParams);
+const StatementParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$StatementParams);
+const com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams);
+const DeclarationParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams);
+const com_slime_parser_base_SlimeJavascriptParserBase$TemplateLiteralParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$TemplateLiteralParams);
+const TemplateLiteralParams = __qin_export_get__(__qesm_m96_e_com_slime_parser_base_SlimeJavascriptParserBase$TemplateLiteralParams);
+const com_subhuti_parser_SubhutiStaticGrammar = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar);
+const SubhutiStaticGrammar = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar);
+const com_subhuti_parser_SubhutiStaticGrammar$NodeKind = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$NodeKind);
+const NodeKind = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$NodeKind);
+const com_subhuti_parser_SubhutiStaticGrammar$SourceRef = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$SourceRef);
+const SourceRef = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$SourceRef);
+const com_subhuti_parser_SubhutiStaticGrammar$RuleVariantKey = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleVariantKey);
+const com_subhuti_parser_SubhutiStaticGrammar$RuleDef = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleDef);
+const RuleDef = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$RuleDef);
+const com_subhuti_parser_SubhutiStaticGrammar$AlternativeDef = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$AlternativeDef);
+const AlternativeDef = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$AlternativeDef);
+const com_subhuti_parser_SubhutiStaticGrammar$Node = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$Node);
+const com_subhuti_parser_SubhutiStaticGrammar$GrammarBuilder = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$GrammarBuilder);
+const GrammarBuilder = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$GrammarBuilder);
+const com_subhuti_parser_SubhutiStaticGrammar$OccurrenceAssigner = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$OccurrenceAssigner);
+const OccurrenceAssigner = __qin_export_get__(__qesm_m64_e_com_subhuti_parser_SubhutiStaticGrammar$OccurrenceAssigner);
+const __qin_builtin_constructor__ = __qin_export_get__(__qesm_m2_e___qin_builtin_constructor__);
+const __qin_java_pattern_regexp__ = __qin_export_get__(__qesm_m2_e___qin_java_pattern_regexp__);
+const __qin_java_class_info__ = __qin_export_get__(__qesm_m2_e___qin_java_class_info__);
+const __qin_binary__ = __qin_export_get__(__qesm_m2_e___qin_binary__);
+const __qin_instanceof__ = __qin_export_get__(__qesm_m2_e___qin_instanceof__);
+const __qin_logical__ = __qin_export_get__(__qesm_m2_e___qin_logical__);
+function __qin_structural_object__(value) {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return false;
+  return value.__qin_structural_object__ === true || value.constructor == null || value.constructor === Object;
+}
+class com_slime_parser_function_SlimeFunctionStaticGrammar {
+  static __qin_field_DEFAULT_PARAMS: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams | null = null as any;
+  static __qin_field_DEFAULT_VARIANT_ID: number | null = null as any;
+  static __qin_field_PARAMS_VARIANT_ID: number | null = null as any;
+  static __qin_field_ACTION_FORMAL_PARAMETERS_LIST_REST: string | null = null as any;
+  static __qin_field_ACTION_FORMAL_PARAMETERS_LIST_TRAILING_COMMA: string | null = null as any;
+  static __qin_field_ACTION_FORMAL_PARAMETERS_LIST: string | null = null as any;
+  static __qin_field_ACTION_FORMAL_PARAMETERS_REST: string | null = null as any;
+  static __qin_field_ACTION_FORMAL_PARAMETERS_EMPTY: string | null = null as any;
+  static __qin_field_ACTION_FORMAL_PARAMETER_LIST: string | null = null as any;
+  static __qin_field_ACTION_FUNCTION_REST_PARAMETER: string | null = null as any;
+  static __qin_field_GATE_REQUIRED_FUNCTION_BINDING_IDENTIFIER: string | null = null as any;
+  static __qin_field_GATE_PROPERTY_NAME_BRANCH: string | null = null as any;
+  static __qin_field_GATE_BINDING_SHORTHAND_PROPERTY: string | null = null as any;
+  static __qin_field_GATE_ASSIGNMENT_SHORTHAND_PROPERTY: string | null = null as any;
+  static __qin_field_GATE_ARRAY_BINDING_REST_OR_ELISION_ONLY: string | null = null as any;
+  static __qin_field_GATE_ARRAY_ASSIGNMENT_REST_OR_ELISION_ONLY: string | null = null as any;
+  constructor(...__qin_args: any[]) {
+    if (__qin_args.length === 0 && true) {
+      this.__qin_constructor_com_slime_parser_function_SlimeFunctionStaticGrammar_0_0();
+      return;
+    }
+    throw new Error("Unsupported Java constructor overload: SlimeFunctionStaticGrammar/" + __qin_args.length);
+  }
+  __qin_constructor_com_slime_parser_function_SlimeFunctionStaticGrammar_0_0(): void {
+    null;
+  }
+  static grammar(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.builder().declareExternalRule("FormalParameter").declareExternalRule("BindingIdentifier").declareExternalRule("Initializer").declareExternalRule("AssignmentInitializer").declareExternalRule("Elision").declareExternalRule("BindingRestProperty").declareExternalRule("PropertyName").declareExternalRule("IdentifierReference").declareExternalRule("AssignmentElement").declareExternalRule("AssignmentRestProperty").declareExternalRule("AssignmentRestElement").declareExternalRule("StatementList").declareExternalVariant("FormalParameter", com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID).declareGate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_REQUIRED_FUNCTION_BINDING_IDENTIFIER).declareGate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_PROPERTY_NAME_BRANCH).declareGate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_BINDING_SHORTHAND_PROPERTY).declareGate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ASSIGNMENT_SHORTHAND_PROPERTY).declareGate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ARRAY_BINDING_REST_OR_ELISION_ONLY).declareGate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ARRAY_ASSIGNMENT_REST_OR_ELISION_ONLY).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST_REST).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST_TRAILING_COMMA).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_REST).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_EMPTY).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETER_LIST).declareAction(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FUNCTION_REST_PARAMETER).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("FormalParameters", com_slime_parser_function_SlimeFunctionStaticGrammar.formalParametersBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.variant("FormalParameters", com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID, com_slime_parser_function_SlimeFunctionStaticGrammar.formalParametersBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("FormalParameterList", com_slime_parser_function_SlimeFunctionStaticGrammar.formalParameterListBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.variant("FormalParameterList", com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID, com_slime_parser_function_SlimeFunctionStaticGrammar.formalParameterListBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("FunctionRestParameter", com_slime_parser_function_SlimeFunctionStaticGrammar.functionRestParameterBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.variant("FunctionRestParameter", com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID, com_slime_parser_function_SlimeFunctionStaticGrammar.functionRestParameterBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("ObjectBindingPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.objectBindingPatternBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("ArrayBindingPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.arrayBindingPatternBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingPatternBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.variant("BindingPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID, com_slime_parser_function_SlimeFunctionStaticGrammar.bindingPatternBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingRestElement", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingRestElementBody(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("OptionalFunctionInitializer", com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Initializer")))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("SingleNameBinding", com_slime_parser_function_SlimeFunctionStaticGrammar.singleNameBindingBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingElement", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingElementBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("ObjectAssignmentPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.objectAssignmentPatternBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("ArrayAssignmentPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.arrayAssignmentPatternBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("AssignmentPattern", com_slime_parser_function_SlimeFunctionStaticGrammar.assignmentPatternBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingProperty", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingPropertyBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingPropertyList", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingPropertyListBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingElisionElement", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingElisionElementBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("BindingElementList", com_slime_parser_function_SlimeFunctionStaticGrammar.bindingElementListBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("AssignmentProperty", com_slime_parser_function_SlimeFunctionStaticGrammar.assignmentPropertyBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("AssignmentPropertyList", com_slime_parser_function_SlimeFunctionStaticGrammar.assignmentPropertyListBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("AssignmentElisionElement", com_slime_parser_function_SlimeFunctionStaticGrammar.assignmentElisionElementBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("AssignmentElementList", com_slime_parser_function_SlimeFunctionStaticGrammar.assignmentElementListBody())).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("FunctionStatementList", com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("StatementList")))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("RequiredFunctionBindingIdentifier", com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_REQUIRED_FUNCTION_BINDING_IDENTIFIER, com_subhuti_parser_SubhutiStaticGrammar.call("BindingIdentifier")))).rule(com_subhuti_parser_SubhutiStaticGrammar.rule("OptionalFunctionBindingIdentifier", com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("BindingIdentifier")))).build();
+  }
+  static formalParametersBody(variantId: number): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_slime_parser_function_SlimeFunctionStaticGrammar.callVariant("FormalParameterList", variantId), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.option(com_slime_parser_function_SlimeFunctionStaticGrammar.callVariant("FunctionRestParameter", variantId)))), com_subhuti_parser_SubhutiStaticGrammar.action(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST)), com_subhuti_parser_SubhutiStaticGrammar.alt(com_slime_parser_function_SlimeFunctionStaticGrammar.callVariant("FunctionRestParameter", variantId), com_subhuti_parser_SubhutiStaticGrammar.action(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_REST)), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.action(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_EMPTY)));
+  }
+  static formalParameterListBody(variantId: number): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_slime_parser_function_SlimeFunctionStaticGrammar.callVariant("FormalParameter", variantId), com_subhuti_parser_SubhutiStaticGrammar.many(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_slime_parser_function_SlimeFunctionStaticGrammar.callVariant("FormalParameter", variantId)), com_subhuti_parser_SubhutiStaticGrammar.action(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETER_LIST));
+  }
+  static functionRestParameterBody(variantId: number): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.call("BindingRestElement"), com_subhuti_parser_SubhutiStaticGrammar.action(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FUNCTION_REST_PARAMETER));
+  }
+  static bindingPatternBody(variantId: number): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("ObjectBindingPattern")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("ArrayBindingPattern")));
+  }
+  static objectBindingPatternBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("LBrace"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingRestProperty")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingPropertyList"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("BindingRestProperty"))))))), com_subhuti_parser_SubhutiStaticGrammar.consume("RBrace"));
+  }
+  static arrayBindingPatternBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("LBracket"), com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ARRAY_BINDING_REST_OR_ELISION_ONLY), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Elision")), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("BindingRestElement")), com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingElementList"), com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingElementList"), com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Elision")), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("BindingRestElement")), com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket"))));
+  }
+  static bindingRestElementBody(variantId: number): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("Ellipsis"), com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingIdentifier")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingPattern"))));
+  }
+  static singleNameBindingBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.call("BindingIdentifier"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Initializer")));
+  }
+  static bindingElementBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("SingleNameBinding")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("BindingPattern"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Initializer"))));
+  }
+  static assignmentPatternBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("ObjectAssignmentPattern")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("ArrayAssignmentPattern")));
+  }
+  static objectAssignmentPatternBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("LBrace"), com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.consume("RBrace")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentRestProperty"), com_subhuti_parser_SubhutiStaticGrammar.consume("RBrace")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentPropertyList"), com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentRestProperty")), com_subhuti_parser_SubhutiStaticGrammar.consume("RBrace")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentPropertyList"), com_subhuti_parser_SubhutiStaticGrammar.consume("RBrace"))));
+  }
+  static arrayAssignmentPatternBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.consume("LBracket"), com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ARRAY_ASSIGNMENT_REST_OR_ELISION_ONLY), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Elision")), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentRestElement")), com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentElementList"), com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Elision")), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentRestElement")), com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentElementList"), com_subhuti_parser_SubhutiStaticGrammar.consume("RBracket"))));
+  }
+  static bindingPropertyListBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.call("BindingProperty"), com_subhuti_parser_SubhutiStaticGrammar.many(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.call("BindingProperty")));
+  }
+  static bindingPropertyBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_PROPERTY_NAME_BRANCH), com_subhuti_parser_SubhutiStaticGrammar.call("PropertyName"), com_subhuti_parser_SubhutiStaticGrammar.consume("Colon"), com_subhuti_parser_SubhutiStaticGrammar.call("BindingElement")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_BINDING_SHORTHAND_PROPERTY), com_subhuti_parser_SubhutiStaticGrammar.call("SingleNameBinding")));
+  }
+  static bindingElementListBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.call("BindingElisionElement"), com_subhuti_parser_SubhutiStaticGrammar.many(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.call("BindingElisionElement")));
+  }
+  static bindingElisionElementBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Elision")), com_subhuti_parser_SubhutiStaticGrammar.call("BindingElement"));
+  }
+  static assignmentPropertyListBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentProperty"), com_subhuti_parser_SubhutiStaticGrammar.many(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentProperty")));
+  }
+  static assignmentPropertyBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.or(com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_PROPERTY_NAME_BRANCH), com_subhuti_parser_SubhutiStaticGrammar.call("PropertyName"), com_subhuti_parser_SubhutiStaticGrammar.consume("Colon"), com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentElement")), com_subhuti_parser_SubhutiStaticGrammar.alt(com_subhuti_parser_SubhutiStaticGrammar.gate(com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ASSIGNMENT_SHORTHAND_PROPERTY), com_subhuti_parser_SubhutiStaticGrammar.call("IdentifierReference"), com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentInitializer"))));
+  }
+  static assignmentElisionElementBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.option(com_subhuti_parser_SubhutiStaticGrammar.call("Elision")), com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentElement"));
+  }
+  static assignmentElementListBody(): any {
+    return com_subhuti_parser_SubhutiStaticGrammar.seq(com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentElisionElement"), com_subhuti_parser_SubhutiStaticGrammar.many(com_subhuti_parser_SubhutiStaticGrammar.consume("Comma"), com_subhuti_parser_SubhutiStaticGrammar.call("AssignmentElisionElement")));
+  }
+  static callVariant(ruleName: string, variantId: number): any {
+    return (__qin_binary__("==", variantId, com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID) ? com_subhuti_parser_SubhutiStaticGrammar.call(ruleName) : com_subhuti_parser_SubhutiStaticGrammar.call(ruleName, variantId));
+  }
+}
+const SlimeFunctionStaticGrammar = com_slime_parser_function_SlimeFunctionStaticGrammar;
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_PARAMS = com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams.__qin_field_DEFAULT;
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_DEFAULT_VARIANT_ID = 0.0;
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_PARAMS_VARIANT_ID = 1.0;
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST_REST = "SlimeFunction.formalParameters.listRest";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST_TRAILING_COMMA = "SlimeFunction.formalParameters.listTrailingComma";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_LIST = "SlimeFunction.formalParameters.list";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_REST = "SlimeFunction.formalParameters.rest";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETERS_EMPTY = "SlimeFunction.formalParameters.empty";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FORMAL_PARAMETER_LIST = "SlimeFunction.formalParameterList";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_ACTION_FUNCTION_REST_PARAMETER = "SlimeFunction.functionRestParameter";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_REQUIRED_FUNCTION_BINDING_IDENTIFIER = "SlimeFunction.requiredFunctionBindingIdentifier";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_PROPERTY_NAME_BRANCH = "SlimeFunction.propertyNameBranch";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_BINDING_SHORTHAND_PROPERTY = "SlimeFunction.bindingShorthandProperty";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ASSIGNMENT_SHORTHAND_PROPERTY = "SlimeFunction.assignmentShorthandProperty";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ARRAY_BINDING_REST_OR_ELISION_ONLY = "SlimeFunction.arrayBindingRestOrElisionOnly";
+com_slime_parser_function_SlimeFunctionStaticGrammar.__qin_field_GATE_ARRAY_ASSIGNMENT_REST_OR_ELISION_ONLY = "SlimeFunction.arrayAssignmentRestOrElisionOnly";
+
+function run() {
+  return null;
+}
+
+const __qinResult = run();
+if (typeof globalThis !== 'undefined') {
+  const __qinGlobal = globalThis as any;
+  __qinGlobal.__qinResult = __qinResult;
+}
+
+const __qesm_init___qesm_m118_e_com_slime_parser_function_SlimeFunctionStaticGrammar = __qin_export_init__(__qesm_m118_e_com_slime_parser_function_SlimeFunctionStaticGrammar, com_slime_parser_function_SlimeFunctionStaticGrammar);

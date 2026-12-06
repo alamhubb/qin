@@ -54,13 +54,20 @@ public class QinCli {
             switch (command) {
                 case "init" -> initProject();
                 case "run" -> runProject(cmdArgs);
+                case "run-file" -> runQinFile(cmdArgs);
                 case "compile" -> compileProject(cmdArgs);
                 case "test" -> runTests(cmdArgs);
                 case "jar" -> jarProject(cmdArgs);           // 濡絽鍟弲?闂佸搫鍊瑰姗€路?
                 case "fatjar" -> fatjarProject(cmdArgs);     // 濡絽鍟弲?闂佸搫鍊瑰姗€路?
                 case "build" -> buildProject(cmdArgs);
                 case "clean" -> cleanProject();
-                case "install" -> QinInstallCommand.execute(cmdArgs);
+                case "install" -> {
+                    if (cmdArgs.length > 0 && Set.of("-g", "--global").contains(cmdArgs[0])) {
+                        installGlobalPackage(Arrays.copyOfRange(cmdArgs, 1, cmdArgs.length));
+                    } else {
+                        QinInstallCommand.execute(cmdArgs);
+                    }
+                }
                 case "sync" -> syncDependencies(cmdArgs);
                 case "script", "run-script" -> runNamedProjectScript(cmdArgs);
                 case "language" -> languageCommand(cmdArgs);
@@ -274,6 +281,121 @@ public class QinCli {
         }
 
         runJavaProject(config, args);
+    }
+
+    private static void runQinFile(String[] args) throws Exception {
+        if (args.length != 1) {
+            throw new IllegalArgumentException("Usage: qin run-file <file.qin>");
+        }
+        String target = args[0];
+        Path root = QinConstants.getCwdPath().toAbsolutePath().normalize();
+        Path source = root.resolve(target).normalize();
+        if (!target.toLowerCase(Locale.ROOT).endsWith(".qin") || !Files.isRegularFile(source)) {
+            throw new IllegalArgumentException("Qin source file not found: " + source);
+        }
+
+        QinConfig config = Files.isRegularFile(root.resolve(QinConstants.CONFIG_FILE))
+                ? new ConfigLoader(root.toString()).load() : null;
+        String classpath = "";
+        if (config != null) {
+            Path classes = root.resolve(JavaCompileConfig.from(config).outputDir());
+            classpath = classes.toString();
+            if (!collectAllDependencies(config).isEmpty()) {
+                String dependencies = ensureDependenciesSynced(config);
+                if (dependencies != null && !dependencies.isBlank()) {
+                    classpath += QinConstants.getClasspathSeparator() + dependencies;
+                }
+            }
+        }
+        String mainClass = "com.qin.runtime.core.QinScriptMain";
+        String runtimeClasspath = appendBundledQinRuntimeClasspath(classpath, true);
+        QinGlobalPackages.Selection global;
+        try (var loader = new java.net.URLClassLoader(runtimeUrls(runtimeClasspath), QinCli.class.getClassLoader())) {
+            Method imports = Class.forName(mainClass, false, loader).getMethod("javaImports", Path.class, Path.class);
+            @SuppressWarnings("unchecked")
+            var bindings = (List<String[]>) invokeRuntimeMethod(imports, root, source);
+            global = new QinGlobalPackages().resolveImports(bindings, loader, config != null);
+        }
+        String previous = System.setProperty("qin.runFile.versionedImports", "true");
+        try {
+            invokeQinRuntimeInProcess(global.classpath(runtimeClasspath), mainClass, root,
+                    List.of(root.toString(), source.toString()), config, global);
+        } finally {
+            if (previous == null) System.clearProperty("qin.runFile.versionedImports");
+            else System.setProperty("qin.runFile.versionedImports", previous);
+        }
+    }
+
+    private static void installGlobalPackage(String[] args) throws Exception {
+        var registry = new QinGlobalPackages();
+        if (args.length == 0) {
+            registry.list().forEach(pkg -> System.out.println(pkg.id()));
+            return;
+        }
+        String version = null;
+        List<String> extra = new ArrayList<>();
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+                case "--version" -> version = QinGlobalPackages.version(nextArg(args, ++i, "--version"));
+                case "--with" -> extra.add(nextArg(args, ++i, "--with"));
+                default -> throw new IllegalArgumentException("Unknown global install option: " + args[i]);
+            }
+        }
+        String[] coordinateAndVersion = args[0].split(":", -1);
+        boolean remote = coordinateAndVersion.length == 3;
+        if (!remote) {
+            Path local = QinConstants.getCwdPath().resolve(args[0]).normalize();
+            if (!Files.isRegularFile(local.resolve(QinConstants.CONFIG_FILE))) {
+                throw new IOException("Qin package directory must contain qin.config.js: " + local);
+            }
+            String oldDirectory = System.getProperty("user.dir");
+            try {
+                System.setProperty("user.dir", local.toString());
+                QinConfig config = new ConfigLoader(local.toString()).load();
+                String coordinate = QinGlobalPackages.coordinate(config.name());
+                String dependencies = collectAllDependencies(config).isEmpty() ? "" : ensureDependenciesSynced(config);
+                JavaRunner runner = JavaRunner.withResolvedDependencies(config, dependencies, local.toString());
+                CompileResult result = runner.compile();
+                if (!result.isSuccess()) {
+                    throw new IOException("Cannot build " + coordinate + ": " + result.getError());
+                }
+                List<Path> runtime = new ArrayList<>(classpathPaths(runner.runtimeClasspath()));
+                runtime.addAll(resolveGlobalMaven(extra, config));
+                registry.install(coordinate, QinGlobalPackages.version(version == null ? config.version() : version),
+                        local.resolve(JavaCompileConfig.from(config).outputDir()), runtime, true);
+            } finally {
+                System.setProperty("user.dir", oldDirectory);
+            }
+            return;
+        }
+
+        if (version != null) {
+            throw new IllegalArgumentException("Use qin install -g group:artifact:version or qin install -g <directory> --version <name>.");
+        }
+        String coordinate = QinGlobalPackages.coordinate(coordinateAndVersion[0] + ":" + coordinateAndVersion[1]);
+        String release = QinGlobalPackages.version(coordinateAndVersion[2]);
+        List<String> dependencies = new ArrayList<>();
+        dependencies.add(coordinate + ":" + release);
+        dependencies.addAll(extra);
+        List<Path> jars = resolveGlobalMaven(dependencies, null);
+        String artifact = coordinateAndVersion[1] + "-" + release + ".jar";
+        String cached = coordinate.replace(':', '@') + QinConstants.VERSION_SEPARATOR + release + ".jar";
+        Path primary = jars.stream().filter(path -> Set.of(artifact, cached).contains(path.getFileName().toString()))
+                .findFirst().orElseThrow(() -> new IOException("No JVM artifact found for " + args[0]));
+        registry.install(coordinate, release, primary, jars, false);
+    }
+
+    private static List<Path> resolveGlobalMaven(List<String> dependencies, QinConfig config) throws Exception {
+        if (dependencies.isEmpty()) {
+            return List.of();
+        }
+        return classpathPaths(new DependencyResolver(ensureCoursier(), config == null ? null : config.repositories(),
+                null, QinConstants.getQinHomeDir().toString(), false).resolve(dependencies));
+    }
+
+    private static List<Path> classpathPaths(String classpath) {
+        return Arrays.stream(classpath.split(Pattern.quote(QinConstants.getClasspathSeparator())))
+                .filter(value -> !value.isBlank()).map(value -> Path.of(value.trim())).toList();
     }
 
     private static void runConformance(String[] args) throws Exception {
@@ -1411,6 +1533,12 @@ public class QinCli {
     }
 
     private static void runQinRuntime(QinConfig config, String qinFile, boolean devMode, String[] args) throws Exception {
+        int argumentBoundary = Arrays.asList(args).indexOf("--");
+        List<String> springArgs = argumentBoundary < 0 ? List.of()
+                : Arrays.asList(Arrays.copyOfRange(args, argumentBoundary + 1, args.length));
+        if (argumentBoundary >= 0) {
+            args = Arrays.copyOf(args, argumentBoundary);
+        }
         CliPhaseTimer timer = CliPhaseTimer.start("cli-runtime", args);
         boolean hasJava = currentJvmRuntimeAvailable();
         timer.checkpoint("check environment");
@@ -1495,6 +1623,10 @@ public class QinCli {
         if (frontendEntry != null) {
             runtimeArgs.add("--frontend-file");
             runtimeArgs.add(frontendEntry.toString());
+        }
+        if (!springArgs.isEmpty()) {
+            runtimeArgs.add("--");
+            runtimeArgs.addAll(springArgs);
         }
 
         timer.checkpoint("invoke fullstack", runtimeMainClass);
@@ -1619,6 +1751,16 @@ public class QinCli {
             Path root,
             List<String> runtimeArgs,
             QinConfig config) throws Exception {
+        invokeQinRuntimeInProcess(runtimeClasspath, runtimeMainClass, root, runtimeArgs, config, null);
+    }
+
+    private static void invokeQinRuntimeInProcess(
+            String runtimeClasspath,
+            String runtimeMainClass,
+            Path root,
+            List<String> runtimeArgs,
+            QinConfig config,
+            QinGlobalPackages.Selection global) throws Exception {
         if (!isClassAvailableOnClasspath(runtimeClasspath, runtimeMainClass)) {
             throw new IllegalStateException("Qin runtime main class is missing from classpath: " + runtimeMainClass);
         }
@@ -1626,22 +1768,33 @@ public class QinCli {
         ClassLoader previousContextLoader = Thread.currentThread().getContextClassLoader();
         Map<String, String> previousProperties = setDatabaseSystemProperties(config);
         setSystemProperty(previousProperties, "java.class.path", runtimeClasspath);
-        java.net.URL[] urls = Arrays.stream(runtimeClasspath.split(Pattern.quote(QinConstants.getClasspathSeparator())))
-                .filter(value -> value != null && !value.isBlank())
-                .map(value -> {
-                    try {
-                        return Paths.get(value.trim()).toUri().toURL();
-                    } catch (Exception e) {
-                        throw new IllegalArgumentException("Invalid Qin runtime classpath entry: " + value, e);
-                    }
-                })
-                .toArray(java.net.URL[]::new);
-
-        try (java.net.URLClassLoader loader = new java.net.URLClassLoader(urls, QinCli.class.getClassLoader())) {
+        try (java.net.URLClassLoader loader = global == null
+                ? new java.net.URLClassLoader(runtimeUrls(runtimeClasspath), QinCli.class.getClassLoader())
+                : global.loader(runtimeUrls(runtimeClasspath), QinCli.class.getClassLoader())) {
+            if (global != null) {
+                global.validateClassOwners(loader);
+            }
             Thread.currentThread().setContextClassLoader(loader);
             Class<?> mainClass = Class.forName(runtimeMainClass, true, loader);
             Method main = mainClass.getMethod("main", String[].class);
-            main.invoke(null, (Object) runtimeArgs.toArray(String[]::new));
+            invokeRuntimeMethod(main, (Object) runtimeArgs.toArray(String[]::new));
+        } finally {
+            restoreSystemProperties(previousProperties);
+            Thread.currentThread().setContextClassLoader(previousContextLoader);
+        }
+    }
+
+    private static java.net.URL[] runtimeUrls(String classpath) throws java.net.MalformedURLException {
+        var urls = new ArrayList<java.net.URL>();
+        for (Path entry : classpathPaths(classpath)) {
+            urls.add(entry.toUri().toURL());
+        }
+        return urls.toArray(java.net.URL[]::new);
+    }
+
+    private static Object invokeRuntimeMethod(Method method, Object... args) throws Exception {
+        try {
+            return method.invoke(null, args);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
             if (cause instanceof Exception exception) {
@@ -1651,9 +1804,6 @@ public class QinCli {
                 throw error;
             }
             throw new RuntimeException(cause);
-        } finally {
-            restoreSystemProperties(previousProperties);
-            Thread.currentThread().setContextClassLoader(previousContextLoader);
         }
     }
 
@@ -1689,6 +1839,10 @@ public class QinCli {
     }
 
     private static String appendBundledQinRuntimeClasspath(String runtimeClasspath) {
+        return appendBundledQinRuntimeClasspath(runtimeClasspath, false);
+    }
+
+    private static String appendBundledQinRuntimeClasspath(String runtimeClasspath, boolean script) {
         Path qinHome = locateQinHomeFromCli();
         if (qinHome == null) {
             return runtimeClasspath;
@@ -1701,6 +1855,7 @@ public class QinCli {
         if (Files.isDirectory(packagesDir)) {
             try (var paths = Files.list(packagesDir)) {
                 paths
+                        .filter(path -> !script || isBundledScriptRuntimePackage(path.getFileName().toString()))
                         .map(path -> path.resolve("build").resolve("classes"))
                         .filter(Files::isDirectory)
                         .forEach(path -> addClasspathEntry(entries, path));
@@ -1718,6 +1873,11 @@ public class QinCli {
             return String.join(separator, entries);
         }
         return runtimeClasspath + separator + String.join(separator, entries);
+    }
+
+    private static boolean isBundledScriptRuntimePackage(String name) {
+        return name.startsWith("qin-lang-") || Set.of("qin-runtime-core", "qin-parser", "qin-web", "subhuti-json")
+                .contains(name);
     }
 
     private static Path locateQinHomeFromCli() {
@@ -3078,6 +3238,10 @@ public class QinCli {
                 Commands:
                   init        Initialize a new Qin project
                   run         Compile and run the Java program (or target)
+                  run-file    Run a .qin file on the JVM
+                  install -g [group:artifact:version | <directory> [--version <name>]]
+                              List or install user-wide JVM packages for .qin scripts
+                              Repeat --with group:artifact:version to add runtime dependencies
                   compile     Compile Java source code
                   test        Run JUnit tests
                   jar         Build a JAR (without dependencies)
@@ -3114,6 +3278,7 @@ public class QinCli {
                   qin init                    # Initialize new project
                   qin run                     # Compile and run (auto Qin runtime when entry is .qin/.js/.mjs/.ts)
                   qin run main/main.qin       # Run a specific Qin entry file
+                  qin run-file script.qin     # Execute a Qin file on the JVM and print to the console
                   qin dev                     # Start Qin dev mode (watch + auto reload)
                   qin run src/app/Main.java   # Run a specific Java file
                   qin run com.app.Main        # Run by fully-qualified class name
@@ -3469,5 +3634,3 @@ public class QinCli {
         return fileName;
     }
 }
-
-

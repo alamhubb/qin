@@ -16,13 +16,19 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
+import org.springframework.web.servlet.function.support.RouterFunctionMapping;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -86,6 +92,51 @@ final class QinSpringMvcHost implements AutoCloseable {
         }
     }
 
+    synchronized void startBoot(int port, QinSpringBootProject project, Method entry, QinHttpApp app,
+                                List<String> args) throws Exception {
+        ClassLoader loader = entry.getDeclaringClass().getClassLoader();
+        Class<?> primarySource = Class.forName(project.configurationClass(), false, loader);
+        SpringApplication application = new SpringApplication(new DefaultResourceLoader(loader), primarySource);
+        application.setMainApplicationClass(primarySource);
+        application.setRegisterShutdownHook(false);
+        application.setDefaultProperties(Map.of("server.port", port));
+        application.addInitializers(root -> {
+            Map<String, Object> pluginProps = app.pluginProperties();
+            if (!pluginProps.isEmpty()) {
+                root.getEnvironment().getPropertySources().addFirst(
+                        new org.springframework.core.env.MapPropertySource("qinPluginProperties", pluginProps));
+            }
+            com.qin.runtime.spring.QinSpringHostSupport.registerSpringBeans(root, app.springComponents());
+            ((GenericApplicationContext) root).registerBean("qinFrontendMapping", RouterFunctionMapping.class, () -> {
+                var mapping = new RouterFunctionMapping(RouterFunctions.route(
+                        request -> !request.path().startsWith("/api/") && !request.path().equals("/api")
+                                && !request.path().equals("/error"),
+                        request -> serveFrontend(app, request)));
+                mapping.setOrder(Integer.MAX_VALUE - 2);
+                return mapping;
+            });
+        });
+        Thread thread = Thread.currentThread();
+        ClassLoader previousLoader = thread.getContextClassLoader();
+        try {
+            thread.setContextClassLoader(loader);
+            context = application.run(args.toArray(String[]::new));
+            servletContext = ((WebApplicationContext) context).getServletContext();
+            if (devMode) {
+                startHmr();
+            }
+        } catch (Exception | Error failure) {
+            try {
+                close();
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        } finally {
+            thread.setContextClassLoader(previousLoader);
+        }
+    }
+
     QinSpringMvcApplication createApplication(QinHttpApp app) throws Exception {
         return new QinSpringMvcApplication(app, this, context, servletContext);
     }
@@ -104,17 +155,19 @@ final class QinSpringMvcHost implements AutoCloseable {
     }
 
     RouterFunction<ServerResponse> frontendRoutes(QinHttpApp app) {
-        return RouterFunctions.route(request -> true, request -> {
-            String allowed = app.allowedMethods(request.path());
-            QinViteFrontend vite = runtime.viteFrontend();
-            if (allowed.isEmpty() && vite != null && !request.path().startsWith("/api/")) {
-                return vite.handle(request);
-            }
-            QinHttpResponse response = allowed.isEmpty()
-                    ? QinDevServer.frontendResponse(runtime, devMode, request)
-                    : QinHttpResponse.methodNotAllowed(allowed);
-            return toServerResponse(response);
-        });
+        return RouterFunctions.route(request -> true, request -> serveFrontend(app, request));
+    }
+
+    private ServerResponse serveFrontend(QinHttpApp app, ServerRequest request) throws Exception {
+        String allowed = app.allowedMethods(request.path());
+        QinViteFrontend vite = runtime.viteFrontend();
+        if (allowed.isEmpty() && vite != null && !request.path().startsWith("/api/")) {
+            return vite.handle(request);
+        }
+        QinHttpResponse response = allowed.isEmpty()
+                ? QinDevServer.frontendResponse(runtime, devMode, request)
+                : QinHttpResponse.methodNotAllowed(allowed);
+        return toServerResponse(response);
     }
 
     static QinHttpRequest toQinRequest(ServerRequest request) throws IOException {
@@ -239,9 +292,10 @@ final class QinSpringMvcHost implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (broadcaster != null) {
             broadcaster.interrupt();
+            broadcaster = null;
         }
         hmrClients.forEach(session -> {
             try {
@@ -253,9 +307,15 @@ final class QinSpringMvcHost implements AutoCloseable {
         hmrClients.clear();
         if (emptyApplication != null) {
             emptyApplication.close();
+            emptyApplication = null;
         }
         if (context != null) {
-            context.close();
+            try {
+                context.close();
+            } finally {
+                context = null;
+                servletContext = null;
+            }
         }
     }
 

@@ -80,6 +80,16 @@ public final class LocalProjectResolverNonJvmDependencySmokeTestMain {
         require(result.autoCompiledCount == 0, "non-JVM dependencies are not Java-compiled");
         require(Files.exists(staleClass), "stale TS library class files do not trigger Java compilation");
         require(!Files.exists(generated.resolve("build").resolve("classes")), "generated TS build/classes not created");
+
+        Files.writeString(token.resolve("qin.config.js"), """
+                export default { name: "test.shell:shared", version: "1.0.0" }
+                """, StandardCharsets.UTF_8);
+        require(resolver.resolveDependencies(Map.of("test.shell:shared", "1.0.0"), false).localCount == 1,
+                "ordinary coordinates can resolve to the workspace");
+        var artifact = resolver.resolveDependencies(Map.of("test.shell:shared", "maven:1.0.0"));
+        require(artifact.localCount == 0, "explicit Maven dependency skips the local project");
+        require(artifact.remoteDependencies.equals(Map.of("test.shell:shared", "1.0.0")),
+                "Maven resolver receives the artifact version");
         deleteTree(root);
 
         System.out.println("LocalProjectResolverNonJvmDependencySmokeTestMain OK");

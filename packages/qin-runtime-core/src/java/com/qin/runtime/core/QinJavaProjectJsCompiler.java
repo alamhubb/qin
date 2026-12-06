@@ -19,6 +19,7 @@ import com.slime.java.ast.JavaAstCatchClause;
 import com.slime.java.ast.JavaAstCastExpression;
 import com.slime.java.ast.JavaAstClassDeclaration;
 import com.slime.java.ast.JavaAstClassLiteralExpression;
+import com.slime.java.ast.JavaAstConditionalExpression;
 import com.slime.java.ast.JavaAstContinueStatement;
 import com.slime.java.ast.JavaAstDoWhileStatement;
 import com.slime.java.ast.JavaAstEnhancedForStatement;
@@ -71,6 +72,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -171,7 +173,8 @@ public final class QinJavaProjectJsCompiler {
         Map<String, Set<String>> programClassBinaryNames = new LinkedHashMap<>();
         for (Map.Entry<String, Path> sourceEntry : sourceFiles.entrySet()) {
             String sourceBinaryName = sourceEntry.getKey();
-            Path outputFile = outputFileForSource(sourceRoots, sourceEntry.getValue(), outputRoot, backend.fileExtension());
+            Path outputFile = outputRoot.resolve(sourceBinaryName.replace('.', '/') + "." + backend.fileExtension())
+                    .normalize();
             outputFilesByBinaryName.put(sourceBinaryName, outputFile);
             programClassBinaryNames.put(
                     sourceBinaryName,
@@ -180,6 +183,10 @@ public final class QinJavaProjectJsCompiler {
 
         cleanGeneratedEsmOutputRoot(outputRoot);
         List<EsmFileOutput> outputs = new ArrayList<>();
+        Map<String, QinIrClassDeclaration> classesByBinaryName = new LinkedHashMap<>();
+        for (QinIrClassDeclaration declaration : bundleProgram.classDeclarations()) {
+            classesByBinaryName.put(declaration.binaryName(), declaration);
+        }
         writeJavaSdkJsPackage(outputRoot);
         for (Map.Entry<String, Path> sourceEntry : sourceFiles.entrySet()) {
             String sourceBinaryName = sourceEntry.getKey();
@@ -191,8 +198,7 @@ public final class QinJavaProjectJsCompiler {
                     parsedPrograms.get(sourceBinaryName),
                     sourceFiles.keySet());
             dependencyBinaryNames.addAll(superclassClosureDependencyBinaryNames(
-                    sourceBinaryName,
-                    sourceFiles.keySet()));
+                    localClassBinaryNames, classesByBinaryName, sourceFiles.keySet()));
             dependencyBinaryNames.addAll(superclassDependencyBinaryNames(
                     parsedPrograms.get(sourceBinaryName),
                     sourceFiles.keySet()));
@@ -202,17 +208,22 @@ public final class QinJavaProjectJsCompiler {
                     dependencyBinaryNames,
                     outputFilesByBinaryName,
                     programClassBinaryNames);
-            String generated = esmImports(
-                    sourceBinaryName,
-                    outputFile,
-                    dependencyBinaryNames,
-                    outputFilesByBinaryName,
-                    programClassBinaryNames)
-                    + backend.compileProgramWithExternalJavaSdk(
-                            fileProgram,
-                            externallyBoundClassBinaryNames,
-                            bundleProgram.classDeclarations())
-                    + esmExports(fileProgram);
+            String generated;
+            try {
+                generated = esmImports(
+                        sourceBinaryName,
+                        outputFile,
+                        dependencyBinaryNames,
+                        outputFilesByBinaryName,
+                        programClassBinaryNames)
+                        + backend.compileProgramWithExternalJavaSdk(
+                                fileProgram,
+                                externallyBoundClassBinaryNames,
+                                bundleProgram.classDeclarations())
+                        + esmExports(fileProgram);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Could not emit Java source module: " + sourceFile, e);
+            }
             Files.createDirectories(outputFile.getParent());
             Files.writeString(outputFile, generated, StandardCharsets.UTF_8);
             outputs.add(new EsmFileOutput(sourceBinaryName, sourceFile, outputFile, generated));
@@ -237,15 +248,20 @@ public final class QinJavaProjectJsCompiler {
         return List.copyOf(rootBinaryNames);
     }
 
-    private Set<String> superclassClosureDependencyBinaryNames(String binaryName, Set<String> sourceBinaryNames) {
+    private Set<String> superclassClosureDependencyBinaryNames(Set<String> localClasses,
+            Map<String, QinIrClassDeclaration> classesByBinaryName, Set<String> sourceBinaryNames) {
         Set<String> dependencies = new LinkedHashSet<>();
-        Class<?> current = loadClass(binaryName).getSuperclass();
-        while (current != null && current != Object.class) {
-            String superclassBinaryName = current.getName();
-            if (sourceBinaryNames.contains(superclassBinaryName)) {
-                dependencies.add(superclassBinaryName);
+        Set<String> visitedAncestors = new HashSet<>();
+        for (String name : localClasses) {
+            QinIrClassDeclaration current = classesByBinaryName.get(name);
+            while (current != null && current.superType() != null) {
+                String superclass = current.superType().binaryName();
+                if (!visitedAncestors.add(superclass)) {
+                    break;
+                }
+                addIfSource(dependencies, sourceBinaryNames, superclass);
+                current = classesByBinaryName.get(superclass);
             }
-            current = current.getSuperclass();
         }
         return dependencies;
     }
@@ -270,7 +286,7 @@ public final class QinJavaProjectJsCompiler {
         }
     }
 
-    private void writeJavaSdkJsPackage(Path outputRoot) throws IOException {
+    void writeJavaSdkJsPackage(Path outputRoot) throws IOException {
         Path packageRoot = outputRoot.getParent()
                 .resolve("java-sdk-js")
                 .normalize();
@@ -278,14 +294,14 @@ public final class QinJavaProjectJsCompiler {
         cleanEmbeddedJavaSdkPackage(outputRoot);
         Files.createDirectories(packageRoot);
         JavaSdkSource javaSdkSource = findSiblingJavaSdkSource(outputRoot);
-        Files.writeString(
-                packageRoot.resolve("package.json"),
-                javaSdkPackageJson(javaSdkSource.packageName()),
-                StandardCharsets.UTF_8);
         if (javaSdkSource.fromSiblingProject()) {
             copyJavaSdkSourceTree(javaSdkSource, packageRoot);
         } else {
             Files.writeString(packageRoot.resolve("index.js"), javaSdkSource.source(), StandardCharsets.UTF_8);
+        }
+        Path manifest = packageRoot.resolve("package.json");
+        if (!Files.isRegularFile(manifest)) {
+            Files.writeString(manifest, javaSdkPackageJson(javaSdkSource.packageName()), StandardCharsets.UTF_8);
         }
     }
 
@@ -345,15 +361,22 @@ public final class QinJavaProjectJsCompiler {
 
     private void copyJavaSdkSourceTree(JavaSdkSource javaSdkSource, Path packageRoot) throws IOException {
         Path sourceDir = javaSdkSource.sourceRoot();
+        List<String> typeScriptModules = new ArrayList<>();
         try (Stream<Path> stream = Files.walk(sourceDir)) {
             for (Path sourceFile : stream.filter(Files::isRegularFile).toList()) {
                 String fileName = sourceFile.getFileName().toString();
-                if (!fileName.endsWith(".ts") && !fileName.endsWith(".js") && !"package.json".equals(fileName)) {
+                boolean typeScript = fileName.endsWith(".ts");
+                if (!typeScript && !fileName.endsWith(".js") && !"package.json".equals(fileName)) {
                     continue;
                 }
                 Path relative = sourceDir.relativize(sourceFile);
                 Path target = packageRoot.resolve("package.json".equals(fileName) ? relative : jsModuleFileName(relative)).normalize();
                 Files.createDirectories(target.getParent());
+                if (typeScript) {
+                    typeScriptModules.add(sourceFile.toString());
+                    typeScriptModules.add(target.toString());
+                    continue;
+                }
                 String source = Files.readString(sourceFile, StandardCharsets.UTF_8);
                 if (sourceFile.equals(javaSdkSource.sourceFile())) {
                     source = source.replaceFirst("^// Qin Java SDK for generated JavaScript\\R", "");
@@ -363,6 +386,53 @@ public final class QinJavaProjectJsCompiler {
                 }
                 Files.writeString(target, source, StandardCharsets.UTF_8);
             }
+        }
+        if (!typeScriptModules.isEmpty()) {
+            emitJavaSdkJs(javaSdkSource.sourceFile(), typeScriptModules);
+        }
+    }
+
+    private void emitJavaSdkJs(Path entrySource, List<String> modules) throws IOException {
+        String script = """
+                import { readFileSync, writeFileSync } from 'node:fs';
+                import { stripTypeScriptTypes } from 'node:module';
+
+                const [entry, ...modules] = process.argv.slice(1);
+                for (let i = 0; i < modules.length; i += 2) {
+                    const [source, target] = modules.slice(i, i + 2);
+                    const js = stripTypeScriptTypes(readFileSync(source, 'utf8'));
+                    const output = source === entry
+                        ? '// Qin Java SDK for generated JavaScript\\n// Source: ' + entry + '\\n' +
+                            js.replace(/^\\/\\/ Qin Java SDK for generated JavaScript\\r?\\n/, '')
+                        : js;
+                    writeFileSync(target, output, 'utf8');
+                }
+                """;
+        List<String> command = new ArrayList<>(List.of(
+                "node", "--disable-warning=ExperimentalWarning", "--input-type=module", "--eval", script, "--",
+                entrySource.toString()));
+        command.addAll(modules);
+        Path log = Files.createTempFile("qin-java-sdk-js-", ".log");
+        try {
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            try {
+                if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                    throw new IOException("Timed out emitting the Node Java SDK package");
+                }
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while emitting the Node Java SDK package", error);
+            } finally {
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                }
+            }
+            if (process.exitValue() != 0) {
+                throw new IOException("Failed to emit the Node Java SDK package:\n"
+                        + Files.readString(log, StandardCharsets.UTF_8));
+            }
+        } finally {
+            Files.deleteIfExists(log);
         }
     }
 
@@ -689,6 +759,7 @@ public final class QinJavaProjectJsCompiler {
                       "import": "./SlimeCstToAstBridge.%1$s",
                       "default": "./SlimeCstToAstBridge.%1$s"
                     },
+                    "./com/slime/ast/*": "./com/slime/ast/*.%1$s",
                 """.formatted(extension);
     }
 
@@ -1751,26 +1822,6 @@ public final class QinJavaProjectJsCompiler {
         return "\nexport { " + String.join(", ", identifiers) + " };\n";
     }
 
-    private Path outputFileForSource(List<Path> sourceRoots, Path sourceFile, Path outputRoot) {
-        return outputFileForSource(sourceRoots, sourceFile, outputRoot, "js");
-    }
-
-    private Path outputFileForSource(List<Path> sourceRoots, Path sourceFile, Path outputRoot, String extension) {
-        Path normalizedSourceFile = sourceFile.toAbsolutePath().normalize();
-        for (Path sourceRoot : sourceRoots) {
-            Path normalizedSourceRoot = sourceRoot.toAbsolutePath().normalize();
-            if (normalizedSourceFile.startsWith(normalizedSourceRoot)) {
-                Path relative = normalizedSourceRoot.relativize(normalizedSourceFile);
-                String relativeText = relative.toString();
-                relativeText = relativeText.substring(0, relativeText.length() - ".java".length())
-                        + "."
-                        + extension;
-                return outputRoot.resolve(relativeText).normalize();
-            }
-        }
-        throw new IllegalArgumentException("Source file is not under any source root: " + sourceFile);
-    }
-
     private String relativeModuleSpecifier(Path fromOutputFile, Path toOutputFile) {
         Path fromDir = fromOutputFile.toAbsolutePath().normalize().getParent();
         Path toFile = toOutputFile.toAbsolutePath().normalize();
@@ -1889,15 +1940,21 @@ public final class QinJavaProjectJsCompiler {
             if (!Files.isDirectory(sourceRoot)) {
                 continue;
             }
+            Path normalizedRoot = sourceRoot.toAbsolutePath().normalize();
+            // JavaScript host sources replace matching Java files only for this compiler.
+            Path jsRoot = normalizedRoot.resolveSibling("java-js");
+            boolean hasJsSources = Path.of("java").equals(normalizedRoot.getFileName()) && Files.isDirectory(jsRoot);
             try (Stream<Path> stream = Files.walk(sourceRoot)) {
                 stream.filter(Files::isRegularFile)
                         .filter(path -> path.getFileName().toString().endsWith(".java"))
                         .forEach(path -> {
-                            String binaryName = sourceRoot.relativize(path).toString()
+                            Path relative = sourceRoot.relativize(path);
+                            String binaryName = relative.toString()
                                     .replace('\\', '.')
                                     .replace('/', '.');
                             binaryName = binaryName.substring(0, binaryName.length() - ".java".length());
-                            sourceIndex.putIfAbsent(binaryName, path);
+                            Path jsSource = hasJsSources ? jsRoot.resolve(relative) : path;
+                            sourceIndex.putIfAbsent(binaryName, Files.isRegularFile(jsSource) ? jsSource : path);
                         });
             } catch (IOException e) {
                 throw new IllegalArgumentException("Could not scan Java source root: " + sourceRoot, e);
@@ -2085,6 +2142,11 @@ public final class QinJavaProjectJsCompiler {
             }
             case JavaAstClassLiteralExpression classLiteralExpression ->
                     collectTypeReference(classLiteralExpression.typeName(), resolver, sourceBinaryNames, referenced);
+            case JavaAstConditionalExpression conditional -> {
+                collectExpressionReferences(conditional.condition(), resolver, sourceBinaryNames, referenced);
+                collectExpressionReferences(conditional.consequent(), resolver, sourceBinaryNames, referenced);
+                collectExpressionReferences(conditional.alternate(), resolver, sourceBinaryNames, referenced);
+            }
             case JavaAstIdentifierExpression identifierExpression ->
                     collectTypeReference(identifierExpression.name(), resolver, sourceBinaryNames, referenced);
             case JavaAstInstanceofPatternExpression instanceofPatternExpression -> {

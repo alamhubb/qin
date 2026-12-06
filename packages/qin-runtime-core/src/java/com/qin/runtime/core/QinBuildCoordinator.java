@@ -60,6 +60,10 @@ public final class QinBuildCoordinator {
     }
 
     public QinBuildResult build(QinBuildRequest request) throws Exception {
+        return build(request, null, List.of());
+    }
+
+    QinBuildResult build(QinBuildRequest request, String declarationPackage, List<Path> additionalSources) throws Exception {
         QinPhaseTimer profile = QinPhaseTimer.start("qin-build-coordinator");
         Path root = sourceResolver.resolveRoot(request.rootDir());
         QinResolvedDependencies deps = dependencyService.resolve(root);
@@ -72,7 +76,8 @@ public final class QinBuildCoordinator {
                 + ", target=" + request.target());
 
         if (request.target() == QinBuildTarget.JVM && cfaPipeline instanceof QinSlimeCfaCompiler compiler) {
-            QinBuildResult result = buildJvmModuleClasses(request, layout, root, sourceFile, compiler, profile);
+            QinBuildResult result = buildJvmModuleClasses(
+                    request, layout, root, sourceFile, compiler, profile, declarationPackage, additionalSources);
             profile.done("module-class path");
             return result;
         }
@@ -144,9 +149,9 @@ public final class QinBuildCoordinator {
             Path root,
             Path sourceFile,
             QinSlimeCfaCompiler compiler,
-            QinPhaseTimer profile) throws Exception {
+            QinPhaseTimer profile, String declarationPackage, List<Path> additionalSources) throws Exception {
         QinCfaModuleClassCompileResult compileResult = compiler.compileModuleClasses(
-                QinCfaCompileRequest.forJvm(sourceFile, root, request.className()));
+                new QinCfaCompileRequest(sourceFile, root, request.className(), true, declarationPackage, additionalSources));
         profile.checkpoint("compile module classes", "modules=" + compileResult.moduleClasses().size());
 
         QinIrProgram program = entryProgram(compileResult);
@@ -283,8 +288,11 @@ public final class QinBuildCoordinator {
             if (!compileResult.isRuntimeModule(moduleClass)) {
                 continue;
             }
-            source.append("        result = ").append(moduleClass.className()).append(".run();")
-                    .append(System.lineSeparator());
+            source.append("        ");
+            if (moduleClass.sourceFile().equals(compileResult.sourceFile())) {
+                source.append("result = ");
+            }
+            source.append(moduleClass.className()).append(".run();").append(System.lineSeparator());
         }
         source.append("        return result;").append(System.lineSeparator())
                 .append("    }").append(System.lineSeparator())

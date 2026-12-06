@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 final class QinJavaImportTable {
@@ -36,6 +37,10 @@ final class QinJavaImportTable {
         return importsByLocalName.get(localName);
     }
 
+    List<JavaImport> imports() {
+        return List.copyOf(importsByLocalName.values());
+    }
+
     static @Nullable JavaImport findForSpecifierElement(@NotNull PsiElement element) {
         QinImportBindings.ImportBinding binding = QinImportBindings.findForSpecifierElement(element);
         if (binding == null) {
@@ -49,7 +54,17 @@ final class QinJavaImportTable {
 
     record JavaImport(String moduleName, String exportedName, String localName) {
         String qualifiedClassName() {
-            return moduleName.isBlank() ? exportedName : moduleName + "." + exportedName;
+            String packageName = moduleName.split("@", 2)[0];
+            return packageName.isBlank() ? exportedName : packageName + "." + exportedName;
+        }
+
+        @Nullable String version() {
+            int separator = moduleName.indexOf('@');
+            return separator < 0 ? null : moduleName.substring(separator + 1);
+        }
+
+        String moduleSpecifier() {
+            return "java:" + moduleName;
         }
     }
 

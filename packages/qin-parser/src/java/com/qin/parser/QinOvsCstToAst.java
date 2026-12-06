@@ -39,6 +39,8 @@ import com.slime.ast.nodes.declarations.ClassDeclaration;
 import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.declarations.VariableDeclaration;
 import com.slime.ast.nodes.expressions.ArrowFunctionExpression;
+import com.slime.ast.nodes.expressions.FunctionExpression;
+import com.slime.ast.nodes.misc.Decorator;
 import com.slime.ast.nodes.modules.ExportAllDeclaration;
 import com.slime.ast.nodes.modules.ExportDefaultDeclaration;
 import com.slime.ast.nodes.modules.ExportNamedDeclaration;
@@ -64,6 +66,7 @@ import static com.qin.parser.OvsSourceScopes.RuntimeBinding.*;
 public final class QinOvsCstToAst extends SlimeCstToAstUtils {
     private boolean usesOvsSyntax;
     private boolean usesCsstsSyntax;
+    private boolean usesDecorateExport;
     private SubhutiCst sourceRoot;
     private OvsSourceScopes sourceScopes;
     private final EnumMap<RuntimeBinding, String> runtimeNames = new EnumMap<>(RuntimeBinding.class);
@@ -88,6 +91,7 @@ public final class QinOvsCstToAst extends SlimeCstToAstUtils {
         resetState();
         usesOvsSyntax = false;
         usesCsstsSyntax = false;
+        usesDecorateExport = false;
         usedCsstsAtoms.clear();
         runtimeNames.clear();
         sourceRoot = cst;
@@ -107,7 +111,7 @@ public final class QinOvsCstToAst extends SlimeCstToAstUtils {
 
     public Program toOvsFileAst(SubhutiCst cst) {
         Program program = eraseTypeOnlyModuleItems(toOvsProgram(cst));
-        if (!usesOvsSyntax && !usesCsstsSyntax) return program;
+        if (!usesOvsSyntax && !usesCsstsSyntax && !usesDecorateExport) return program;
 
         List<AstNode> imports = new ArrayList<>();
         List<AstNode> other = new ArrayList<>();
@@ -273,10 +277,15 @@ public final class QinOvsCstToAst extends SlimeCstToAstUtils {
     }
 
     private void ensureRuntimeImports(List<AstNode> imports) {
-        if (usesOvsSyntax) {
+        if (usesOvsSyntax || usesDecorateExport) {
             List<AstNode> missing = new ArrayList<>();
-            for (var binding : OVS) {
-                if (!hasRuntimeBinding(imports, binding)) missing.add(runtimeSpecifier(binding));
+            if (usesOvsSyntax) {
+                for (var binding : OVS) {
+                    if (!hasRuntimeBinding(imports, binding)) missing.add(runtimeSpecifier(binding));
+                }
+            }
+            if (usesDecorateExport && !hasRuntimeBinding(imports, DECORATE)) {
+                missing.add(runtimeSpecifier(DECORATE));
             }
             if (!missing.isEmpty()) imports.add(createRuntimeImport(HTML_TAG.module, missing));
         }
@@ -349,7 +358,23 @@ public final class QinOvsCstToAst extends SlimeCstToAstUtils {
     }
 
     @Override
+    public Object createExportDeclarationAst(SubhutiCst cst) {
+        SubhutiCst decorated = findDecoratedExport(cst);
+        if (decorated != null) return createDecoratedExportAst(decorated);
+        return super.createExportDeclarationAst(cst);
+    }
+
+    @Override
+    public Object createDeclarationAst(SubhutiCst cst) {
+        SubhutiCst view = findViewDeclaration(cst);
+        if (view != null) return createOvsViewDeclaration(view);
+        return super.createDeclarationAst(cst);
+    }
+
+    @Override
     public Object createStatementListItemAst(SubhutiCst cst) {
+        SubhutiCst decorated = findDecoratedDeclaration(cst);
+        if (decorated != null) return createDecoratedTargetDeclaration(decorated, extractDecoratorExpressions(findDirectChild(decorated, "TSDecorators")), false);
         SubhutiCst view = findViewDeclaration(cst);
         if (view != null) return createOvsViewDeclaration(view);
         SubhutiCst render = findStatementRender(cst);
@@ -361,6 +386,148 @@ public final class QinOvsCstToAst extends SlimeCstToAstUtils {
             return createNoRenderBodyBlock(statement, NoRenderContext.OUTSIDE_RENDER);
         }
         return super.createStatementListItemAst(cst);
+    }
+
+    private List<Expression> extractDecoratorExpressions(SubhutiCst tsDecorators) {
+        if (tsDecorators == null) return List.of();
+        List<Decorator> decorators = super.createDecoratorsAst(tsDecorators);
+        List<Expression> exprs = new ArrayList<>(decorators.size());
+        for (Decorator decorator : decorators) {
+            if (decorator != null && decorator.expression() != null) {
+                exprs.add(decorator.expression());
+            }
+        }
+        return exprs;
+    }
+
+    private AstNode createDecoratedExportAst(SubhutiCst decorated) {
+        usesDecorateExport = true;
+        sourceScopes();
+        List<Expression> decoratorExprs = extractDecoratorExpressions(findDirectChild(decorated, "TSDecorators"));
+        if (findDirectChild(decorated, "Default") != null) {
+            SubhutiCst assignExpr = findDirectChild(decorated, "AssignmentExpression");
+            if (assignExpr == null) {
+                throw new IllegalArgumentException("Decorated default export requires an expression");
+            }
+            SubhutiCst directRender = unwrapSingleExpressionToOvsRender(assignExpr);
+            Expression rawValue;
+            if (directRender != null) {
+                usesOvsSyntax = true;
+                Expression renderCall = createRenderCall(directRender);
+                BlockStatement block = SlimeAstCreateUtils.createBlockStatement(
+                        new Statement[] { SlimeAstCreateUtils.createReturnStatement(renderCall, location(directRender)) },
+                        location(directRender));
+                ArrowFunctionExpression factory = SlimeAstCreateUtils.createArrowFunctionExpression(
+                        new Pattern[] { SlimeAstCreateUtils.createIdentifier("props", (SubhutiSourceLocation) null) },
+                        block, false, false, location(directRender));
+                rawValue = SlimeAstCreateUtils.createCallExpression(
+                        runtimeIdentifier(COMPONENT, null),
+                        new Expression[] { factory }, location(directRender));
+            } else {
+                rawValue = createAssignmentExpressionAst(assignExpr);
+            }
+            Expression wrapped = createDecorateCall(rawValue, decoratorExprs, "default-export", "default", location(decorated));
+            return new ExportDefaultDeclaration(wrapped, sourceLocation(decorated));
+        }
+        com.slime.ast.Declaration declStmt = createDecoratedTargetDeclaration(decorated, decoratorExprs, true);
+        return new ExportNamedDeclaration(declStmt, List.of(), null, false,
+                null, null, null, null, null, null, sourceLocation(decorated));
+    }
+
+    private com.slime.ast.Declaration createDecoratedTargetDeclaration(SubhutiCst container, List<Expression> decoratorExprs, boolean exported) {
+        usesDecorateExport = true;
+        sourceScopes();
+        String kindLabel = exported ? "export" : "declaration";
+        SubhutiCst varStmt = findDirectChild(container, "VariableStatement");
+        SubhutiCst declCst = findDirectChild(container, "Declaration");
+        Object raw;
+        if (varStmt != null) {
+            raw = createVariableDeclarationAst(varStmt);
+        } else if (declCst != null) {
+            raw = createDeclarationAst(declCst);
+        } else {
+            throw new IllegalArgumentException("Decorated declaration is missing its target declaration");
+        }
+        if (raw == null || (raw instanceof AstNode astNode && TypeOnlyDeclarations.isTypeOnly(astNode))) {
+            throw new IllegalArgumentException("Runtime decorators cannot be applied to type-only declarations");
+        }
+        if (raw instanceof VariableDeclaration varDecl) {
+            if (varDecl.declare()) {
+                throw new IllegalArgumentException("Runtime decorators cannot be applied to ambient declare statements");
+            }
+            List<VariableDeclarator> updated = new ArrayList<>(varDecl.declarations().size());
+            for (VariableDeclarator binding : varDecl.declarations()) {
+                if (!(binding.id() instanceof Identifier id) || binding.init() == null) {
+                    throw new IllegalArgumentException("Decorated variable declaration requires an identifier with an initializer");
+                }
+                Expression wrappedInit = createDecorateCall(binding.init(), decoratorExprs, kindLabel, id.name(), location(container));
+                updated.add(new VariableDeclarator(id, wrappedInit, binding.typeAnnotation(), binding.location()));
+            }
+            return new VariableDeclaration(varDecl.kind(), List.copyOf(updated), false, varDecl.location());
+        }
+        if (raw instanceof FunctionDeclaration fn) {
+            if (fn.id() == null || fn.body() == null) {
+                throw new IllegalArgumentException("Decorated function declaration requires a name and body");
+            }
+            FunctionExpression fnExpr = SlimeAstCreateUtils.createFunctionExpression(
+                    fn.id(), fn.params().toArray(Pattern[]::new), fn.body(), fn.generator(), fn.async(), location(container));
+            Expression wrapped = createDecorateCall(fnExpr, decoratorExprs, kindLabel, fn.id().name(), location(container));
+            VariableDeclarator declarator = SlimeAstCreateUtils.createVariableDeclarator(fn.id(), wrapped, location(container));
+            return SlimeAstCreateUtils.createVariableDeclaration(new VariableDeclarator[] { declarator }, "const", location(container));
+        }
+        throw new IllegalArgumentException("Unsupported decorated declaration: " + raw.getClass().getSimpleName());
+    }
+
+    private Expression createDecorateCall(Expression targetValue, List<Expression> decoratorExprs, String kindLabel, String targetName, SubhutiSourceLocation loc) {
+        ArrayExpression decArray = SlimeAstCreateUtils.createArrayExpression(decoratorExprs.toArray(Expression[]::new), loc);
+        AstNode kindProp = SlimeAstCreateUtils.createProperty(
+                SlimeAstCreateUtils.createIdentifier("kind", loc),
+                SlimeAstCreateUtils.createStringLiteral(kindLabel, loc, "\"" + kindLabel + "\""),
+                "init", false, false, false, loc);
+        AstNode nameProp = SlimeAstCreateUtils.createProperty(
+                SlimeAstCreateUtils.createIdentifier("name", loc),
+                SlimeAstCreateUtils.createStringLiteral(targetName, loc, "\"" + targetName + "\""),
+                "init", false, false, false, loc);
+        Expression infoObj = SlimeAstCreateUtils.createObjectExpression(new AstNode[] { kindProp, nameProp }, loc);
+        return SlimeAstCreateUtils.createCallExpression(
+                runtimeIdentifier(DECORATE, null),
+                new Expression[] { targetValue, decArray, infoObj },
+                loc);
+    }
+
+    private static SubhutiCst unwrapSingleExpressionToOvsRender(SubhutiCst node) {
+        SubhutiCst cur = node;
+        while (cur != null) {
+            if ("OvsRenderFunction".equals(cur.getName())) return cur;
+            List<SubhutiCst> parts = children(cur);
+            if (parts.size() != 1) return null;
+            cur = parts.getFirst();
+        }
+        return null;
+    }
+
+    private static SubhutiCst findDecoratedExport(SubhutiCst node) {
+        if (node == null) return null;
+        if ("DecoratedValueExportDeclaration".equals(node.getName())) return node;
+        if (!"ExportDeclaration".equals(node.getName())) return null;
+        for (SubhutiCst child : children(node)) {
+            SubhutiCst found = findDecoratedExport(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static SubhutiCst findDecoratedDeclaration(SubhutiCst node) {
+        if (node == null) return null;
+        if ("DecoratedValueDeclaration".equals(node.getName())) return node;
+        if (!Set.of("StatementListItem", "ModuleItem", "ModuleStatementListItem").contains(node.getName())) {
+            return null;
+        }
+        for (SubhutiCst child : children(node)) {
+            SubhutiCst found = findDecoratedDeclaration(child);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private enum NoRenderContext {

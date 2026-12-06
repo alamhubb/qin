@@ -1,4 +1,5 @@
 """Build the existing Qin/CSSTS/OVS author grammars with Slime's Java Chevrotain backend."""
+import argparse
 import contextlib
 import hashlib
 import json
@@ -15,10 +16,11 @@ SLIME = ROOT.parents[2] / "slime"
 JAVA_SLIME = SLIME / "java-slime"
 FRONTEND = JAVA_SLIME / "slime-runtime-slime"
 CANDIDATE = JAVA_SLIME / "slime-chevrotain-candidate"
-BUILD = ROOT / "build"
 SOURCE = ROOT / "src/java/com/qin/parser"
+JPA_PROPERTIES = SOURCE.parent / "semantic/QinJpaProperties.java"
 SUBHUTI_JSON_GRAMMAR = ROOT.parent / "subhuti-json/grammar/com/qin/subhutijson/SubhutiJsonGrammarSource.java"
 IR = ROOT.parent / "qin-lang-ir/build/classes"
+CST_SUPPORT = CANDIDATE / "src/main/java/com/slime/chevrotain/SubhutiCstBuildSupport.java"
 JVM = ["-Xmx1g", "-XX:-UseJVMCICompiler", "-Dfile.encoding=UTF-8",
        "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"]
 PACKED_LOOKAHEAD = (CANDIDATE / "src/main/java/com/subhuti/chevrotain/direct/chevrotain/parse"
@@ -67,9 +69,9 @@ def compile_java(out, destination, sources, cp=""):
 
 
 @contextlib.contextmanager
-def build_lock():
-    BUILD.mkdir(parents=True, exist_ok=True)
-    with (BUILD / "chevrotain-build.lock").open("a+b") as stream:
+def build_lock(build_dir):
+    build_dir.mkdir(parents=True, exist_ok=True)
+    with (build_dir / "chevrotain-build.lock").open("a+b") as stream:
         if os.name == "nt":
             import msvcrt
             stream.seek(0)
@@ -95,7 +97,7 @@ def build_lock():
 
 
 def input_hashes():
-    paths = {Path(__file__), ROOT / "qin.config.js", SUBHUTI_JSON_GRAMMAR}
+    paths = {Path(__file__), ROOT / "qin.config.js", SUBHUTI_JSON_GRAMMAR, JPA_PROPERTIES}
     for folder, glob in [(SOURCE, "*.java"), (IR, "*.class"),
                          (FRONTEND / "src/compiler/java", "*.java"),
                          (FRONTEND / "tools", "*.py"),
@@ -107,6 +109,7 @@ def input_hashes():
     paths.update(GRAMMAR_SUPPORT)
     paths.update(LOOKAHEAD_SOURCES)
     paths.update(STABLE_SOURCE_LEXER)
+    paths.add(CST_SUPPORT)
     paths.update(CANDIDATE.glob("*.py"))
     paths.update((*PACKAGED_DIRECT_PARITY_PATCHES, LOOKAHEAD_PATCH, STABLE_LOOKAHEAD_PATCH,
                   STRICT_DIAGNOSTIC_PATCH, GENERATED_RULE_EXECUTION_PATCH, RECORDED_GRAMMAR_PATCH,
@@ -118,20 +121,30 @@ def input_hashes():
             "publicParser": public_builder.fingerprint()[0]}
 
 
-def cache_valid(manifest):
+def cache_valid(build_dir, manifest):
     try:
-        report = json.loads((BUILD / "chevrotain-runtime.json").read_bytes())
+        report = json.loads((build_dir / "chevrotain-runtime.json").read_bytes())
         return (report["manifest"] == manifest
                 and report["backend"] == "JAVA_CHEVROTAIN"
                 and set(report["outputs"]) == {"qin-parser.jar", *(
-                    str(path.relative_to(BUILD)) for path in (BUILD / "classes").rglob("*") if path.is_file())}
-                and all(digest(BUILD / path) == sha for path, sha in report["outputs"].items()))
+                    str(path.relative_to(build_dir)) for path in (build_dir / "classes").rglob("*") if path.is_file())}
+                and all(digest(build_dir / path) == sha for path, sha in report["outputs"].items()))
     except (OSError, ValueError, KeyError):
         return False
 
 
 def facade(name, parent, fingerprint):
     initialize_backend = "backend(true);" if name == "OvsParser" else ""
+    editor_entry = '''
+    static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
+        var input = com.slime.chevrotain.SlimeSourceInput.lex(source, Holder.VOCABULARY);
+        return Editor.PARSER.parseRecovering(input,
+            new com.slime.chevrotain.SubhutiCstBuildSupport.Parameters(java.util.Map.of("sourceType", 1)));
+    }
+    private static final class Editor {
+        static final QinParserProgramParser PARSER = new QinParserProgramParser(Holder.VOCABULARY, java.util.Map.of(), true);
+    }
+''' if name == "QinParser" else ""
     return f'''package com.qin.parser;
 import com.qin.parser.generated.{name}ProgramParser;
 public class {name} extends {parent} {{
@@ -144,7 +157,7 @@ public class {name} extends {parent} {{
         static final {name}ProgramParser PARSER = new {name}ProgramParser(VOCABULARY);
         static final Backend BACKEND = new Backend(VOCABULARY, PARSER, PARSER::parse);
     }}
-    public void QinModule(SourceType sourceType) {{ Program(sourceType); }}
+    public void QinModule(SourceType sourceType) {{ Program(sourceType); }}{editor_entry}
 }}
 '''
 
@@ -168,8 +181,8 @@ public final class {name} extends {parent} {{
 '''
 
 
-def build(manifest):
-    out = Path(tempfile.mkdtemp(prefix="chevrotain-", dir=BUILD))
+def build(build_dir, manifest):
+    out = Path(tempfile.mkdtemp(prefix="chevrotain-", dir=build_dir))
     print(f"QIN_CHEVROTAIN_BUILD={out}", flush=True)
     public_output = run([sys.executable, "-X", "utf8", FRONTEND / "tools/build-public-parser.py", "--verify"],
                         out, "public-parser")
@@ -207,7 +220,7 @@ def build(manifest):
     core_output = Path(tempfile.mkdtemp(prefix="qin-recorded-grammar-", dir=SLIME / "build"))
     core_classes, _ = compile_parser_core(core_output, recorded_grammar=True, classpath=str(public_jar))
     shutil.copytree(core_classes, classes, dirs_exist_ok=True)
-    compile_java(out, classes, [recorded_grammar_source, PACKED_LOOKAHEAD, *LOOKAHEAD_SOURCES], str(classes))
+    compile_java(out, classes, [recorded_grammar_source, PACKED_LOOKAHEAD, CST_SUPPORT, *LOOKAHEAD_SOURCES], str(classes))
     runtime_sources = out / "runtime-sources/com/qin/parser"
     runtime_sources.mkdir(parents=True)
     fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode("utf-8")).hexdigest()
@@ -258,7 +271,8 @@ def build(manifest):
                 json_facade(name, parser_name, parent, fingerprint).encode("utf-8"))
         else:
             (runtime_sources / (name + ".java")).write_bytes(facade(name, parent, fingerprint).encode("utf-8"))
-    runtime_names = ["QinParserFacade", "QinProgramCstToAst", "QinParsedSource", "QinParserRuntimeNames",
+    runtime_names = ["QinParserFacade", "QinEditorParser", "QinParserWorkerMain", "QinJavaEntitySymbols",
+                     "QinProgramCstToAst", "QinParsedSource", "QinParserRuntimeNames",
                      "CsstsAtomNames", "OvsSourceScopes", "QinOvsCstToAst"]
     for name in runtime_names:
         shutil.copyfile(SOURCE / (name + ".java"), runtime_sources / (name + ".java"))
@@ -286,10 +300,11 @@ def build(manifest):
     ]
     json_runtime_sources = out / "runtime-sources/com/qin/subhutijson"
     compile_java(out, classes, [*shared_sources, *runtime_sources.glob("*.java"),
-                                *json_runtime_sources.glob("*.java")], classpath(classes, IR))
+                                *json_runtime_sources.glob("*.java"), JPA_PROPERTIES], classpath(classes, IR))
     test_names = [
         "OvsParserJavaSmokeTestMain",
         "QinParserFacadeUnifiedEntrySmokeTestMain",
+        "QinEditorParserSmokeTestMain",
         "QinParserObjectDeclarationSmokeTestMain",
         "QinParserDefaultLimitsTestMain",
     ]
@@ -303,34 +318,37 @@ def build(manifest):
         raise RuntimeError("Build inputs changed during generation, rerun with stable sources")
     jar = out / "qin-parser.jar"
     run(["jar", "--create", "--file", jar, "-C", classes, "."], out, "jar")
-    destination = BUILD / "classes"
+    destination = build_dir / "classes"
     previous = out / "previous-classes"
     if destination.exists():
         destination.rename(previous)
     try:
         classes.rename(destination)
-        os.replace(jar, BUILD / "qin-parser.jar")
+        os.replace(jar, build_dir / "qin-parser.jar")
     except BaseException:
         if previous.exists() and not destination.exists():
             previous.rename(destination)
         raise
-    outputs = {str(path.relative_to(BUILD)): digest(path) for path in destination.rglob("*") if path.is_file()}
-    outputs["qin-parser.jar"] = digest(BUILD / "qin-parser.jar")
+    outputs = {str(path.relative_to(build_dir)): digest(path) for path in destination.rglob("*") if path.is_file()}
+    outputs["qin-parser.jar"] = digest(build_dir / "qin-parser.jar")
     report = {"backend": "JAVA_CHEVROTAIN", "manifest": manifest, "outputs": outputs,
               "evidence": str(out), "precomputedLookahead": True, "recordedGrammar": True}
     pending = out / "report.json"
     pending.write_bytes((json.dumps(report, indent=2) + "\n").encode("utf-8"))
-    os.replace(pending, BUILD / "chevrotain-runtime.json")
+    os.replace(pending, build_dir / "chevrotain-runtime.json")
     print("QIN_CHEVROTAIN_BUILD=PASSED", flush=True)
 
 
 def main():
-    with build_lock():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
+    build_dir = parser.parse_args().build_dir.resolve()
+    with build_lock(build_dir):
         manifest = input_hashes()
-        if cache_valid(manifest):
+        if cache_valid(build_dir, manifest):
             print("QIN_CHEVROTAIN_CACHE=HIT backend=JAVA_CHEVROTAIN")
             return
-        build(manifest)
+        build(build_dir, manifest)
 
 
 if __name__ == "__main__":

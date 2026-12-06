@@ -131,8 +131,73 @@ public final class OvsParserJavaSmokeTestMain {
         assertTypeAssertions();
         assertParameterPropertyModifiers();
         assertRuntimeImportsAreDeduplicated();
+        assertValueExportAndDeclarationDecorators();
 
         System.out.println("OvsParserJavaSmokeTestMain passed.");
+    }
+
+    private static void assertValueExportAndDeclarationDecorators() {
+        var program = new QinOvsCstToAst().toOvsFileAst(parseOvs("""
+                import { Menu, KeepAlive } from '@qinall/pluginx-web-app'
+
+                @Menu({ path: '/balance', label: '余额监控', order: 10 })
+                export view BalancePanel() {
+                  div { "Balance" }
+                }
+
+                @KeepAlive
+                @Menu('/summary')
+                export const SummaryCard = () => {
+                  return span { "Summary" }
+                }
+
+                @Menu('/mutable')
+                export let MutableFlag = 1
+
+                @Menu('/helper')
+                export function HelperView() {
+                  return div { "Helper" }
+                }
+
+                @Menu('/local')
+                view LocalOnlyView() {
+                  span { "Local" }
+                }
+
+                @Menu('/default')
+                export default div { "DefaultView" }
+                """));
+        String js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(program);
+        if (!js.contains("$qinDecorateExport")
+                || !js.contains("export const BalancePanel = $qinDecorateExport(")
+                || !js.contains("export const SummaryCard = $qinDecorateExport(")
+                || !js.contains("export let MutableFlag = $qinDecorateExport(")
+                || !js.contains("export const HelperView = $qinDecorateExport(")
+                || !js.contains("const LocalOnlyView = $qinDecorateExport(")
+                || !js.contains("export default $qinDecorateExport(")) {
+            throw new AssertionError("Decorated exports/declarations were not lowered properly:\n" + js);
+        }
+
+        // Verify class decorators still use native class path without breaking
+        assertParses("class export decorator remains native", """
+                @Entity
+                export class UserRecord { id = 1 }
+                """);
+
+        // Verify QinProgramCstToAst (.qin / .ts) also lowers @Menu on const/function/default
+        Program qinProg = new QinParserFacade().parseProgram("""
+                import { Menu } from '@qinall/pluginx-web-app'
+                @Menu('/users')
+                export const UsersEntry = { id: 1 }
+                @Menu('/fn')
+                export function runTask() { return 42 }
+                """);
+        String qinJs = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(qinProg);
+        if (!qinJs.contains("function __qinDecorateValue")
+                || !qinJs.contains("export const UsersEntry = __qinDecorateValue(")
+                || !qinJs.contains("export const runTask = __qinDecorateValue(")) {
+            throw new AssertionError("QinProgramCstToAst did not lower value decorators:\n" + qinJs);
+        }
     }
 
     private static void assertParses(String label, String source) {

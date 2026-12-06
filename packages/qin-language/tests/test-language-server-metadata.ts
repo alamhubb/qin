@@ -25,10 +25,10 @@ function main() {
   withCleanEnv(() => {
     process.env.QIN_LSP_SOURCE_EXTENSION = '.qin'
     process.env.QIN_LSP_SERVICE_EXTENSION = '.ts'
-    process.env.QIN_LSP_GENERATED_PARSER_TARGET = '@qin/generated-qin-parser-ts'
+    process.env.QIN_LSP_GENERATED_PARSER_TARGET = 'JAVA_CHEVROTAIN'
     process.env.QIN_LSP_PARSER_PACKAGE = 'com.qin:qin-parser'
     const metadata = resolveLanguageServerMetadata({})
-    assert(metadata.generatedParserTarget === '@qin/generated-qin-parser-ts', 'generated parser target from environment metadata')
+    assert(metadata.generatedParserTarget === 'JAVA_CHEVROTAIN', 'generated parser target from environment metadata')
   })
 
   withCleanEnv(() => {
@@ -42,7 +42,7 @@ function main() {
   withCleanEnv(() => {
     process.env.QIN_LSP_SOURCE_EXTENSION = '.ovs'
     process.env.QIN_LSP_SERVICE_EXTENSION = '.ts'
-    process.env.QIN_LSP_GENERATED_PARSER_TARGET = '@qin/generated-qin-parser-ts'
+    process.env.QIN_LSP_GENERATED_PARSER_TARGET = 'JAVA_CHEVROTAIN'
     process.env.QIN_LSP_PARSER_PACKAGE = 'com.qin:qin-parser'
     assertThrows(
       () => resolveLanguageServerMetadata({

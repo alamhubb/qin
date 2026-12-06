@@ -122,6 +122,13 @@ startup fails. Tomcat owns HTTP parsing and WebSocket framing throughout updates
 Qin's existing module compiler, frontend graph invalidation and browser update
 client remain responsible for source changes.
 
+Spring bean lifecycle methods compiled from Qin use the calling class's loader
+to find linked ESM export slots. The incoming generation can resolve its exports
+before Spring closes the outgoing context. A process-wide lookup would send
+the outgoing bean's cleanup to the incoming generation. The balance monitor's
+`BalanceMonitorQinSmoke` checks that every replaced generation closes its own
+database factories while the new generation keeps collecting.
+
 The frontend catch-all mapping runs after both API mapping styles. A method-only
 fallback inside the fluent RouterFunction would intercept an annotated handler
 on the same path with a different verb. Keep method mismatch handling in the

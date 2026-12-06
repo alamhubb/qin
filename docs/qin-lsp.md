@@ -10,10 +10,20 @@ multiple docs or skills.
 
 - `packages/qin-language/qin-language-server/src/index.ts` starts the Volar server and wires TypeScript language service plugins.
 - `packages/qin-language/qin-language-server/src/QinLanguagePlugin.ts` owns Qin virtual code and source mappings.
-- `packages/qin-language/qin-language-server/src/QinGeneratedParserProbe.ts` loads the Java Qin parser compiled to TypeScript from `@qin/generated-qin-parser-ts`.
+- `packages/qin-language/qin-language-server/src/QinGeneratedParserProbe.ts` reads versioned CSTs and diagnostics from a persistent Java parser worker. The worker runs from the same `qin-parser.jar` used for Qin compilation.
 - `packages/qin-idea-plugin-debug` packages the IDEA LSP client integration and editor-side completion behavior.
 
 The parser and AST decide Qin syntax. The virtual TypeScript exists only to ask TypeScript/Volar for editor services such as completion, hover, formatting, inlay hints, and navigation.
+
+The IDEA LSP provider checks the IDE file type before resolving its server. For `.qin` it launches the server bundle and Java parser worker from the installed plugin's `qin-lsp` directory, with the bundled parser JAR and TypeScript SDK. Node.js must be installed and discoverable, and the worker uses IDEA's Java runtime. The opened project supplies the document and workspace URIs. The OVS and CSSTS development servers still resolve their `qinall` tools from their checkout or `QIN_LSP_WORKSPACE_ROOT`. Platform coverage must exercise an ordinary file and `.qin` completion without a checkout override.
+
+For `.qin` in IDEA, the LSP client supplies Volar's workspace preferences for inferred variable types and parameter names on literal arguments. Volar computes and maps the hints to the Qin document. IDEA renders them as native LSP inlays. The platform test checks the visible labels and their offsets in the editor.
+
+The `.qin` IDEA descriptor requests semantic tokens. `QinSymbolHighlights` maps Volar's variable, parameter, function, property, and method roles to JavaScript scheme keys, using scope and `static` modifiers where applicable. The language server tracks the generated declarations that belong to Qin `object` and Java interoperability so their native IDEA PSI highlighting still applies.
+
+Qin compilation and `.qin` editor requests use the generated Java Chevrotain grammar. The compiler uses strict parsing and the LSP uses recovery for editing. A manually launched development server uses `packages/qin-parser/build/qin-parser.jar` by default and accepts `QIN_LSP_PARSER_JAR` and `QIN_LSP_JAVA` overrides. Recovery diagnostics and CST ranges use original document UTF-16 offsets, including BOM and CRLF. The TS export task remains the shared generator for the separate OVS and CSSTS toolchains.
+
+For Java sources in `src/main`, the editor adds Jakarta JPA columns to the Volar symbol model as typed `QinOrmColumn` members. The compiler, Java source symbol adapter and IDEA Java PSI reference use `QinJpaProperties` for access mode, inheritance and exclusions. Source navigation resolves to the field or accessor selected by those rules.
 
 IDEA integration should use a hybrid architecture instead of trying to make LSP replace the IntelliJ Platform:
 
@@ -52,6 +62,7 @@ IDEA integration should use a hybrid architecture instead of trying to make LSP 
 - Run and test configurations should consume a shared defaults helper for resolved Qin project paths and main classes. Individual `RunConfiguration` implementations should not call `QinProjectLocator` directly, because default inference belongs to the run-configuration boundary rather than each UI/config class.
 - Legacy Qin run/test configuration cleanup should live in a run-configuration helper. Startup should invoke that helper instead of owning `RunManager`, legacy type ids, or `removeConfiguration` loops.
 - Run and test profile states should consume a shared command-line helper for `qin run` and `qin test` argument construction. Process/console states should not call `QinCommandResolver` directly or duplicate `run`, `test`, `--debug`, `--teamcity`, class, method, JVM, or program-argument assembly, because command-line shape belongs to the run boundary helper.
+- The `Qin Run` file action is in IDEA's `RunContextPopupGroup` and uses the shared command-line helper for `qin run-file`. IDEA saves the file and resolves a local Qin launcher or one on `PATH`. On Windows it also checks the saved user `PATH` when the process environment lacks the launcher. It reports a missing launcher before starting a subprocess and displays the JVM process in its Run console.
 - IDEA background and tool-window surfaces that launch Qin CLI processes should consume a shared process-builder helper for BSP, compile, sync, forced sync, workspace sync, and configured script task command shapes. Surfaces such as project sync, Java file watching, startup sync, BSP clients, and the tool window should not call `QinCommandResolver.createProcessBuilder` directly, because they own UI/background workflow, not Qin CLI argument contracts.
 - Startup should orchestrate `QinProjectSync` for background sync and must not own unused qin sync process helpers, stream readers, or direct `QinCliProcessBuilders` calls. Qin CLI process execution belongs to the sync/process-builder helpers, not to project startup.
 - Tool-window project trees should consume the same Qin project discovery entry point as startup sync and run configuration defaulting. The tool window must not duplicate qin.config.js directory recursion, max-depth, hidden-directory, or excluded-directory rules, because project discovery belongs to the shared Qin project locator/discovery boundary.
@@ -223,6 +234,16 @@ Generated TypeScript parser packages must not execute JVM-only Subhuti factory i
 - Do not synthesize broad or string-scanned completion items in the IDEA plugin to hide language-server problems.
 - When a completion result is wrong, reproduce it at the Qin language-server boundary first, then validate the IDEA editor path.
 
+### Java package version completion
+
+In a `.qin` named import such as `import { QinOrmDatabase } from "java:com.qin.orm@"`, IDEA requests completion as soon as you type `@`. The Qin language server reads the CLI's `~/.qin/global.json` and offers installed version labels that provide the imported classes. The lookup shows the package coordinate and whether it came from local source or Maven. Enter inserts or replaces the version suffix. Each request reads the current registry, so a new installation appears in the next lookup.
+
+The version suffix uses a completion mapping on original Qin source ranges. TypeScript module-name completion yields that range to Qin. IDEA owns the typed trigger and lookup, and Qin LSP owns the candidates and text edit. Cover the version edit with a real LSP request and the popup and insertion with an IDEA platform test.
+
+Installation acceptance must check the actual user's global registry as well as isolated test registries. On 2026-11-29 the installed plugin correctly returned no versions because `~/.qin/global.json` did not exist, while earlier completion tests had installed packages only in temporary user homes. Installing the intended local package populated the real registry and the installed server returned `orm-dev` for `QinOrmDatabase`. Check the installed server and real registry before declaring version selection ready for that user.
+
+IDEA Java references use the CLI's `QinGlobalPackages.resolveImports` selection rules for installed jars. Preserve the version suffix separately from the qualified Java class name. Global jars enter Java PSI through `QinGlobalLibraryRootsProvider`, and `QinJavaReference` resolves the selected jar's compiled class to a real `PsiClass`. Project lookup excludes those synthetic global roots so project dependencies retain their priority. Explicit versions also bind sibling imports of the same package. Registry changes invalidate reference caches and refresh the synthetic library roots and editor diagnostics. Cover default selection, explicit versions, project precedence, missing imports, registry updates and Java navigation in `QinGlobalJavaReferencePlatformTest`.
+
 ## Java Types In TypeScript LSP
 
 Qin backend targets JVM `.class`, but the editor-service surface is still TypeScript/Volar. Java library completion should enter TypeScript LSP as generated `.d.ts`, not by replacing Qin LSP with a Java LSP.
@@ -297,13 +318,13 @@ npx tsx tests/test-language-server.ts
 3. Run focused IDEA platform tests from `packages/qin-idea-plugin-debug`:
 
 ```powershell
-.\gradlew.bat test --tests com.qin.debug.lsp.QinLspCompletionPlatformTest -PqinLocalIdeaHome="D:/Program Files/JetBrains/IntelliJ IDEA 2026.1.3"
+.\gradlew.bat test --tests com.qin.debug.lsp.QinLspCompletionPlatformTest -PqinLocalIdeaHome="D:/Program Files/JetBrains/IntelliJ IDEA 2026.3.0.1"
 ```
 
 4. Run package smoke:
 
 ```powershell
-.\gradlew.bat lspPluginPackageSmoke -PqinLocalIdeaHome="D:/Program Files/JetBrains/IntelliJ IDEA 2026.1.3"
+.\gradlew.bat lspPluginPackageSmoke -PqinLocalIdeaHome="D:/Program Files/JetBrains/IntelliJ IDEA 2026.3.0.1"
 ```
 
 If the bug is user-visible in IDEA, do not claim full completion until the editor path is validated or clearly reported as not yet proven.

@@ -58,6 +58,21 @@ public final class QinJavaProjectQinParserTsEsmFilesSmokeTestMain {
                 "QinParser generated class extends generated SlimeParser");
         require(parserOutput.code().contains("QinObjectDeclaration"),
                 "Qin object PEG rule is present in generated TS parser");
+        QinJavaProjectJsCompiler.EsmFileOutput predictionCancellation =
+                byBinaryName.get("com.subhuti.parser.SubhutiPredictionCancellation");
+        require(predictionCancellation != null && predictionCancellation.sourceFile().endsWith(Path.of(
+                        "java-js", "com", "subhuti", "parser", "SubhutiPredictionCancellation.java")),
+                "JS package generation uses the JavaScript host source for prediction cancellation");
+        require(predictionCancellation.code().contains("checkInterrupted()")
+                        && !predictionCancellation.code().contains("java.lang.Thread"),
+                "generated prediction cancellation exposes its host boundary without JVM thread operations");
+        QinJavaProjectJsCompiler.EsmFileOutput tokenPattern = byBinaryName.get("com.slime.token.JavaScriptTokenPattern");
+        require(tokenPattern != null && tokenPattern.sourceFile().endsWith(Path.of(
+                        "java-js", "com", "slime", "token", "JavaScriptTokenPattern.java")),
+                "JS package generation selects ECMAScript-compatible lexer quantifiers");
+        QinJavaProjectJsCompiler.EsmFileOutput runtimeBase = byBinaryName.get("com.slime.parser.SlimeParserRuntimeBase");
+        require(runtimeBase != null && runtimeBase.code().contains("from \"./expressions/SlimeUnaryExpressionParser.ts\""),
+                "generated static and super calls import ancestors from the source parser hierarchy");
 
         Path packageJson = outputRoot.resolve("package.json");
         Path qinConfig = outputRoot.resolve("qin.config.js");
@@ -97,6 +112,8 @@ public final class QinJavaProjectQinParserTsEsmFilesSmokeTestMain {
                 "generated package subpath-exports JavaCstToAst");
         require(packageJsonText.contains("\"./SlimeCstToAstBridge\""),
                 "generated package subpath-exports SlimeCstToAstBridge");
+        require(packageJsonText.contains("\"./com/slime/ast/*\": \"./com/slime/ast/*.ts\""),
+                "generated package subpath-exports the Slime AST modules used by OVS/CSSTS");
         require(packageJsonText.contains("\"./SubhutiCst\""),
                 "generated package subpath-exports SubhutiCst");
         require(packageJsonText.contains("\"./SubhutiSourceLocation\""),

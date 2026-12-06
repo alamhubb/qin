@@ -1,0 +1,41 @@
+// sourceFile: C:\Users\qinky\AppData\Local\Temp\qin-ovs-compiler-3171065019108041096\.qin\runtime\npm-host\node_modules\@qin\generated-qin-parser-ts\com\slime\ast\Statement.ts
+// moduleIndex: 226
+// className: com.qin.runtime.generated.npm.InvokeVite_plugin_ovs_transform_d38acc07bd1bef40$QinModule226
+const __qesm_m2_e___qin_java_class_info__ = __qin_global__("__qesm_m2_e___qin_java_class_info__");
+const __qesm_m2_e___qin_instanceof__ = __qin_global__("__qesm_m2_e___qin_instanceof__");
+const __qesm_m2_e___qin_binary__ = __qin_global__("__qesm_m2_e___qin_binary__");
+const __qesm_m2_e___qin_logical__ = __qin_global__("__qesm_m2_e___qin_logical__");
+const __qesm_m2_e___qin_builtin_constructor__ = __qin_global__("__qesm_m2_e___qin_builtin_constructor__");
+const __qesm_m2_e___qin_java_pattern_regexp__ = __qin_global__("__qesm_m2_e___qin_java_pattern_regexp__");
+const __qesm_m226_e_com_slime_ast_Statement = __qin_global__("__qesm_m226_e_com_slime_ast_Statement");
+const __qin_builtin_constructor__ = __qin_export_get__(__qesm_m2_e___qin_builtin_constructor__);
+const __qin_java_pattern_regexp__ = __qin_export_get__(__qesm_m2_e___qin_java_pattern_regexp__);
+const __qin_java_class_info__ = __qin_export_get__(__qesm_m2_e___qin_java_class_info__);
+const __qin_binary__ = __qin_export_get__(__qesm_m2_e___qin_binary__);
+const __qin_instanceof__ = __qin_export_get__(__qesm_m2_e___qin_instanceof__);
+const __qin_logical__ = __qin_export_get__(__qesm_m2_e___qin_logical__);
+function __qin_structural_object__(value) {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return false;
+  return value.__qin_structural_object__ === true || value.constructor == null || value.constructor === Object;
+}
+class com_slime_ast_Statement {
+  constructor(...__qin_args: any[]) {
+    if (__qin_args.length !== 0) {
+      throw new Error("Unsupported Java constructor arity: Statement/" + __qin_args.length);
+    }
+  }
+}
+com_slime_ast_Statement.__qin_java_interfaces = ["com.slime.ast.AstNode"];
+const Statement = com_slime_ast_Statement;
+
+function run() {
+  return null;
+}
+
+const __qinResult = run();
+if (typeof globalThis !== 'undefined') {
+  const __qinGlobal = globalThis as any;
+  __qinGlobal.__qinResult = __qinResult;
+}
+
+const __qesm_init___qesm_m226_e_com_slime_ast_Statement = __qin_export_init__(__qesm_m226_e_com_slime_ast_Statement, com_slime_ast_Statement);

@@ -18,14 +18,27 @@ import java.util.StringJoiner;
 public final class QinHttpApp implements AutoCloseable {
     private final List<Route> routes = new ArrayList<>();
     private final List<Class<?>> springComponents = new ArrayList<>();
+    private final Map<String, Object> pluginProperties = new LinkedHashMap<>();
     private QinSpringMvcHost springHost;
     private QinSpringMvcApplication springApplication;
     private final List<LifecycleHook> startHooks = new ArrayList<>();
     private final List<LifecycleHook> closeHooks = new ArrayList<>();
     private boolean started;
+    private boolean springBoot;
 
     public static QinHttpApp create() {
         return new QinHttpApp();
+    }
+
+    /** Describes the app whose primary source and server are provided by the Qin launcher. */
+    public static QinHttpApp springBoot() {
+        QinHttpApp app = create();
+        app.springBoot = true;
+        return app;
+    }
+
+    boolean usesSpringBoot() {
+        return springBoot;
     }
 
     public synchronized QinHttpApp onStart(LifecycleHook hook) {
@@ -132,8 +145,72 @@ public final class QinHttpApp implements AutoCloseable {
         return this;
     }
 
+    /** Registers a plugin object (providing components()/properties()) or a Spring component class. */
+    public QinHttpApp use(Object plugin) {
+        if (plugin == null || Boolean.FALSE.equals(plugin)) {
+            return this;
+        }
+        if (plugin instanceof Class<?> componentClass) {
+            return component(componentClass);
+        }
+        boolean matched = false;
+        try {
+            var componentsMethod = plugin.getClass().getMethod("components");
+            Object result = componentsMethod.invoke(plugin);
+            if (result instanceof Iterable<?> items) {
+                for (Object item : items) {
+                    if (item instanceof Class<?> componentClass) {
+                        component(componentClass);
+                    }
+                }
+                matched = true;
+            } else if (result instanceof Class<?>[] array) {
+                for (Class<?> componentClass : array) {
+                    component(componentClass);
+                }
+                matched = true;
+            }
+        } catch (NoSuchMethodException ignored) {
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Failed to read components() from plugin " + plugin.getClass().getName(), failure);
+        }
+        try {
+            var propertiesMethod = plugin.getClass().getMethod("properties");
+            Object result = propertiesMethod.invoke(plugin);
+            if (result instanceof Map<?, ?> props) {
+                for (Map.Entry<?, ?> entry : props.entrySet()) {
+                    if (entry.getKey() != null && entry.getValue() != null) {
+                        pluginProperties.put(String.valueOf(entry.getKey()), entry.getValue());
+                    }
+                }
+                matched = true;
+            }
+        } catch (NoSuchMethodException ignored) {
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Failed to read properties() from plugin " + plugin.getClass().getName(), failure);
+        }
+        if (!matched) {
+            throw new IllegalArgumentException(
+                    "Unsupported plugin type: " + plugin.getClass().getName()
+                            + ". Expected a Class<?> or an object with components()/properties().");
+        }
+        return this;
+    }
+
+    public QinHttpApp property(String key, Object value) {
+        Objects.requireNonNull(key, "key");
+        if (value != null) {
+            pluginProperties.put(key, value);
+        }
+        return this;
+    }
+
     List<Class<?>> springComponents() {
         return List.copyOf(springComponents);
+    }
+
+    Map<String, Object> pluginProperties() {
+        return Map.copyOf(pluginProperties);
     }
 
     synchronized void attachSpringHost(QinSpringMvcHost host) throws Exception {

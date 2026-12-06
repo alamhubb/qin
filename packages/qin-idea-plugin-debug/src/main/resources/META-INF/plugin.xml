@@ -9,9 +9,11 @@
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.java</depends>
     <depends>com.intellij.modules.lsp</depends>
+    <depends>com.intellij.platform.testRunner</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <postStartupActivity implementation="com.qin.debug.DebugStartup"/>
+        <additionalLibraryRootsProvider implementation="com.qin.debug.lsp.QinGlobalLibraryRootsProvider"/>
         <toolWindow id="Qin" anchor="right" factoryClass="com.qin.debug.QinToolWindowFactory"/>
         <notificationGroup id="Qin Notifications" displayType="BALLOON" toolWindowId="Qin"/>
 
@@ -90,4 +92,14 @@
 
         <!-- Keep IDEA native Java Run/Debug; do not inject Qin run configuration. -->
     </extensions>
+    <applicationListeners>
+        <listener class="com.qin.debug.lsp.QinGlobalLibraryRootsProvider"
+                  topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+    </applicationListeners>
+    <actions>
+        <action id="Qin.RunFile" class="com.qin.debug.run.QinRunFileAction"
+                text="Qin Run" description="Run the selected Qin file" icon="AllIcons.Actions.Execute">
+            <add-to-group group-id="RunContextPopupGroup" anchor="first"/>
+        </action>
+    </actions>
 </idea-plugin>

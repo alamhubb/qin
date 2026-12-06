@@ -56,7 +56,7 @@ export default {
   languageServer: {
     sourceExtension: ".qin",
     serviceExtension: ".ts",
-    generatedParserTarget: "@qin/generated-qin-parser-ts",
+    generatedParserTarget: "JAVA_CHEVROTAIN",
     parserPackage: "com.qin:qin-parser"
   },
   qinLanguage: {

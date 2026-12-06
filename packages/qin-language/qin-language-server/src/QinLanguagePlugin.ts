@@ -4,6 +4,7 @@ import {
   type LanguagePlugin,
   type VirtualCode,
 } from '@volar/language-core'
+import { readCstChildren, readCstName, readCstValue, readTokenStart, readTokenEnd } from './QinCst'
 import type { TypeScriptExtraServiceScript } from '@volar/typescript'
 import ts, { type IScriptSnapshot } from 'typescript'
 import { URI } from 'vscode-uri'
@@ -12,6 +13,7 @@ import { extensionWithoutDot } from './LanguageServerMetadata'
 import { buildJavaSourceSymbolDts } from './QinJavaSourceSymbols'
 import { parseGeneratedQinSource, probeGeneratedQinParser } from './QinGeneratedParserProbe'
 import { logToFile } from './logutil'
+import { javaImportVersionRanges } from './QinModuleSpecifiers'
 
 const ScriptKind = {
   Deferred: 0,
@@ -25,6 +27,8 @@ const QIN_MEMBER_COMPLETION_PLACEHOLDER = '__qin_member_completion__'
 interface QinLoweringResult {
   code: string
   mappings: CodeMapping[]
+  objectBindingOffsets?: ReadonlySet<number>
+  objectClassNameOffsets?: ReadonlySet<number>
 }
 
 interface QinLoweringOptions {
@@ -117,6 +121,8 @@ export class QinVirtualCode implements VirtualCode {
   languageId = QIN_LANGUAGE_ID
   mappings: CodeMapping[]
   embeddedCodes: VirtualCode[] = []
+  readonly objectBindingOffsets: ReadonlySet<number> | undefined
+  readonly objectClassNameOffsets: ReadonlySet<number> | undefined
 
   constructor(public uri: URI, public snapshot: IScriptSnapshot) {
     const sourceCode = snapshot.getText(0, snapshot.getLength())
@@ -139,7 +145,9 @@ export class QinVirtualCode implements VirtualCode {
       lowering = createTransformErrorResult(sourceCode, formatTransformErrorMessage(e))
     }
 
-    this.mappings = createSourceRootMappings(sourceCode.length)
+    this.mappings = createSourceRootMappings(sourceCode)
+    this.objectBindingOffsets = lowering.objectBindingOffsets
+    this.objectClassNameOffsets = lowering.objectClassNameOffsets
 
     logToFile('[QinVirtualCode] embedded script ready', JSON.stringify({
       sourceLength: sourceCode.length,
@@ -190,10 +198,10 @@ export function lowerQinToTypeScriptWithMappings(
   source: string,
   options: QinLoweringOptions = {},
 ): QinLoweringResult {
-  const sourceCode = stripBom(source ?? '')
+  const sourceCode = source ?? ''
   const parsed = parseGeneratedQinSource(sourceCode, { mode: options.mode ?? 'strict' })
   if (!parsed.available) {
-    return createTransformErrorResult(sourceCode, 'Generated Qin parser package is not available')
+    return createTransformErrorResult(sourceCode, parsed.error ?? 'Java Qin parser is not available')
   }
   if ((!parsed.ok && options.mode !== 'editor') || !parsed.cst || parsed.cstName !== 'Program') {
     return createTransformErrorResult(sourceCode, parsed.error ?? 'Generated Qin parser rejected source')
@@ -201,20 +209,19 @@ export function lowerQinToTypeScriptWithMappings(
   return lowerProgramCstToTypeScript(sourceCode, parsed.cst, options.mode ?? 'strict')
 }
 
-function stripBom(source: string): string {
-  return source.charCodeAt(0) === 0xFEFF ? source.substring(1) : source
-}
-
 function lowerProgramCstToTypeScript(source: string, cst: unknown, mode: 'strict' | 'editor'): QinLoweringResult {
   const objectDeclarations = findQinObjectDeclarations(cst)
+  const recoveredEdits = mode === 'editor' ? collectRecoveredEdits(cst, source) : []
   if (objectDeclarations.length === 0) {
-    return createSourceProjectionResult(source, mode)
+    return createSourceProjectionResult(source, mode, recoveredEdits)
   }
 
   let cursor = 0
   let generatedCursor = 0
   let generated = ''
   const mappings: QinTextMapping[] = []
+  const objectBindingOffsets = new Set<number>()
+  const objectClassNameOffsets = new Set<number>()
   const appendGenerated = (text: string): number => {
     const start = generatedCursor
     generated += text
@@ -226,7 +233,7 @@ function lowerProgramCstToTypeScript(source: string, cst: unknown, mode: 'strict
       return
     }
     if (mode === 'editor') {
-      appendEditorProjectedMappedSource(source, sourceStart, sourceEnd, appendGenerated, mappings)
+      appendEditorProjectedMappedSource(source, sourceStart, sourceEnd, appendGenerated, mappings, recoveredEdits)
     } else {
       const generatedStart = appendGenerated(source.slice(sourceStart, sourceEnd))
       mappings.push({
@@ -284,6 +291,7 @@ function lowerProgramCstToTypeScript(source: string, cst: unknown, mode: 'strict
       : objectStart
     appendMappedSource(cursor, decoratorsEnd)
     const classStart = generatedCursor
+    objectClassNameOffsets.add(classStart + 'class '.length)
     appendMappedGenerated(`class ${internalName}`, nameStart, nameEnd, 'class '.length, internalName.length)
     appendMappedSource(nameEnd, bodyStart)
     appendMappedSource(bodyStart, bodyEnd)
@@ -296,6 +304,7 @@ function lowerProgramCstToTypeScript(source: string, cst: unknown, mode: 'strict
       semantic: false,
       structure: true,
     })
+    objectBindingOffsets.add(generatedCursor + 'const '.length)
     appendMappedGenerated(`const ${objectName} = new ${internalName}();\n`, nameStart, nameEnd, 'const '.length)
     if (declaration.defaultExport) {
       appendMappedGenerated(`export default ${objectName};\n`, nameStart, nameEnd, 'export default '.length)
@@ -308,10 +317,16 @@ function lowerProgramCstToTypeScript(source: string, cst: unknown, mode: 'strict
   return {
     code: generated,
     mappings: createCodeMappings(mappings),
+    objectBindingOffsets,
+    objectClassNameOffsets,
   }
 }
 
-function createSourceProjectionResult(source: string, mode: 'strict' | 'editor'): QinLoweringResult {
+function createSourceProjectionResult(
+  source: string,
+  mode: 'strict' | 'editor',
+  recoveredEdits: { offset: number; text: string }[],
+): QinLoweringResult {
   if (mode !== 'editor') {
     return {
       code: source,
@@ -336,6 +351,7 @@ function createSourceProjectionResult(source: string, mode: 'strict' | 'editor')
       return start
     },
     mappings,
+    recoveredEdits,
   )
   return {
     code: generated,
@@ -349,10 +365,14 @@ function appendEditorProjectedMappedSource(
   sourceEnd: number,
   appendGenerated: (text: string) => number,
   mappings: QinTextMapping[],
+  recoveredEdits: { offset: number; text: string }[],
 ): void {
-  const insertionOffsets = collectDanglingMemberAccessOffsets(source.slice(sourceStart, sourceEnd))
-    .map(offset => sourceStart + offset)
-  if (insertionOffsets.length === 0) {
+  const insertions = collectDanglingMemberAccessOffsets(source.slice(sourceStart, sourceEnd))
+    .map(offset => ({ offset: sourceStart + offset, text: QIN_MEMBER_COMPLETION_PLACEHOLDER }))
+  insertions.push(...recoveredEdits.filter(item => sourceStart < item.offset && item.offset <= sourceEnd
+    && (item.text !== QIN_MEMBER_COMPLETION_PLACEHOLDER || !insertions.some(edit => edit.offset === item.offset))))
+  insertions.sort((left, right) => left.offset - right.offset)
+  if (insertions.length === 0) {
     const generatedStart = appendGenerated(source.slice(sourceStart, sourceEnd))
     mappings.push({
       sourceOffset: sourceStart,
@@ -364,12 +384,34 @@ function appendEditorProjectedMappedSource(
   }
 
   let cursor = sourceStart
-  for (const insertionOffset of insertionOffsets) {
-    appendMappedSourceChunk(source, cursor, insertionOffset, appendGenerated, mappings)
-    appendGenerated(QIN_MEMBER_COMPLETION_PLACEHOLDER)
-    cursor = insertionOffset
+  for (const insertion of insertions) {
+    appendMappedSourceChunk(source, cursor, insertion.offset, appendGenerated, mappings)
+    appendGenerated(insertion.text)
+    cursor = insertion.offset
   }
   appendMappedSourceChunk(source, cursor, sourceEnd, appendGenerated, mappings)
+}
+
+function collectRecoveredEdits(cst: unknown, source: string): { offset: number; text: string }[] {
+  const results: { offset: number; text: string }[] = []
+  const closers = new Map([['RParen', ')'], ['RBracket', ']'], ['RBrace', '}']])
+  walkCst(cst, node => {
+    if (readCstName(node) === 'IncompleteMemberAccessProperty') {
+      results.push({ offset: readTokenEnd(node), text: QIN_MEMBER_COMPLETION_PLACEHOLDER })
+      return
+    }
+    const token = node as { virtual?: boolean; error?: boolean }
+    if (!token.virtual || !token.error) return
+    const text = closers.get(readCstName(node) ?? '')
+    if (text) {
+      const offset = readTokenStart(node)
+      let before = offset - 1
+      while (before >= 0 && (source[before] === ' ' || source[before] === '\t')) before--
+      const afterLineBreak = before >= 0 && containsLineTerminator(source[before])
+      results.push({ offset, text: afterLineBreak ? `${text}\n` : text })
+    }
+  })
+  return results
 }
 
 function appendMappedSourceChunk(
@@ -474,54 +516,6 @@ function findNearestParent(parents: unknown[], name: string): unknown | undefine
   return undefined
 }
 
-function readCstChildren(cst: unknown): unknown[] {
-  const children = callMethod(cst, 'getChildren') ?? (cst as { __qin_field_children?: unknown }).__qin_field_children
-  if (!children) {
-    return []
-  }
-  if (Array.isArray(children)) {
-    return children
-  }
-  if (typeof (children as { [Symbol.iterator]?: unknown })[Symbol.iterator] === 'function') {
-    return Array.from(children as Iterable<unknown>)
-  }
-  return []
-}
-
-function readCstName(cst: unknown): string | undefined {
-  const value = callMethod(cst, 'getName') ?? (cst as { __qin_field_name?: unknown }).__qin_field_name
-  return value == null ? undefined : String(value)
-}
-
-function readCstValue(cst: unknown): string | undefined {
-  const value = callMethod(cst, 'getValue') ?? (cst as { __qin_field_value?: unknown }).__qin_field_value
-  return value == null ? undefined : String(value)
-}
-
-function readTokenStart(cst: unknown): number {
-  return readTokenPosition(cst, 'getStart', '__qin_field_start')
-}
-
-function readTokenEnd(cst: unknown): number {
-  return readTokenPosition(cst, 'getEnd', '__qin_field_end')
-}
-
-function readTokenPosition(cst: unknown, methodName: string, fieldName: string): number {
-  const loc = callMethod(cst, 'getLoc') ?? callMethod(cst, 'getLocation') ?? (cst as { __qin_field_loc?: unknown }).__qin_field_loc
-  const position = callMethod(loc, methodName) ?? (loc as Record<string, unknown> | undefined)?.[fieldName]
-  const index = callMethod(position, 'getIndex') ?? callMethod(position, 'index') ?? (position as { __qin_field_index?: unknown } | undefined)?.__qin_field_index
-  const value = Number(index)
-  return Number.isFinite(value) ? value : -1
-}
-
-function callMethod(value: unknown, methodName: string): unknown {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const method = (value as Record<string, unknown>)[methodName]
-  return typeof method === 'function' ? method.call(value) : undefined
-}
-
 function isValidRange(start: number, end: number, sourceLength: number): boolean {
   return start >= 0 && end >= start && end <= sourceLength
 }
@@ -600,7 +594,8 @@ function createCodeMappings(mappings: QinTextMapping[]): CodeMapping[] {
   }))
 }
 
-function createSourceRootMappings(length: number): CodeMapping[] {
+function createSourceRootMappings(source: string): CodeMapping[] {
+  const length = source.length
   return [{
     sourceOffsets: [0],
     generatedOffsets: [0],
@@ -610,5 +605,10 @@ function createSourceRootMappings(length: number): CodeMapping[] {
       structure: true,
       verification: true,
     },
-  }]
+  }, ...javaImportVersionRanges(source).map(range => ({
+    sourceOffsets: [range.start],
+    generatedOffsets: [range.start],
+    lengths: [range.end - range.start],
+    data: { completion: true },
+  }))]
 }

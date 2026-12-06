@@ -959,7 +959,7 @@ public final class QinJavaAstIrLowerer {
             }
             if (statement instanceof JavaAstIfStatement ifStatement) {
                 JavaAstReturnStatement fallthroughReturn = nextReturnStatement(method.bodyStatements(), statement);
-                QinIrExpression ifExpression = lowerIfExpression(
+                QinIrIfExpression ifExpression = lowerIfExpression(
                         ifStatement,
                         packageName,
                         importedTypes,
@@ -972,18 +972,15 @@ public final class QinJavaAstIrLowerer {
                 if (fallthroughReturn != null
                         && ifStatement.alternateStatements().isEmpty()
                         && statementsEndInReturn(ifStatement.consequentStatements())) {
+                    addIfFallthroughPatternTypes(ifStatement, packageName, importedTypes, scopedValueNames);
                     resultExpression = new QinIrIfExpression(
-                            lowerExpression(ifStatement.test(), packageName, importedTypes, baseLocals, scopedValueNames),
-                            lowerStatementResult(
-                                    ifStatement.consequentStatements(),
-                                    packageName,
-                                    importedTypes,
-                                    baseLocals,
-                                    scopedValueNames),
+                            ifExpression.test(),
+                            ifExpression.consequent(),
                             lowerReturnExpression(fallthroughReturn, packageName, importedTypes, baseLocals, scopedValueNames));
                     break;
                 }
                 leadingExpressions.add(ifExpression);
+                addIfFallthroughPatternTypes(ifStatement, packageName, importedTypes, scopedValueNames);
                 continue;
             }
             if (statement instanceof JavaAstWhileStatement whileStatement) {
@@ -1123,17 +1120,28 @@ public final class QinJavaAstIrLowerer {
                                 importedTypes,
                                 baseLocals,
                                 new LinkedHashSet<>(scopedValueNames))));
+                addIfFallthroughPatternTypes(ifStatement, packageName, importedTypes, scopedValueNames);
                 continue;
             }
             if (statement instanceof JavaAstWhileStatement whileStatement) {
+                QinIrExpression test = lowerExpression(whileStatement.test(), packageName, importedTypes, baseLocals, scopedValueNames);
+                Map<String, QinIrTypeRef> patternTypes = branchTruePatternVariableTypes(
+                        whileStatement.test(), packageName, importedTypes);
+                Set<String> bodyValueNames = new LinkedHashSet<>(scopedValueNames);
+                bodyValueNames.addAll(patternTypes.keySet());
+                Map<String, QinIrTypeRef> outerValueTypes = currentValueTypes;
+                currentValueTypes = new LinkedHashMap<>(outerValueTypes);
+                currentValueTypes.putAll(patternTypes);
+                List<QinIrStatement> body;
+                try {
+                    body = lowerJavaStatements(whileStatement.bodyStatements(), packageName, importedTypes,
+                            baseLocals, bodyValueNames);
+                } finally {
+                    currentValueTypes = outerValueTypes;
+                }
                 statements.add(new QinIrWhileStatementNode(
-                        lowerExpression(whileStatement.test(), packageName, importedTypes, baseLocals, scopedValueNames),
-                        lowerJavaStatements(
-                                whileStatement.bodyStatements(),
-                                packageName,
-                                importedTypes,
-                                baseLocals,
-                                new LinkedHashSet<>(scopedValueNames))));
+                        test,
+                        body));
                 continue;
             }
             if (statement instanceof JavaAstDoWhileStatement doWhileStatement) {
@@ -1427,6 +1435,9 @@ public final class QinJavaAstIrLowerer {
         }
         if (expression instanceof JavaAstThisExpression && currentClassOwnerBinaryName != null) {
             return QinIrTypeRef.classType(currentClassOwnerBinaryName);
+        }
+        if (expression instanceof JavaAstNewExpression creation) {
+            return semanticAnalyzer.resolveType(creation.typeName(), packageName, importedTypes);
         }
         if (expression instanceof JavaAstMemberAccessExpression memberAccess) {
             QinIrTypeRef ownerType = staticOwnerType(memberAccess.receiver(), packageName, importedTypes, valueNames);
@@ -1921,7 +1932,18 @@ public final class QinJavaAstIrLowerer {
         }
     }
 
-    private QinIrExpression lowerIfExpression(
+    private void addIfFallthroughPatternTypes(
+            JavaAstIfStatement statement,
+            String packageName,
+            Map<String, String> importedTypes,
+            Set<String> valueNames) {
+        Map<String, QinIrTypeRef> types = new LinkedHashMap<>();
+        semanticAnalyzer.addIfFallthroughPatternLocals(statement, packageName, importedTypes, types);
+        currentValueTypes.putAll(types);
+        valueNames.addAll(types.keySet());
+    }
+
+    private QinIrIfExpression lowerIfExpression(
             JavaAstIfStatement ifStatement,
             String packageName,
             Map<String, String> importedTypes,
@@ -2047,10 +2069,32 @@ public final class QinJavaAstIrLowerer {
             Map<String, String> importedTypes,
             Map<String, QinIrExpression> baseLocals,
             Set<String> valueNames) {
+        QinIrExpression test = lowerExpression(whileStatement.test(), packageName, importedTypes, baseLocals, valueNames);
+        Map<String, QinIrTypeRef> patternTypes = branchTruePatternVariableTypes(
+                whileStatement.test(), packageName, importedTypes);
+        Map<String, QinIrTypeRef> outerValueTypes = currentValueTypes;
+        currentValueTypes = new LinkedHashMap<>(outerValueTypes);
+        currentValueTypes.putAll(patternTypes);
+        Set<String> scopedValueNames = new LinkedHashSet<>(valueNames);
+        scopedValueNames.addAll(patternTypes.keySet());
+        try {
+            return lowerWhileBodyExpression(test, whileStatement.bodyStatements(), packageName, importedTypes,
+                    baseLocals, scopedValueNames);
+        } finally {
+            currentValueTypes = outerValueTypes;
+        }
+    }
+
+    private QinIrWhileExpression lowerWhileBodyExpression(
+            QinIrExpression test,
+            List<JavaAstStatement> statements,
+            String packageName,
+            Map<String, String> importedTypes,
+            Map<String, QinIrExpression> baseLocals,
+            Set<String> scopedValueNames) {
         List<QinIrLocalVariableDeclaration> localDeclarations = new ArrayList<>();
         List<QinIrExpression> bodyExpressions = new ArrayList<>();
-        Set<String> scopedValueNames = new LinkedHashSet<>(valueNames);
-        for (JavaAstStatement statement : whileStatement.bodyStatements()) {
+        for (JavaAstStatement statement : statements) {
             if (statement instanceof JavaAstLocalVariableDeclaration localVariable) {
                 QinIrTypeRef declaredType = localVariableType(localVariable, packageName, importedTypes, scopedValueNames);
                 QinIrExpression initializer = lowerLocalVariableInitializer(
@@ -2109,10 +2153,7 @@ public final class QinJavaAstIrLowerer {
                 bodyExpressions.add(lowerThrowExpression(throwStatement, packageName, importedTypes, baseLocals, scopedValueNames));
             }
         }
-        return new QinIrWhileExpression(
-                lowerExpression(whileStatement.test(), packageName, importedTypes, baseLocals, valueNames),
-                localDeclarations,
-                bodyExpressions);
+        return new QinIrWhileExpression(test, localDeclarations, bodyExpressions);
     }
 
     private QinIrDoWhileExpression lowerDoWhileExpression(
@@ -2457,6 +2498,10 @@ public final class QinJavaAstIrLowerer {
             if (local != null) {
                 return local;
             }
+            String enclosingOwner = semanticAnalyzer.enclosingStaticOwner(identifier);
+            if (enclosingOwner != null) {
+                return new QinIrMemberAccessExpression(enclosingOwner, identifier.name());
+            }
             return new QinIrIdentifierReference(identifier.name());
         }
         if (expression instanceof JavaAstNumberLiteral number) {
@@ -2551,6 +2596,11 @@ public final class QinJavaAstIrLowerer {
                         arguments);
             }
             if (methodCall.receiver() instanceof JavaAstThisExpression) {
+                String enclosingOwner = semanticAnalyzer.enclosingStaticOwner(methodCall);
+                if (enclosingOwner != null) {
+                    return new QinIrStaticMethodCallExpression(
+                            simpleClassName(enclosingOwner), enclosingOwner, methodCall.methodName(), arguments);
+                }
                 String staticImportedOwner = exactStaticImportedMethodOwner(methodCall.methodName(), importedTypes);
                 if (staticImportedOwner != null) {
                     return new QinIrStaticMethodCallExpression(
@@ -2756,6 +2806,7 @@ public final class QinJavaAstIrLowerer {
             Set<String> valueNames) {
         List<QinIrExpression> loweredArguments = new ArrayList<>();
         List<JavaAstExpression> arguments = methodCall.arguments();
+        boolean listFactoryArray = takesListFactoryArray(methodCall, packageName, importedTypes, valueNames);
         List<QinIrTypeRef> expectedTypes = expectedMethodArgumentTypes(
                 methodCall,
                 receiverType,
@@ -2788,14 +2839,66 @@ public final class QinJavaAstIrLowerer {
             } finally {
                 currentCollectorStreamElementType = previousCollectorStreamElementType;
             }
-            if (i == arguments.size() - 1
+            if (listFactoryArray || (i == arguments.size() - 1
                     && argument instanceof JavaAstIdentifierExpression identifier
-                    && currentVarargsParameterNames.contains(identifier.name())) {
+                    && currentVarargsParameterNames.contains(identifier.name()))) {
+                lowered = new QinIrSpreadArgumentExpression(lowered);
+            }
+            if (i == arguments.size() - 1 && lowered instanceof QinIrInstanceMethodCallExpression arrayCall
+                    && "toArray".equals(arrayCall.methodName()) && arrayCall.arguments().size() == 1
+                    && semanticAnalyzer.hasStandardToArray(arrayCall.ownerBinaryName())
+                    && arrayCall.arguments().getFirst() instanceof QinIrJavaMethodReferenceExpression arrayFactory
+                    && "new".equals(arrayFactory.methodName()) && arrayFactory.ownerBinaryName().startsWith("[")
+                    && usesStaticVarargsArray(methodCall, packageName, importedTypes, valueNames,
+                            arguments.size(), arrayFactory.ownerBinaryName())) {
                 lowered = new QinIrSpreadArgumentExpression(lowered);
             }
             loweredArguments.add(lowered);
         }
         return loweredArguments;
+    }
+
+    private boolean takesListFactoryArray(JavaAstMethodCallExpression call, String packageName,
+            Map<String, String> importedTypes, Set<String> valueNames) {
+        if (!"of".equals(call.methodName()) || call.arguments().size() != 1) {
+            return false;
+        }
+        QinIrTypeRef staticOwner = staticOwnerType(call.receiver(), packageName, importedTypes, valueNames);
+        String owner = call.receiver() instanceof JavaAstThisExpression
+                ? currentClassStaticMethodKeys.contains(methodCallKey(call.methodName(), 1))
+                    ? currentClassOwnerBinaryName
+                    : exactStaticImportedMethodOwner(call.methodName(), importedTypes)
+                : staticOwner == null ? null : staticOwner.binaryName();
+        if (!"java.util.List".equals(owner)) {
+            return false;
+        }
+        QinIrTypeRef argument = inferCurrentExpressionType(call.arguments().getFirst(), packageName,
+                importedTypes, valueNames);
+        String array = argument == null ? null : argument.binaryName();
+        if (array == null || (!array.startsWith("[L") && !array.startsWith("[["))) {
+            return false;
+        }
+        if (call.typeArgumentNames().isEmpty()) {
+            return true;
+        }
+        QinIrTypeRef element = semanticAnalyzer.resolveType(call.typeArgumentNames().getFirst(), packageName,
+                importedTypes);
+        return semanticAnalyzer.isAssignableArrayComponent(array, element.binaryName());
+    }
+
+    private boolean usesStaticVarargsArray(JavaAstMethodCallExpression call, String packageName,
+            Map<String, String> importedTypes, Set<String> valueNames, int arity, String arrayType) {
+        String owner;
+        if (call.receiver() instanceof JavaAstThisExpression) {
+            owner = exactStaticImportedMethodOwner(call.methodName(), importedTypes);
+            if (currentClassStaticMethodKeys.contains(methodCallKey(call.methodName(), arity))) {
+                owner = currentClassOwnerBinaryName;
+            }
+        } else {
+            QinIrTypeRef staticOwner = staticOwnerType(call.receiver(), packageName, importedTypes, valueNames);
+            owner = staticOwner == null ? null : staticOwner.binaryName();
+        }
+        return owner != null && semanticAnalyzer.takesStaticVarargsArray(owner, call.methodName(), arity, arrayType);
     }
 
     private QinIrTypeRef enhancedForVariableType(
@@ -2881,6 +2984,10 @@ public final class QinJavaAstIrLowerer {
             String packageName,
             Map<String, String> importedTypes,
             Set<String> valueNames) {
+        if ("removeIf".equals(methodCall.methodName()) && methodCall.arguments().size() == 1) {
+            QinIrTypeRef predicate = QinJavaSemanticAnalyzer.listRemovalPredicateType(receiverType);
+            if (predicate != null) return List.of(predicate);
+        }
         if (receiverType != null
                 && "java.util.stream.Stream".equals(receiverType.binaryName())
                 && !receiverType.typeArguments().isEmpty()

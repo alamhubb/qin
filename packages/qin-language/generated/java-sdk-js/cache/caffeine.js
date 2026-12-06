@@ -10,10 +10,10 @@ class __QinCaffeineRemovalCauseValue {
   }
 }
 export class __QinCaffeineRemovalCause {
-  static SIZE(): __QinCaffeineRemovalCauseValue {
+  static SIZE()                                 {
     return new __QinCaffeineRemovalCauseValue(true);
   }
-  static EXPLICIT(): __QinCaffeineRemovalCauseValue {
+  static EXPLICIT()                                 {
     return new __QinCaffeineRemovalCauseValue(false);
   }
 }
@@ -24,14 +24,14 @@ class __QinCaffeineCacheEntry {
   }
 }
 class __QinCaffeineCacheFoundEntry {
-  constructor(bucket: any[], index: number, entry: __QinCaffeineCacheEntry) {
+  constructor(bucket       , index        , entry                         ) {
     this.bucket = bucket;
     this.index = index;
     this.entry = entry;
   }
 }
 export class __QinCaffeineCache {
-  constructor(maximumSize: number, removalListener) {
+  constructor(maximumSize        , removalListener) {
     this.__maximumSize = maximumSize;
     this.__removalListener = removalListener;
     this.__bucketHashes = [];
@@ -39,7 +39,7 @@ export class __QinCaffeineCache {
     this.__order = [];
     this.__size = 0;
   }
-  __bucketIndexByHash(hash: string): number {
+  __bucketIndexByHash(hash        )         {
     for (let index = 0; index < this.__bucketHashes.length; index++) {
       if (__qin_java_values_equal__(this.__bucketHashes[index], hash)) {
         return index;
@@ -47,7 +47,7 @@ export class __QinCaffeineCache {
     }
     return -1;
   }
-  __bucket(key, create: boolean): any[] {
+  __bucket(key, create         )        {
     const hash = __qin_java_hash_key__(key);
     const bucketIndex = this.__bucketIndexByHash(hash);
     if (bucketIndex >= 0) {
@@ -60,7 +60,7 @@ export class __QinCaffeineCache {
     }
     return null;
   }
-  __setBucketByHash(hash: string, bucket): void {
+  __setBucketByHash(hash        , bucket)       {
     const bucketIndex = this.__bucketIndexByHash(hash);
     if (bucketIndex < 0) {
       this.__bucketHashes = __qin_array_append__(this.__bucketHashes, hash);
@@ -73,36 +73,36 @@ export class __QinCaffeineCache {
     }
     this.__bucketValues = nextBuckets;
   }
-  __findEntry(key): __QinCaffeineCacheFoundEntry {
+  __findEntry(key)                               {
     const bucket = this.__bucket(key, false);
     if (bucket == null) {
       return null;
     }
     for (let index = 0; index < bucket.length; index++) {
-      const entry: __QinCaffeineCacheEntry = bucket[index];
+      const entry                          = bucket[index];
       if (__qin_java_hash_key_equals__(entry.key, key)) {
         return new __QinCaffeineCacheFoundEntry(bucket, index, entry);
       }
     }
     return null;
   }
-  __findOrderIndex(entry: __QinCaffeineCacheEntry): number {
+  __findOrderIndex(entry                         )         {
     for (let index = 0; index < this.__order.length; index++) {
-      const ordered: __QinCaffeineCacheEntry = this.__order[index];
+      const ordered                          = this.__order[index];
       if (__qin_java_hash_key_equals__(ordered.key, entry.key)) {
         return index;
       }
     }
     return -1;
   }
-  __touch(entry: __QinCaffeineCacheEntry): void {
+  __touch(entry                         )       {
     const index = this.__findOrderIndex(entry);
     if (index >= 0) {
       this.__order = __qin_array_remove_at__(this.__order, index);
     }
     this.__order = __qin_array_append__(this.__order, entry);
   }
-  __removeEntry(bucket: any[], index: number, entry: __QinCaffeineCacheEntry, cause): void {
+  __removeEntry(bucket       , index        , entry                         , cause)       {
     this.__setBucketByHash(__qin_java_hash_key__(entry.key), __qin_array_remove_at__(bucket, index));
     const orderIndex = this.__findOrderIndex(entry);
     if (orderIndex >= 0) {
@@ -134,7 +134,7 @@ export class __QinCaffeineCache {
       this.__size++;
     }
     while (this.__size > this.__maximumSize) {
-      const oldest: __QinCaffeineCacheEntry = this.__order[0];
+      const oldest                          = this.__order[0];
       const oldestFound = this.__findEntry(oldest.key);
       if (oldestFound == null) {
         this.__order = __qin_array_remove_at__(this.__order, 0);
@@ -151,9 +151,9 @@ export class __QinCaffeineCache {
     this.__removeEntry(found.bucket, found.index, found.entry, __QinCaffeineRemovalCause.EXPLICIT());
   }
   invalidateAll() {
-    const entries: any[] = __qin_array_slice__(this.__order, 0, this.__order.length);
+    const entries        = __qin_array_slice__(this.__order, 0, this.__order.length);
     for (let index = 0; index < entries.length; index++) {
-      const entry: __QinCaffeineCacheEntry = entries[index];
+      const entry                          = entries[index];
       if (this.__removalListener != null) {
         this.__removalListener(entry.key, entry.value, __QinCaffeineRemovalCause.EXPLICIT());
       }
@@ -175,24 +175,24 @@ export class __QinCaffeineBuilder {
     this.__maximumSize = 9007199254740991;
     this.__removalListener = null;
   }
-  maximumSize(value: number): __QinCaffeineBuilder {
+  maximumSize(value        )                       {
     this.__maximumSize = value;
     return this;
   }
-  expireAfterAccess(): __QinCaffeineBuilder {
+  expireAfterAccess()                       {
     return this;
   }
-  expireAfterWrite(): __QinCaffeineBuilder {
+  expireAfterWrite()                       {
     return this;
   }
-  removalListener(listener): __QinCaffeineBuilder {
+  removalListener(listener)                       {
     this.__removalListener = listener;
     return this;
   }
-  recordStats(): __QinCaffeineBuilder {
+  recordStats()                       {
     return this;
   }
-  build(): __QinCaffeineCache {
+  build()                     {
     return new __QinCaffeineCache(this.__maximumSize, this.__removalListener);
   }
 }

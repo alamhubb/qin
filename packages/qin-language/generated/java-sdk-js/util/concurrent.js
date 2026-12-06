@@ -1,32 +1,32 @@
 export class __QinJavaUtilConcurrentAtomicLong {
-  constructor(initialValue: number = 0) {
+  constructor(initialValue         = 0) {
     this.__value = initialValue;
   }
-  get(): number {
+  get()         {
     return this.__value;
   }
-  set(value: number): void {
+  set(value        )       {
     this.__value = value;
   }
-  incrementAndGet(): number {
+  incrementAndGet()         {
     this.__value += 1;
     return this.__value;
   }
-  getAndIncrement(): number {
+  getAndIncrement()         {
     const previous = this.__value;
     this.__value += 1;
     return previous;
   }
-  addAndGet(delta: number): number {
+  addAndGet(delta        )         {
     this.__value += delta;
     return this.__value;
   }
-  getAndAdd(delta: number): number {
+  getAndAdd(delta        )         {
     const previous = this.__value;
     this.__value += delta;
     return previous;
   }
-  compareAndSet(expectedValue: number, newValue: number): boolean {
+  compareAndSet(expectedValue        , newValue        )          {
     if (this.__value !== expectedValue) {
       return false;
     }

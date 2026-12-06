@@ -362,6 +362,7 @@ final class QinTopLevelIrAssembler {
                 continue;
             }
             if (statement instanceof ExportAllDeclaration exportAllDeclaration) {
+                if (exportAllDeclaration.typeOnly()) continue;
                 LoweredImports loweredImports = legacyLowerer.lowerExportAllDeclaration(exportAllDeclaration);
                 assembly.javaImports().addAll(loweredImports.javaImports());
                 assembly.jsImports().addAll(loweredImports.jsImports());

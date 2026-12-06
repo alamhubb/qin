@@ -69,11 +69,21 @@ public final class QinModuleGraphBuilder {
     }
 
     public QinModuleGraph build(Path entryFile) throws IOException {
+        return build(entryFile, List.of());
+    }
+
+    public QinModuleGraph build(Path entryFile, List<Path> additionalRoots) throws IOException {
         Path entry = requireFile(entryFile);
         Map<Path, QinModuleSource> ordered = new LinkedHashMap<>();
         Set<Path> visiting = new HashSet<>();
+        for (Path source : additionalRoots) {
+            visit(requireFile(source), ordered, visiting);
+        }
         visit(entry, ordered, visiting);
         Set<Path> runtimeModules = new HashSet<>();
+        for (Path source : additionalRoots) {
+            collectRuntimeModules(requireFile(source), ordered, runtimeModules);
+        }
         collectRuntimeModules(entry, ordered, runtimeModules);
         return new QinModuleGraph(entry, new ArrayList<>(ordered.values()), runtimeModules);
     }

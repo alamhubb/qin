@@ -48,6 +48,13 @@ public final class QinJavaImportSupport {
         }
 
         String javaModule = sourceValue.substring("java:".length()).trim();
+        int versionSeparator = javaModule.indexOf('@');
+        if (versionSeparator >= 0) {
+            if (!Boolean.getBoolean("qin.runFile.versionedImports")) {
+                throw new IllegalArgumentException("Versioned Java imports require qin run-file: " + sourceValue);
+            }
+            javaModule = javaModule.substring(0, versionSeparator);
+        }
         if (javaModule.isBlank()) {
             throw new IllegalArgumentException("java: import module cannot be blank");
         }
@@ -64,7 +71,7 @@ public final class QinJavaImportSupport {
             String importedName = specifier.imported().name();
             String localName = specifier.local().name();
             String ownerBinaryName = javaModule + "." + importedName;
-            imports.add(new QinIrJavaImport(sourceValue, importedName, localName, ownerBinaryName));
+            imports.add(new QinIrJavaImport("java:" + javaModule, importedName, localName, ownerBinaryName));
         }
         return imports;
     }

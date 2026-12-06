@@ -59,6 +59,7 @@ public final class QinInMemoryJvmRunner {
     private static final String MODULE_CLASS_TOOLCHAIN_FINGERPRINT = moduleClassToolchainFingerprint();
 
     private final QinCfaPipeline cfaPipeline;
+    private final ClassLoader runtimeParent;
     private final QinCompileSnapshotWriter snapshotWriter;
     private final Map<String, CachedModuleClassCompileResult> moduleClassCompileCache = new ConcurrentHashMap<>();
     private final Map<String, ModuleClassRuntimeSession> moduleClassRuntimeSessionCache = new ConcurrentHashMap<>();
@@ -68,7 +69,12 @@ public final class QinInMemoryJvmRunner {
     }
 
     public QinInMemoryJvmRunner(QinCfaPipeline cfaPipeline) {
+        this(cfaPipeline, QinInMemoryJvmRunner.class.getClassLoader());
+    }
+
+    QinInMemoryJvmRunner(QinCfaPipeline cfaPipeline, ClassLoader runtimeParent) {
         this.cfaPipeline = cfaPipeline;
+        this.runtimeParent = Objects.requireNonNull(runtimeParent);
         this.snapshotWriter = new QinCompileSnapshotWriter();
     }
 
@@ -355,7 +361,7 @@ public final class QinInMemoryJvmRunner {
         if (moduleClassFile.loweredProgram().classDeclarations().isEmpty()) {
             return Map.of();
         }
-        return new QinJvmDeclarationClassEmitter().compileAllClasses(
+        return new QinJvmDeclarationClassEmitter().compileAllClassesWithResolvedIndex(
                 moduleClassFile.loweredProgram(),
                 declarationIndex,
                 moduleClassFile.moduleIndex() < 0 ? "" : "__qesm_m" + moduleClassFile.moduleIndex() + "_e_");
@@ -373,7 +379,7 @@ public final class QinInMemoryJvmRunner {
         for (QinCfaModuleClassFile moduleClassFile : compileResult.moduleClasses()) {
             addDeclarationClasses(index, moduleClassFile);
         }
-        return index.isEmpty() ? Map.of() : Map.copyOf(index);
+        return index.isEmpty() ? Map.of() : Map.copyOf(new QinJvmDeclarationClassEmitter().completeDeclarationIndex(index));
     }
 
     private void addDeclarationClasses(
@@ -769,6 +775,7 @@ public final class QinInMemoryJvmRunner {
                 "com.qin.lang.ir.QinIrMethodDeclaration",
                 "com.qin.lang.ir.QinIrParameter",
                 "com.qin.parser.QinParserFacade",
+                "com.qin.parser.QinParser",
                 "com.qin.parser.QinProgramCstToAst",
                 "com.slime.parser.cstToAst.class_.SlimeClassCstToAst",
                 QinBuiltinRegistry.class.getName(),
@@ -890,7 +897,7 @@ public final class QinInMemoryJvmRunner {
 
         private ModuleClassRuntimeSession(CachedModuleClassCompileResult compileResult) {
             this.compileResult = compileResult;
-            this.classLoader = new ByteArrayClassLoader(QinInMemoryJvmRunner.class.getClassLoader());
+            this.classLoader = new ByteArrayClassLoader(runtimeParent);
         }
 
         private synchronized Object run(long startNanos) throws Exception {

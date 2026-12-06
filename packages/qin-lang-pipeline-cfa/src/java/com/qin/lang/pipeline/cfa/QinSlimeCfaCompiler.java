@@ -124,7 +124,8 @@ public final class QinSlimeCfaCompiler implements QinCfaPipeline {
         Path projectRoot = request.projectRoot().toAbsolutePath().normalize();
 
         logPhase("module-class semantic start", startNanos, sourceFile.toString());
-        QinCfaSemanticStageResult semanticStageResult = semanticStage.executeForModuleClasses(sourceFile, projectRoot);
+        QinCfaSemanticStageResult semanticStageResult = semanticStage.executeForModuleClasses(
+                sourceFile, projectRoot, request.declarationPackage(), request.additionalSources());
         QinLinkedModuleSource linkedSource = semanticStageResult.linkedSource();
         logPhase("module-class semantic done", startNanos, "modules=" + linkedSource.moduleSections().size());
 

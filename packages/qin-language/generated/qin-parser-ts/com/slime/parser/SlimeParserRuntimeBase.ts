@@ -126,18 +126,12 @@ class com_slime_parser_SlimeParserRuntimeBase extends com_slime_parser_typescrip
     let statementParams: com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = null as any;
     let invocationArgument: any = this.activeStaticInvocationArgument();
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams) && (expressionParams = invocationArgument, true))) {
-      const __qin_pattern_expressionParams = expressionParams;
-      let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_pattern_expressionParams as any;
       return expressionParams;
     }
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams) && (declarationParams = invocationArgument, true))) {
-      const __qin_pattern_declarationParams = declarationParams;
-      let declarationParams: com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams = __qin_pattern_declarationParams as any;
       return new com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams(true, declarationParams.yield(), declarationParams.await());
     }
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$StatementParams) && (statementParams = invocationArgument, true))) {
-      const __qin_pattern_statementParams = statementParams;
-      let statementParams: com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = __qin_pattern_statementParams as any;
       return new com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams(true, statementParams.yield(), statementParams.await());
     }
     return com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams.__qin_field_DEFAULT;
@@ -148,18 +142,12 @@ class com_slime_parser_SlimeParserRuntimeBase extends com_slime_parser_typescrip
     let statementParams: com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = null as any;
     let invocationArgument: any = this.activeStaticInvocationArgument();
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams) && (declarationParams = invocationArgument, true))) {
-      const __qin_pattern_declarationParams = declarationParams;
-      let declarationParams: com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams = __qin_pattern_declarationParams as any;
       return declarationParams;
     }
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams) && (expressionParams = invocationArgument, true))) {
-      const __qin_pattern_expressionParams = expressionParams;
-      let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_pattern_expressionParams as any;
       return new com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams(expressionParams.yield(), expressionParams.await());
     }
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$StatementParams) && (statementParams = invocationArgument, true))) {
-      const __qin_pattern_statementParams = statementParams;
-      let statementParams: com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = __qin_pattern_statementParams as any;
       return new com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams(statementParams.yield(), statementParams.await());
     }
     return com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams.__qin_field_DEFAULT;
@@ -170,18 +158,12 @@ class com_slime_parser_SlimeParserRuntimeBase extends com_slime_parser_typescrip
     let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = null as any;
     let invocationArgument: any = this.activeStaticInvocationArgument();
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$StatementParams) && (statementParams = invocationArgument, true))) {
-      const __qin_pattern_statementParams = statementParams;
-      let statementParams: com_slime_parser_base_SlimeJavascriptParserBase$StatementParams = __qin_pattern_statementParams as any;
       return statementParams;
     }
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams) && (declarationParams = invocationArgument, true))) {
-      const __qin_pattern_declarationParams = declarationParams;
-      let declarationParams: com_slime_parser_base_SlimeJavascriptParserBase$DeclarationParams = __qin_pattern_declarationParams as any;
       return new com_slime_parser_base_SlimeJavascriptParserBase$StatementParams(declarationParams.yield(), declarationParams.await(), false);
     }
     if ((__qin_instanceof__(invocationArgument, com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams) && (expressionParams = invocationArgument, true))) {
-      const __qin_pattern_expressionParams = expressionParams;
-      let expressionParams: com_slime_parser_base_SlimeJavascriptParserBase$ExpressionParams = __qin_pattern_expressionParams as any;
       return new com_slime_parser_base_SlimeJavascriptParserBase$StatementParams(expressionParams.yield(), expressionParams.await(), false);
     }
     return com_slime_parser_base_SlimeJavascriptParserBase$StatementParams.__qin_field_DEFAULT;

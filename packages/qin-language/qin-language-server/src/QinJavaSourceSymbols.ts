@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { URI } from 'vscode-uri'
+import { readJavaEntities, type QinJavaEntities } from './QinGeneratedParserProbe'
 
 export interface QinSymbolModel {
   modules: QinModuleSymbol[]
@@ -16,6 +17,7 @@ export interface QinClassSymbol {
   name: string
   fields: QinFieldSymbol[]
   methods: QinMethodSymbol[]
+  columns?: Record<string, string>
 }
 
 export interface QinMethodSymbol {
@@ -87,7 +89,9 @@ function buildJavaSourceSymbolModel(projectRoot: string, importedJavaModules: Se
     return { modules: [] }
   }
   const modules = new Map<string, QinModuleSymbol>()
-  for (const filePath of listJavaFiles(sourceRoot)) {
+  const files = listJavaFiles(sourceRoot).sort()
+  const entities = loadJavaEntities(sourceRoot, files)
+  for (const filePath of files) {
     const source = fs.readFileSync(filePath, 'utf8')
     const packageName = readJavaPackageName(source)
     const specifier = `java:${packageName}`
@@ -102,7 +106,34 @@ function buildJavaSourceSymbolModel(projectRoot: string, importedJavaModules: Se
     module.classes.push(...classes)
     modules.set(specifier, module)
   }
+  for (const [specifier, classes] of Object.entries(entities)) {
+    if (!importedJavaModules.has(specifier)) continue
+    const module = modules.get(specifier) ?? { specifier, classes: [] }
+    for (const [name, columns] of Object.entries(classes)) {
+      let symbol = module.classes.find(item => item.name === name)
+      if (!symbol) {
+        symbol = { name, fields: [], methods: [] }
+        module.classes.push(symbol)
+      }
+      symbol.columns = columns
+    }
+    modules.set(specifier, module)
+  }
   return { modules: [...modules.values()] }
+}
+
+let cachedEntities: { signature: string; entities: QinJavaEntities } | undefined
+
+function loadJavaEntities(sourceRoot: string, files: string[]): QinJavaEntities {
+  if (files.length === 0) return {}
+  const signature = files.map(file => {
+    const stat = fs.statSync(file)
+    return `${file}:${stat.mtimeMs}:${stat.size}`
+  }).join('\n')
+  if (cachedEntities?.signature === signature) return cachedEntities.entities
+  const entities = readJavaEntities(sourceRoot)
+  cachedEntities = { signature, entities }
+  return entities
 }
 
 function listJavaFiles(root: string): string[] {
@@ -305,6 +336,9 @@ function emitSymbolModelDts(model: QinSymbolModel): string {
   const lines: string[] = []
   for (const module of model.modules) {
     lines.push(`declare module ${JSON.stringify(module.specifier)} {`)
+    if (module.classes.some(symbol => symbol.columns && Object.keys(symbol.columns).length > 0)) {
+      lines.push(...QIN_ORM_COLUMN_TYPES)
+    }
     for (const classSymbol of module.classes) {
       if (!isIdentifier(classSymbol.name)) {
         continue
@@ -315,6 +349,10 @@ function emitSymbolModelDts(model: QinSymbolModel): string {
           continue
         }
         lines.push(`    ${field.staticField ? 'static ' : ''}${field.readonlyField ? 'readonly ' : ''}${field.name}: ${field.type};`)
+      }
+      for (const [name, type] of Object.entries(classSymbol.columns ?? {})) {
+        if (!isIdentifier(name) || classSymbol.fields.some(field => field.staticField && field.name === name)) continue
+        lines.push(`    static readonly ${name}: QinOrmColumn<${classSymbol.name}, ${mapJavaTypeToTypeScript(type)}>;`)
       }
       for (const method of classSymbol.methods) {
         if (!isIdentifier(method.name)) {
@@ -335,3 +373,27 @@ function emitSymbolModelDts(model: QinSymbolModel): string {
 function isIdentifier(value: string): boolean {
   return /^[A-Za-z_$][\w$]*$/.test(value)
 }
+
+const QIN_ORM_COLUMN_TYPES = [
+  '  interface QinOrmColumn<E, V> {',
+  '    eq(value: V | QinOrmColumn<unknown, V>): QinOrmPredicate<E>;',
+  '    ne(value: V | QinOrmColumn<unknown, V>): QinOrmPredicate<E>;',
+  '    gt(value: V): QinOrmPredicate<E>;',
+  '    ge(value: V): QinOrmPredicate<E>;',
+  '    lt(value: V): QinOrmPredicate<E>;',
+  '    le(value: V): QinOrmPredicate<E>;',
+  '    between(lower: V, upper: V): QinOrmPredicate<E>;',
+  '    in(values: readonly V[]): QinOrmPredicate<E>;',
+  '    isNull(): QinOrmPredicate<E>;',
+  '    isNotNull(): QinOrmPredicate<E>;',
+  '    like(pattern: string): QinOrmPredicate<E>;',
+  '    asc(): QinOrmOrder<E>;',
+  '    desc(): QinOrmOrder<E>;',
+  '  }',
+  '  interface QinOrmPredicate<E> {',
+  '    and(other: QinOrmPredicate<unknown>): QinOrmPredicate<E>;',
+  '    or(other: QinOrmPredicate<unknown>): QinOrmPredicate<E>;',
+  '    not(): QinOrmPredicate<E>;',
+  '  }',
+  '  interface QinOrmOrder<E> {}',
+]

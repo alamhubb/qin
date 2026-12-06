@@ -23,12 +23,12 @@ final class QinDevServer {
     static void serve(RuntimeView runtime, boolean devMode, int port) throws IOException {
         QinSpringMvcHost host = new QinSpringMvcHost(runtime, devMode);
         try {
-            host.start(port);
+            runtime.startSpringHost(host, port);
         } catch (Exception error) {
             throw new IOException("Cannot start Qin Spring MVC server", error);
         }
         Runtime.getRuntime().addShutdownHook(new Thread(host::close, "qin-web-shutdown"));
-        System.out.println("Qin Spring MVC server started on http://localhost:" + port);
+        System.out.println("Qin Spring MVC server started on http://localhost:" + host.port());
         if (devMode) {
             System.out.println("Frontend HMR and backend hot replacement share the same Tomcat listener.");
         }
@@ -487,6 +487,10 @@ final class QinDevServer {
         Path staticRoot();
 
         Method currentRunMethod();
+
+        default void startSpringHost(QinSpringMvcHost host, int port) throws Exception {
+            host.start(port);
+        }
 
         default Method currentHttpAppMethod() {
             return null;

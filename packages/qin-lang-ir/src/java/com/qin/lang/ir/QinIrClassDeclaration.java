@@ -79,6 +79,11 @@ public record QinIrClassDeclaration(
             packageName = null;
         }
         simpleName = simpleName.trim();
+        if (packageName == null && simpleName.lastIndexOf('.') > 0) {
+            int separator = simpleName.lastIndexOf('.');
+            packageName = simpleName.substring(0, separator);
+            simpleName = simpleName.substring(separator + 1);
+        }
         implementsTypes = List.copyOf(implementsTypes);
         annotations = List.copyOf(annotations);
         fields = List.copyOf(fields);

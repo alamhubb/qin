@@ -309,8 +309,6 @@ class com_slime_parser_cstToAst_SlimeProgramCstToAst {
   asAstNode(node: any): com_slime_ast_AstNode {
     let astNode: com_slime_ast_AstNode = null as any;
     if ((__qin_java_implements(node, "com.slime.ast.AstNode") && (astNode = node, true))) {
-      const __qin_pattern_astNode = astNode;
-      let astNode: com_slime_ast_AstNode = __qin_pattern_astNode as any;
       return astNode;
     }
     return null;
@@ -356,8 +354,6 @@ class com_slime_parser_cstToAst_SlimeProgramCstToAst {
     let astNode: com_slime_ast_AstNode = null as any;
     let nodes: any = null;
     if ((__qin_java_implements(value, "com.slime.ast.AstNode") && (astNode = value, true))) {
-      const __qin_pattern_astNode = astNode;
-      let astNode: com_slime_ast_AstNode = __qin_pattern_astNode as any;
       {
         const __qin_typed_receiver_2175: com_slime_parser_cstToAst_SlimeProgramCstToAst = this;
         __qin_typed_receiver_2175.appendAstNode(astNode, body);
@@ -365,8 +361,6 @@ class com_slime_parser_cstToAst_SlimeProgramCstToAst {
       return null;
     }
     if ((__qin_java_implements(value, "java.util.List") && (nodes = value, true))) {
-      const __qin_pattern_nodes = nodes;
-      let nodes: __QinJavaUtilList = __qin_pattern_nodes as any;
       for (const node of nodes) {
         {
           const __qin_typed_receiver_2176: com_slime_parser_cstToAst_SlimeProgramCstToAst = this;
@@ -376,8 +370,6 @@ class com_slime_parser_cstToAst_SlimeProgramCstToAst {
       return null;
     }
     if ((Array.isArray(value) && (nodes = value, true))) {
-      const __qin_pattern_nodes = nodes;
-      let nodes: any[] = __qin_pattern_nodes as any;
       for (const node of nodes) {
         {
           const __qin_typed_receiver_2177: com_slime_parser_cstToAst_SlimeProgramCstToAst = this;

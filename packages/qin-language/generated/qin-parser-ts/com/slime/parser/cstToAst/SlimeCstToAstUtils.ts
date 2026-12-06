@@ -245,8 +245,6 @@ class com_slime_parser_cstToAst_SlimeCstToAstUtils {
     let variableDeclaration: com_slime_ast_nodes_declarations_VariableDeclaration = null as any;
     let declaration: any = this.__qin_field_variableCstToAst.createVariableDeclarationAst(cst);
     if (((__qin_instanceof__(declaration, com_slime_ast_nodes_declarations_VariableDeclaration) && (variableDeclaration = declaration, true)) && __qin_binary__("!=", variableDeclaration.declarations(), null) && !variableDeclaration.declarations().isEmpty())) {
-      const __qin_pattern_variableDeclaration = variableDeclaration;
-      let variableDeclaration: com_slime_ast_nodes_declarations_VariableDeclaration = __qin_pattern_variableDeclaration as any;
       return __qin_collection_get__(variableDeclaration.declarations(), 0.0);
     }
     return com_slime_parser_cstToAst_SlimeAstCreateUtils.createVariableDeclarator(com_slime_parser_cstToAst_SlimeAstCreateUtils.createIdentifier("_", com_slime_parser_cstToAst_SlimeAstCreateUtils.resolveSubhutiLocation(cst)), null, com_slime_parser_cstToAst_SlimeAstCreateUtils.resolveSubhutiLocation(cst));

@@ -1,14 +1,14 @@
 export class __QinJavaUtilOptionalValue {
-  __present: boolean = false;
-  __value: any = null;
-  constructor(present: boolean, value) {
+  __present          = false;
+  __value      = null;
+  constructor(present         , value) {
     this.__present = present;
     this.__value = value;
   }
-  isPresent(): boolean {
+  isPresent()          {
     return this.__present;
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return !this.__present;
   }
   get() {

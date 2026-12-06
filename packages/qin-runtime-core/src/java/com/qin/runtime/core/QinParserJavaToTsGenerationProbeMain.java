@@ -12,7 +12,9 @@ public final class QinParserJavaToTsGenerationProbeMain {
         Path workspaceRoot = args.length > 0 && !args[0].isBlank()
                 ? Path.of(args[0]).toAbsolutePath().normalize()
                 : Path.of("D:/project/qkyproject/qinall").toAbsolutePath().normalize();
-        Path outputRoot = Files.createTempDirectory("qin-parser-ts-gen-");
+        Path outputRoot = args.length > 1 && !args[1].isBlank()
+                ? Path.of(args[1]).toAbsolutePath().normalize()
+                : Files.createTempDirectory(workspaceRoot.resolve("qin/build"), "qin-parser-ts-gen-");
         List<Path> sourceRoots = List.of(
                 workspaceRoot.resolve("qin/packages/qin-parser/src/java"),
                 workspaceRoot.resolve("slime/java-slime/slime-parser/src/main/java"),

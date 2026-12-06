@@ -72,8 +72,6 @@ class com_slime_parser_cstToAst_components_SlimeBindingPatternCstToAst {
           if (__QinJavaLangString.equals("BindingRestProperty", name)) {
             let rest: com_slime_ast_Pattern = this.createBindingRestElementAst(child);
             if ((__qin_java_implements(rest, "com.slime.ast.AstNode") && (astNode = rest, true))) {
-              const __qin_pattern_astNode = astNode;
-              let astNode: com_slime_ast_AstNode = __qin_pattern_astNode as any;
               properties.add(astNode);
             }
           }
@@ -420,8 +418,6 @@ class com_slime_parser_cstToAst_components_SlimeBindingPatternCstToAst {
           if (__QinJavaLangString.equals("BindingRestProperty", child.getName())) {
             let rest: com_slime_ast_Pattern = this.createBindingRestElementAst(child);
             if ((__qin_java_implements(rest, "com.slime.ast.AstNode") && (astNode = rest, true))) {
-              const __qin_pattern_astNode = astNode;
-              let astNode: com_slime_ast_AstNode = __qin_pattern_astNode as any;
               properties.add(astNode);
             }
           }
@@ -457,8 +453,6 @@ class com_slime_parser_cstToAst_components_SlimeBindingPatternCstToAst {
       let valuePattern: com_slime_ast_Pattern = this.createSingleNameBindingAst(singleName);
       let key: com_slime_ast_nodes_expressions_Identifier = com_slime_parser_cstToAst_components_SlimeBindingPatternCstToAst.firstIdentifier(valuePattern);
       if ((__qin_binary__("!=", key, null) && (__qin_java_implements(valuePattern, "com.slime.ast.Expression") && (expression = valuePattern, true)))) {
-        const __qin_pattern_expression = expression;
-        let expression: com_slime_ast_Expression = __qin_pattern_expression as any;
         return com_slime_parser_cstToAst_SlimeAstCreateUtils.createProperty(key, expression, "init", false, true, false, cst.getLocation());
       }
       return null;
@@ -517,13 +511,9 @@ class com_slime_parser_cstToAst_components_SlimeBindingPatternCstToAst {
     let identifier: com_slime_ast_nodes_expressions_Identifier = null as any;
     let assignmentPattern: com_slime_ast_nodes_patterns_AssignmentPattern = null as any;
     if ((__qin_instanceof__(pattern, com_slime_ast_nodes_expressions_Identifier) && (identifier = pattern, true))) {
-      const __qin_pattern_identifier = identifier;
-      let identifier: com_slime_ast_nodes_expressions_Identifier = __qin_pattern_identifier as any;
       return identifier;
     }
     if ((__qin_instanceof__(pattern, com_slime_ast_nodes_patterns_AssignmentPattern) && (assignmentPattern = pattern, true))) {
-      const __qin_pattern_assignmentPattern = assignmentPattern;
-      let assignmentPattern: com_slime_ast_nodes_patterns_AssignmentPattern = __qin_pattern_assignmentPattern as any;
       return com_slime_parser_cstToAst_components_SlimeBindingPatternCstToAst.firstIdentifier(assignmentPattern.left());
     }
     return null;

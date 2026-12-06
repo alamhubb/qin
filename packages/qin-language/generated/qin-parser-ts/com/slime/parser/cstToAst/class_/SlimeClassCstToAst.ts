@@ -205,8 +205,6 @@ class com_slime_parser_cstToAst_class__SlimeClassCstToAst {
       if (__QinJavaLangString.equals("MethodDefinition", target.getName())) {
         let element: com_slime_ast_AstNode = this.__qin_field_transformer.createMethodDefinitionAst(target, isStatic);
         if ((__qin_instanceof__(element, com_slime_ast_nodes_misc_MethodDefinition) && (methodDefinition = element, true))) {
-          const __qin_pattern_methodDefinition = methodDefinition;
-          let methodDefinition: com_slime_ast_nodes_misc_MethodDefinition = __qin_pattern_methodDefinition as any;
           let resolvedAccessibility: string = (__qin_binary__("!=", methodDefinition.accessibility(), null) ? methodDefinition.accessibility() : accessibility);
           let resolvedOverride: boolean = (methodDefinition.override() || overrideModifier);
           if ((__qin_binary__("!=", resolvedAccessibility, methodDefinition.accessibility()) || __qin_binary__("!=", resolvedOverride, methodDefinition.override()))) {
@@ -214,8 +212,6 @@ class com_slime_parser_cstToAst_class__SlimeClassCstToAst {
           }
         }
         if (((__qin_instanceof__(element, com_slime_ast_nodes_misc_MethodDefinition) && (methodDefinition = element, true)) && !__qin_collection_is_empty__(decorators) && methodDefinition.decorators().isEmpty())) {
-          const __qin_pattern_methodDefinition = methodDefinition;
-          let methodDefinition: com_slime_ast_nodes_misc_MethodDefinition = __qin_pattern_methodDefinition as any;
           return new com_slime_ast_nodes_misc_MethodDefinition(methodDefinition.key(), methodDefinition.value(), methodDefinition.kind(), methodDefinition.computed(), methodDefinition.isStatic(), decorators, methodDefinition.accessibility(), methodDefinition.override(), methodDefinition.location());
         }
         return element;

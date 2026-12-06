@@ -2,11 +2,18 @@ package com.qin.parser;
 
 import com.slime.ast.AstNode;
 import com.slime.ast.Expression;
+import com.slime.ast.Pattern;
+import com.slime.ast.Statement;
 import com.slime.ast.SyntaxToken;
+import com.slime.ast.TypeOnlyDeclarations;
 import com.slime.ast.nodes.declarations.ClassDeclaration;
+import com.slime.ast.nodes.declarations.FunctionDeclaration;
 import com.slime.ast.nodes.declarations.VariableDeclaration;
+import com.slime.ast.nodes.expressions.ArrayExpression;
+import com.slime.ast.nodes.expressions.FunctionExpression;
 import com.slime.ast.nodes.expressions.Identifier;
 import com.slime.ast.nodes.expressions.NewExpression;
+import com.slime.ast.nodes.misc.Decorator;
 import com.slime.ast.nodes.misc.Program;
 import com.slime.ast.nodes.misc.VariableDeclarator;
 import com.slime.ast.nodes.modules.ImportDeclaration;
@@ -26,14 +33,29 @@ import java.util.Set;
 
 final class QinProgramCstToAst {
     private static final String OBJECT_INTERNAL_PREFIX = "__QinObject_";
+    private static final String DECORATE_HELPER_SOURCE =
+            "function __qinDecorateValue(v, ds, info) { const ctx = { kind: info.kind, name: info.name, metadata: {} }; "
+            + "let cur = v; for (let i = ds.length - 1; i >= 0; i--) { const d = ds[i]; "
+            + "if (typeof d === 'function') { const n = d(cur, ctx); if (n !== undefined) cur = n; } } return cur; }";
     private final SlimeCstToAstUtils slimeTransformer = new SlimeCstToAstUtils();
+    private boolean usedValueDecorators;
 
     QinProgramCstToAst() {
     }
 
     Program createProgramAst(SubhutiCst cst) {
+        usedValueDecorators = false;
         List<AstNode> body = new ArrayList<>();
         collectBody(cst, body, identitySet());
+        if (usedValueDecorators) {
+            SubhutiCst helperCst = new QinParser(DECORATE_HELPER_SOURCE).Program(com.slime.parser.SlimeParser.SourceType.MODULE);
+            Program helperProg = (Program) slimeTransformer.createProgramAst(helperCst);
+            int insertIdx = 0;
+            while (insertIdx < body.size() && body.get(insertIdx) instanceof ImportDeclaration) {
+                insertIdx++;
+            }
+            body.addAll(insertIdx, helperProg.body());
+        }
         return SlimeAstCreateUtils.createProgram(
                 body.toArray(new AstNode[0]),
                 "module",
@@ -104,6 +126,15 @@ final class QinProgramCstToAst {
         if (exportDeclaration != null && containsName(exportDeclaration, "QinObjectDeclarationBody")) {
             return createExportQinObjectNodes(exportDeclaration);
         }
+        if (exportDeclaration != null) {
+            SubhutiCst decExp = directChildByName(exportDeclaration, "DecoratedValueExportDeclaration");
+            if (decExp != null) {
+                return List.of(createDecoratedExportAst(decExp));
+            }
+        }
+        if ("DecoratedValueDeclaration".equals(cst.getName())) {
+            return List.of(createDecoratedDeclarationAst(cst, false));
+        }
 
         SubhutiCst qinObject = findFirstByName(cst, "QinObjectDeclaration");
         if (qinObject != null) {
@@ -112,6 +143,81 @@ final class QinProgramCstToAst {
 
         AstNode node = asAstNode(slimeTransformer.createStatementListItemAst(cst));
         return node == null ? List.of() : List.of(node);
+    }
+
+    private AstNode createDecoratedExportAst(SubhutiCst decorated) {
+        usedValueDecorators = true;
+        List<Expression> decExprs = extractDecoratorExpressions(directChildByName(decorated, "TSDecorators"));
+        var loc = SlimeAstCreateUtils.resolveSubhutiLocation(decorated);
+        if (directChildByName(decorated, "Default") != null) {
+            SubhutiCst assign = directChildByName(decorated, "AssignmentExpression");
+            Expression raw = slimeTransformer.createAssignmentExpressionAst(assign);
+            Expression wrapped = buildDecorateCall(raw, decExprs, "default-export", "default", loc);
+            return new ExportDefaultDeclaration(wrapped, SlimeAstCreateUtils.resolveSourceLocation(decorated));
+        }
+        com.slime.ast.Declaration stmt = createDecoratedDeclarationAst(decorated, true);
+        return new ExportNamedDeclaration(stmt, List.of(), null, false,
+                null, null, null, null, null, null, SlimeAstCreateUtils.resolveSourceLocation(decorated));
+    }
+
+    private com.slime.ast.Declaration createDecoratedDeclarationAst(SubhutiCst container, boolean exported) {
+        usedValueDecorators = true;
+        List<Expression> decExprs = extractDecoratorExpressions(directChildByName(container, "TSDecorators"));
+        String kindLabel = exported ? "export" : "declaration";
+        var loc = SlimeAstCreateUtils.resolveSubhutiLocation(container);
+        SubhutiCst varStmt = directChildByName(container, "VariableStatement");
+        SubhutiCst declCst = directChildByName(container, "Declaration");
+        Object raw = varStmt != null
+                ? slimeTransformer.createVariableDeclarationAst(varStmt)
+                : slimeTransformer.createDeclarationAst(declCst);
+        if (raw == null || (raw instanceof AstNode astNode && TypeOnlyDeclarations.isTypeOnly(astNode))) {
+            throw new IllegalArgumentException("Runtime decorators cannot be applied to type-only declarations");
+        }
+        if (raw instanceof VariableDeclaration varDecl) {
+            List<VariableDeclarator> updated = new ArrayList<>(varDecl.declarations().size());
+            for (VariableDeclarator binding : varDecl.declarations()) {
+                if (!(binding.id() instanceof Identifier id) || binding.init() == null) {
+                    throw new IllegalArgumentException("Decorated variable declaration requires an identifier with an initializer");
+                }
+                Expression wrapped = buildDecorateCall(binding.init(), decExprs, kindLabel, id.name(), loc);
+                updated.add(new VariableDeclarator(id, wrapped, binding.typeAnnotation(), binding.location()));
+            }
+            return new VariableDeclaration(varDecl.kind(), List.copyOf(updated), false, varDecl.location());
+        }
+        if (raw instanceof FunctionDeclaration fn) {
+            FunctionExpression fnExpr = SlimeAstCreateUtils.createFunctionExpression(
+                    fn.id(), fn.params().toArray(Pattern[]::new), fn.body(), fn.generator(), fn.async(), loc);
+            Expression wrapped = buildDecorateCall(fnExpr, decExprs, kindLabel, fn.id().name(), loc);
+            VariableDeclarator declarator = SlimeAstCreateUtils.createVariableDeclarator(fn.id(), wrapped, loc);
+            return SlimeAstCreateUtils.createVariableDeclaration(new VariableDeclarator[] { declarator }, "const", loc);
+        }
+        throw new IllegalArgumentException("Unsupported decorated declaration: " + raw.getClass().getSimpleName());
+    }
+
+    private List<Expression> extractDecoratorExpressions(SubhutiCst tsDecorators) {
+        if (tsDecorators == null) return List.of();
+        List<Decorator> decorators = slimeTransformer.createDecoratorsAst(tsDecorators);
+        List<Expression> exprs = new ArrayList<>(decorators.size());
+        for (Decorator d : decorators) {
+            if (d != null && d.expression() != null) exprs.add(d.expression());
+        }
+        return exprs;
+    }
+
+    private static Expression buildDecorateCall(Expression target, List<Expression> decExprs, String kind, String name, com.subhuti.struct.SubhutiSourceLocation loc) {
+        ArrayExpression arr = SlimeAstCreateUtils.createArrayExpression(decExprs.toArray(Expression[]::new), loc);
+        AstNode pKind = SlimeAstCreateUtils.createProperty(
+                SlimeAstCreateUtils.createIdentifier("kind", loc),
+                SlimeAstCreateUtils.createStringLiteral(kind, loc, "\"" + kind + "\""),
+                "init", false, false, false, loc);
+        AstNode pName = SlimeAstCreateUtils.createProperty(
+                SlimeAstCreateUtils.createIdentifier("name", loc),
+                SlimeAstCreateUtils.createStringLiteral(name, loc, "\"" + name + "\""),
+                "init", false, false, false, loc);
+        Expression info = SlimeAstCreateUtils.createObjectExpression(new AstNode[] { pKind, pName }, loc);
+        return SlimeAstCreateUtils.createCallExpression(
+                SlimeAstCreateUtils.createIdentifier("__qinDecorateValue", loc),
+                new Expression[] { target, arr, info }, loc);
     }
 
     private List<AstNode> createImportDeclarationAst(List<SubhutiCst> moduleBodyChildren) {

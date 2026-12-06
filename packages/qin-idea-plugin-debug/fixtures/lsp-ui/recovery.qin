@@ -1,0 +1,3 @@
+const value = Number(1)
+const nextNumber = value;
+console.log(nextNumber.toFixed())

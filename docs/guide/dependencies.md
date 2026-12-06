@@ -80,6 +80,45 @@ export default defineConfig({
 
 Qin 采用类似 pnpm 的存储策略，支持全局缓存和本地可见两种模式。
 
+### 给独立 `.qin` 脚本安装全局 JVM 包
+
+项目依赖可以用 `"group:artifact": "maven:1.0.0"` 指定 Maven 制品。同坐标同时存在于工作区源码和 Maven 仓库时，这个写法会从已配置的 Maven 仓库解析该版本。
+
+`qin install -g group:artifact:version` 安装 Maven 包。
+`qin install -g <目录> --version <版本名>` 编译并安装本地 Qin JVM 包。目录中应包含
+`qin.config.js`，其 `name` 提供包名或 Maven 坐标。省略 `--version` 时使用配置里的 `version`。
+版本名可以用 `orm-dev`、`test-branch` 等自定义名称。
+
+在 Qin 仓库根目录运行：
+
+```powershell
+qin install -g ./packages/qin-orm --version orm-dev --with org.hibernate.orm:hibernate-core:7.4.1.Final --with com.h2database:h2:2.5.252
+qin install -g
+```
+
+`--with` 可重复添加运行时依赖，例如 Hibernate 和 JDBC 驱动。安装会保存已编译的包及其解析后的依赖快照，相同坐标和版本名再次安装会更新该版本。
+
+把下面保存到一个没有 `qin.config.js` 的目录，执行 `qin run-file db.qin`，也可以通过 IDEA 的 **Qin Run** 执行。
+
+```ts
+import { QinOrmDatabase as Db } from "java:com.qin.orm@orm-dev";
+
+const db = new Db("jdbc:h2:mem:", "sa", "", "demo");
+try {
+  console.log(db.select(1));
+} finally {
+  db.close();
+}
+```
+
+`qin run-file` 按以下优先级解析 `java:` 导入：
+
+1. 写了 `@版本名` 时，精确使用全局已安装的指定版本，即使项目也提供同名类。
+2. 省略 `@版本名` 时，先从当前项目的输出目录和依赖加载。
+3. 项目没有该类时，从 `~/.qin/global.json` 中选择。全局优先本地源码安装版，其次使用 Maven 安装版。在同一来源中，优先取数字版本号最高的版本。只有自定义版本名时，使用最近安装或重装的版本。
+
+一次 JVM 运行只加载同一包的一个版本。多个不同的包提供同名类且无法按上述规则唯一选定时，运行会提示指定版本。缺包提示会列出可用版本或安装方式。
+
 ### 全局存储（默认）
 
 默认情况下，所有依赖存储在全局目录，多个项目共享：

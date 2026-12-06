@@ -19,6 +19,7 @@ public class ClasspathBuilder {
     private final String outputDir;
     private final String externalClasspath;
     private final QinConfig config;
+    private final boolean dependenciesResolved;
 
     public ClasspathBuilder(String cwd, QinConfig config) {
         this(
@@ -31,10 +32,16 @@ public class ClasspathBuilder {
     }
 
     public ClasspathBuilder(String cwd, String outputDir, String externalClasspath, QinConfig config) {
+        this(cwd, outputDir, externalClasspath, config, false);
+    }
+
+    ClasspathBuilder(String cwd, String outputDir, String externalClasspath, QinConfig config,
+            boolean dependenciesResolved) {
         this.cwd = cwd;
         this.outputDir = outputDir;
         this.externalClasspath = externalClasspath;
         this.config = config;
+        this.dependenciesResolved = dependenciesResolved;
     }
 
     /**
@@ -53,6 +60,13 @@ public class ClasspathBuilder {
         // Vendored jars in project lib/ are available before dependency sync
         // has populated .qin/classpath.json.
         cpParts.addAll(resolveVendoredJarClasspath());
+
+        if (dependenciesResolved) {
+            if (externalClasspath != null && !externalClasspath.isEmpty()) {
+                cpParts.add(externalClasspath);
+            }
+            return String.join(getClasspathSeparator(), cpParts);
+        }
 
         // Add local project dependencies using auto-discovery
         Map<String, String> deps = config.dependencies();

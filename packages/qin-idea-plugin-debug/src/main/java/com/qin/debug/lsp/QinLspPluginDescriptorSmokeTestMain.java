@@ -34,6 +34,7 @@ public final class QinLspPluginDescriptorSmokeTestMain {
         assertDepends(document, "com.intellij.modules.platform");
         assertDepends(document, "com.intellij.modules.java");
         assertDepends(document, "com.intellij.modules.lsp");
+        assertDepends(document, "com.intellij.platform.testRunner");
         assertFileTypes(document);
         assertQinToolWindow(document);
         assertQinSyntaxHighlighter(document);

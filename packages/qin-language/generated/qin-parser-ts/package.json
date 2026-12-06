@@ -34,6 +34,7 @@
       "import": "./SlimeCstToAstBridge.ts",
       "default": "./SlimeCstToAstBridge.ts"
     },
+    "./com/slime/ast/*": "./com/slime/ast/*.ts",
 
     "./SubhutiCst": {
       "types": "./com/subhuti/struct/SubhutiCst.ts",

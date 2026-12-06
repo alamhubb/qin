@@ -362,6 +362,26 @@ public class QinJavaSemanticAnalyzerSmokeTestMain {
                 """;
 
         QinJavaSemanticModel model = new QinJavaSemanticAnalyzer().analyzeSource(source);
+        QinJavaSemanticModel inheritance = new QinJavaSemanticAnalyzer().analyzeSource("""
+                package com.qin.lang.frontend.adapter;
+                class SourceBuilderOwner { static class Builder { Builder touch() { return this; } } }
+                class QinJavaSemanticAnalyzerSmokeTestMain extends SourceBuilderOwner {}
+                class NestedTypeChild extends QinJavaSemanticAnalyzerSmokeTestMain {
+                    Builder inherited(Builder value) { return value.touch(); }
+                }
+                class Consumer {
+                    SourceBuilderOwner.Builder consume(NestedTypeChild child, SourceBuilderOwner.Builder value) {
+                        return child.inherited(value).touch();
+                    }
+                }
+                """);
+        var inherited = classByName(inheritance, "com.qin.lang.frontend.adapter.NestedTypeChild").methods().getFirst();
+        require("com.qin.lang.frontend.adapter.SourceBuilderOwner$Builder"
+                        .equals(inherited.returnExpressionType().binaryName()),
+                "unqualified inherited nested type follows the source hierarchy over an existing class");
+        var consume = classByName(inheritance, "com.qin.lang.frontend.adapter.Consumer").methods().getFirst();
+        require(inherited.returnType().equals(consume.returnExpressionType()),
+                "source call resolution uses the inherited nested type in the method owner's scope");
         require(model.classes().size() == 21, "class count");
         QinJavaSemanticClass nestedOuterHelper = model.classes().get(6);
         QinJavaSemanticMethod nestedOuterHelperOk = nestedOuterHelper.methods().get(0);

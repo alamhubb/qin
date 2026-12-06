@@ -58,19 +58,32 @@ export class __QinJavaUtilArrayList {
     this.__items = __qin_array_remove_at__(this.__items, index);
     return previous;
   }
-  size(): number {
+  removeIf(predicate) {
+    if (predicate == null) throw new TypeError("Missing list predicate");
+    const items = this.__items;
+    const keep = [];
+    for (const item of items) {
+      if (!(typeof predicate === "function" ? predicate(item) : predicate.test(item))) {
+        keep.push(item);
+      }
+    }
+    if (keep.length === items.length) return false;
+    this.__items = keep;
+    return true;
+  }
+  size()         {
     return this.__items.length;
   }
-  indexOf(value): number {
+  indexOf(value)         {
     for (let index = 0; index < this.__items.length; index++) {
       if (__qin_java_hash_key_equals__(this.__items[index], value)) return index;
     }
     return -1;
   }
-  contains(value): boolean {
+  contains(value)          {
     return this.indexOf(value) >= 0;
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return this.__items.length === 0;
   }
   clear() {
@@ -82,12 +95,19 @@ export class __QinJavaUtilArrayList {
   subList(fromIndex, toIndex) {
     return new __QinJavaUtilUnmodifiableList(__qin_array_slice__(this.__items, fromIndex, toIndex));
   }
-  slice(start, end): any[] {
-    const endIndex: number = end == null ? this.__items.length : Number(end);
+  slice(start, end)        {
+    const endIndex         = end == null ? this.__items.length : Number(end);
     return __qin_array_slice__(this.__items, start, endIndex);
   }
   toArray() {
     return __qin_collection_to_array__(this.__items);
+  }
+  forEach(action) {
+    if (action == null) throw new TypeError("Missing list consumer");
+    for (const item of this.__items) {
+      if (typeof action === "function") action(item);
+      else action.accept(item);
+    }
   }
   stream() {
     return new __QinJavaUtilStream(this.__items);
@@ -164,7 +184,7 @@ export class __QinJavaUtilArrayDeque {
   }
   removeLast() {
     this.__requireNotEmpty();
-    const lastIndex: number = this.__items.length - 1;
+    const lastIndex         = this.__items.length - 1;
     const previous = this.__items[lastIndex];
     this.__items = __qin_array_slice__(this.__items, 0, lastIndex);
     return previous;
@@ -198,13 +218,13 @@ export class __QinJavaUtilArrayDeque {
   peekLast() {
     return this.__items.length === 0 ? null : this.__items[this.__items.length - 1];
   }
-  contains(value): boolean {
+  contains(value)          {
     return this.__findIndex(value) >= 0;
   }
-  size(): number {
+  size()         {
     return this.__items.length;
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return this.__items.length === 0;
   }
   clear() {
@@ -219,7 +239,7 @@ export class __QinJavaUtilArrayDeque {
   descendingIterator() {
     return this.__items.slice().reverse()[Symbol.iterator]();
   }
-  __findIndex(value): number {
+  __findIndex(value)         {
     for (let index = 0; index < this.__items.length; index++) {
       if (__qin_java_hash_key_equals__(this.__items[index], value)) return index;
     }
@@ -309,7 +329,7 @@ export class __QinJavaUtilHashSet {
       }
     }
   }
-  __bucketIndexByHash(hash: string): number {
+  __bucketIndexByHash(hash        )         {
     for (let index = 0; index < this.__bucketHashes.length; index++) {
       if (__qin_java_values_equal__(this.__bucketHashes[index], hash)) {
         return index;
@@ -317,7 +337,7 @@ export class __QinJavaUtilHashSet {
     }
     return -1;
   }
-  __bucket(value, create: boolean): any[] {
+  __bucket(value, create         )        {
     const hash = __qin_java_hash_key__(value);
     const bucketIndex = this.__bucketIndexByHash(hash);
     if (bucketIndex >= 0) {
@@ -330,7 +350,7 @@ export class __QinJavaUtilHashSet {
     }
     return null;
   }
-  __setBucketByHash(hash: string, bucket): void {
+  __setBucketByHash(hash        , bucket)       {
     const bucketIndex = this.__bucketIndexByHash(hash);
     if (bucketIndex < 0) {
       this.__bucketHashes = __qin_array_append__(this.__bucketHashes, hash);
@@ -355,7 +375,7 @@ export class __QinJavaUtilHashSet {
     }
     return null;
   }
-  __findItemIndex(value): number {
+  __findItemIndex(value)         {
     for (let index = 0; index < this.__items.length; index++) {
       if (__qin_java_hash_key_equals__(this.__items[index], value)) {
         return index;
@@ -363,7 +383,7 @@ export class __QinJavaUtilHashSet {
     }
     return -1;
   }
-  add(value): boolean {
+  add(value)          {
     if (this.__findEntry(value) != null) {
       return false;
     }
@@ -373,7 +393,7 @@ export class __QinJavaUtilHashSet {
     this.__size++;
     return true;
   }
-  addAll(values): boolean {
+  addAll(values)          {
     let changed = false;
     const source = __qin_collection_to_array__(values);
     for (let index = 0; index < source.length; index++) {
@@ -383,7 +403,7 @@ export class __QinJavaUtilHashSet {
     }
     return changed;
   }
-  retainAll(values): boolean {
+  retainAll(values)          {
     let changed = false;
     const snapshot = this.toArray();
     for (let index = 0; index < snapshot.length; index++) {
@@ -395,10 +415,10 @@ export class __QinJavaUtilHashSet {
     }
     return changed;
   }
-  contains(value): boolean {
+  contains(value)          {
     return this.__findEntry(value) != null;
   }
-  remove(value): boolean {
+  remove(value)          {
     const bucket = this.__bucket(value, false);
     if (bucket == null) {
       return false;
@@ -417,10 +437,10 @@ export class __QinJavaUtilHashSet {
     }
     return false;
   }
-  size(): number {
+  size()         {
     return this.__size;
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return this.__size === 0;
   }
   clear() {
@@ -429,14 +449,14 @@ export class __QinJavaUtilHashSet {
     this.__items = [];
     this.__size = 0;
   }
-  toArray(): any[] {
+  toArray()        {
     return __qin_array_slice__(this.__items, 0, this.__items.length);
   }
   [Symbol.iterator]() {
     return this.toArray()[Symbol.iterator]();
   }
 }
-function __qin_java_tree_set_compare_values__(left, right): number {
+function __qin_java_tree_set_compare_values__(left, right)         {
   if (__qin_java_values_equal__(left, right)) {
     return 0;
   }
@@ -446,17 +466,17 @@ function __qin_java_tree_set_compare_values__(left, right): number {
   if (right == null) {
     return 1;
   }
-  const leftText: string = String(left);
-  const rightText: string = String(right);
+  const leftText         = String(left);
+  const rightText         = String(right);
   if (__qin_java_values_equal__(leftText, rightText)) {
     return 0;
   }
   return leftText.compareTo(rightText);
 }
-function __qin_java_tree_set_compare__(comparator, left, right): number {
+function __qin_java_tree_set_compare__(comparator, left, right)         {
   return __qin_java_tree_set_compare_values__(left, right);
 }
-function __qin_java_tree_set_is_comparator__(value): boolean {
+function __qin_java_tree_set_is_comparator__(value)          {
   return false;
 }
 export class __QinJavaUtilTreeSet {
@@ -470,7 +490,7 @@ export class __QinJavaUtilTreeSet {
       }
     }
   }
-  __compare(left, right): number {
+  __compare(left, right)         {
     if (__qin_java_values_equal__(left, right)) {
       return 0;
     }
@@ -480,14 +500,14 @@ export class __QinJavaUtilTreeSet {
     if (right == null) {
       return 1;
     }
-    const leftText: string = String(left);
-    const rightText: string = String(right);
+    const leftText         = String(left);
+    const rightText         = String(right);
     if (__qin_java_values_equal__(leftText, rightText)) {
       return 0;
     }
     return leftText.compareTo(rightText);
   }
-  __findIndex(value): number {
+  __findIndex(value)         {
     for (let index = 0; index < this.__items.length; index++) {
       if (this.__compare(this.__items[index], value) === 0) {
         return index;
@@ -495,14 +515,14 @@ export class __QinJavaUtilTreeSet {
     }
     return -1;
   }
-  __insertionIndex(value): number {
+  __insertionIndex(value)         {
     let index = 0;
     while (index < this.__items.length && this.__compare(this.__items[index], value) < 0) {
       index++;
     }
     return index;
   }
-  add(value): boolean {
+  add(value)          {
     if (this.__findIndex(value) >= 0) {
       return false;
     }
@@ -518,7 +538,7 @@ export class __QinJavaUtilTreeSet {
     this.__items = nextItems;
     return true;
   }
-  addAll(values): boolean {
+  addAll(values)          {
     let changed = false;
     const source = __qin_collection_to_array__(values);
     for (let index = 0; index < source.length; index++) {
@@ -528,7 +548,7 @@ export class __QinJavaUtilTreeSet {
     }
     return changed;
   }
-  retainAll(values): boolean {
+  retainAll(values)          {
     let changed = false;
     const snapshot = this.toArray();
     for (let index = 0; index < snapshot.length; index++) {
@@ -540,10 +560,10 @@ export class __QinJavaUtilTreeSet {
     }
     return changed;
   }
-  contains(value): boolean {
+  contains(value)          {
     return this.__findIndex(value) >= 0;
   }
-  remove(value): boolean {
+  remove(value)          {
     const index = this.__findIndex(value);
     if (index < 0) {
       return false;
@@ -563,16 +583,16 @@ export class __QinJavaUtilTreeSet {
     }
     return this.__items[this.__items.length - 1];
   }
-  size(): number {
+  size()         {
     return this.__items.length;
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return this.__items.length === 0;
   }
   clear() {
     this.__items = [];
   }
-  toArray(): any[] {
+  toArray()        {
     return __qin_array_slice__(this.__items, 0, this.__items.length);
   }
   stream() {
@@ -586,7 +606,7 @@ export class __QinJavaUtilUnmodifiableSet {
   constructor(source) {
     this.__source = source == null ? [] : source;
   }
-  __values(): any[] {
+  __values()        {
     return __qin_collection_to_array__(this.__source);
   }
   add() {
@@ -598,22 +618,22 @@ export class __QinJavaUtilUnmodifiableSet {
   retainAll() {
     throw new TypeError("java.util.Set is unmodifiable");
   }
-  contains(value): boolean {
+  contains(value)          {
     return __qin_collection_contains__(this.__values(), value);
   }
   remove() {
     throw new TypeError("java.util.Set is unmodifiable");
   }
-  size(): number {
+  size()         {
     return this.__values().length;
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return this.__values().length === 0;
   }
   clear() {
     throw new TypeError("java.util.Set is unmodifiable");
   }
-  toArray(): any[] {
+  toArray()        {
     return this.__values();
   }
   [Symbol.iterator]() {
@@ -787,7 +807,7 @@ class __QinJavaUtilHashMapEntry {
   }
 }
 class __QinJavaUtilHashMapFoundEntry {
-  constructor(bucket: any[], index: number, entry: __QinJavaUtilHashMapEntry) {
+  constructor(bucket       , index        , entry                           ) {
     this.bucket = bucket;
     this.index = index;
     this.entry = entry;
@@ -815,7 +835,7 @@ export class __QinJavaUtilHashMap {
       }
     }
   }
-  __bucketIndexByHash(hash: string): number {
+  __bucketIndexByHash(hash        )         {
     for (let index = 0; index < this.__bucketHashes.length; index++) {
       if (__qin_java_values_equal__(this.__bucketHashes[index], hash)) {
         return index;
@@ -823,7 +843,7 @@ export class __QinJavaUtilHashMap {
     }
     return -1;
   }
-  __bucket(key, create: boolean): any[] {
+  __bucket(key, create         )        {
     const hash = __qin_java_hash_key__(key);
     const bucketIndex = this.__bucketIndexByHash(hash);
     if (bucketIndex >= 0) {
@@ -836,7 +856,7 @@ export class __QinJavaUtilHashMap {
     }
     return null;
   }
-  __setBucketByHash(hash: string, bucket): void {
+  __setBucketByHash(hash        , bucket)       {
     const bucketIndex = this.__bucketIndexByHash(hash);
     if (bucketIndex < 0) {
       this.__bucketHashes = __qin_array_append__(this.__bucketHashes, hash);
@@ -849,29 +869,29 @@ export class __QinJavaUtilHashMap {
     }
     this.__bucketValues = nextBuckets;
   }
-  __findEntry(key): __QinJavaUtilHashMapFoundEntry {
+  __findEntry(key)                                 {
     const bucket = this.__bucket(key, false);
     if (bucket == null) {
       return null;
     }
     for (let index = 0; index < bucket.length; index++) {
-      const entry: __QinJavaUtilHashMapEntry = bucket[index];
+      const entry                            = bucket[index];
       if (__qin_java_hash_key_equals__(entry.key, key)) {
         return new __QinJavaUtilHashMapFoundEntry(bucket, index, entry);
       }
     }
     return null;
   }
-  __findEntryArrayIndex(key): number {
+  __findEntryArrayIndex(key)         {
     for (let index = 0; index < this.__entries.length; index++) {
-      const entry: __QinJavaUtilHashMapEntry = this.__entries[index];
+      const entry                            = this.__entries[index];
       if (__qin_java_hash_key_equals__(entry.key, key)) {
         return index;
       }
     }
     return -1;
   }
-  __putNewEntry(key, value): void {
+  __putNewEntry(key, value)       {
     const hash = __qin_java_hash_key__(key);
     const bucket = this.__bucket(key, true);
     const entry = new __QinJavaUtilHashMapEntry(key, value);
@@ -912,7 +932,7 @@ export class __QinJavaUtilHashMap {
   values() {
     let values = [];
     for (let index = 0; index < this.__entries.length; index++) {
-      const entry: __QinJavaUtilHashMapEntry = this.__entries[index];
+      const entry                            = this.__entries[index];
       values = __qin_array_append__(values, entry.value);
     }
     return new __QinJavaUtilArrayList(values);
@@ -920,7 +940,7 @@ export class __QinJavaUtilHashMap {
   keys() {
     let keys = [];
     for (let index = 0; index < this.__entries.length; index++) {
-      const entry: __QinJavaUtilHashMapEntry = this.__entries[index];
+      const entry                            = this.__entries[index];
       keys = __qin_array_append__(keys, entry.key);
     }
     return new __QinJavaUtilArrayList(keys);
@@ -937,7 +957,7 @@ export class __QinJavaUtilHashMap {
   }
   forEach(action) {
     for (let index = 0; index < this.__entries.length; index++) {
-      const entry: __QinJavaUtilHashMapEntry = this.__entries[index];
+      const entry                            = this.__entries[index];
       action(entry.key, entry.value);
     }
     return null;
@@ -1025,7 +1045,7 @@ export class __QinJavaUtilIdentityHashMap {
       }
     }
   }
-  __findIndex(key): number {
+  __findIndex(key)         {
     const hash = __qin_java_identity_hash_code__(key);
     for (let index = 0; index < this.__keyHashes.length; index++) {
       if (__qin_java_values_equal__(this.__keyHashes[index], hash)) {
@@ -1034,14 +1054,14 @@ export class __QinJavaUtilIdentityHashMap {
     }
     return -1;
   }
-  __setValueAt(targetIndex: number, value): void {
+  __setValueAt(targetIndex        , value)       {
     let nextValues = [];
     for (let index = 0; index < this.__values.length; index++) {
       nextValues = __qin_array_append__(nextValues, index === targetIndex ? value : this.__values[index]);
     }
     this.__values = nextValues;
   }
-  __putNewEntry(key, value): void {
+  __putNewEntry(key, value)       {
     this.__keyHashes = __qin_array_append__(this.__keyHashes, __qin_java_identity_hash_code__(key));
     this.__keys = __qin_array_append__(this.__keys, key);
     this.__values = __qin_array_append__(this.__values, value);
@@ -1147,7 +1167,7 @@ export class __QinJavaUtilIdentityHashMap {
   }
 }
 export class __QinJavaUtilMapBackedSet {
-  constructor(sourceMap: __QinJavaUtilHashMap) {
+  constructor(sourceMap                      ) {
     if (sourceMap == null) {
       throw new TypeError("Collections.newSetFromMap requires a mutable map");
     }
@@ -1156,12 +1176,12 @@ export class __QinJavaUtilMapBackedSet {
     }
     this.__map = sourceMap;
   }
-  add(value): boolean {
+  add(value)          {
     const hadValue = this.__map.containsKey(value);
     this.__map.put(value, true);
     return !hadValue;
   }
-  addAll(values): boolean {
+  addAll(values)          {
     let changed = false;
     const source = __qin_collection_to_array__(values);
     for (let index = 0; index < source.length; index++) {
@@ -1171,7 +1191,7 @@ export class __QinJavaUtilMapBackedSet {
     }
     return changed;
   }
-  retainAll(values): boolean {
+  retainAll(values)          {
     let changed = false;
     const snapshot = this.toArray();
     for (let index = 0; index < snapshot.length; index++) {
@@ -1183,26 +1203,26 @@ export class __QinJavaUtilMapBackedSet {
     }
     return changed;
   }
-  contains(value): boolean {
+  contains(value)          {
     return this.__map.containsKey(value);
   }
-  remove(value): boolean {
+  remove(value)          {
     if (!this.__map.containsKey(value)) {
       return false;
     }
     this.__map.remove(value);
     return true;
   }
-  size(): number {
+  size()         {
     return this.__map.size();
   }
-  isEmpty(): boolean {
+  isEmpty()          {
     return this.__map.isEmpty();
   }
-  clear(): void {
+  clear()       {
     this.__map.clear();
   }
-  toArray(): any[] {
+  toArray()        {
     return this.__map.keys().toArray();
   }
   [Symbol.iterator]() {
@@ -1213,7 +1233,7 @@ export class __QinJavaUtilUnmodifiableMap {
   constructor(source) {
     this.__source = source == null ? new __QinJavaUtilHashMap() : new __QinJavaUtilHashMap(source);
   }
-  __values(): __QinJavaUtilHashMap {
+  __values()                       {
     return this.__source;
   }
   put() {
@@ -1271,7 +1291,7 @@ export const __QinJavaUtilCollections = {
   unmodifiableMap(value) {
     return new __QinJavaUtilUnmodifiableMap(value);
   },
-  newSetFromMap(value: __QinJavaUtilHashMap) {
+  newSetFromMap(value                      ) {
     return new __QinJavaUtilMapBackedSet(value);
   }
 };

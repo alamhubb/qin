@@ -106,7 +106,7 @@ final class QinViteCompiler {
             }
             if (!hasBinding(bindings, "cssts")) prelude.append("import { cssts } from 'cssts-ts';\n");
             if (name.endsWith(".ovs")) {
-                for (String symbol : java.util.List.of("$OvsHtmlTag", "defineOvsComponent", "defineReactiveExpression")) {
+                for (String symbol : java.util.List.of("$OvsHtmlTag", "defineOvsComponent", "defineReactiveExpression", "$qinDecorateExport")) {
                     if (generated.code().contains(symbol) && !hasBinding(bindings, symbol)) {
                         prelude.append("import { ").append(symbol).append(" } from 'ovsjs';\n");
                     }

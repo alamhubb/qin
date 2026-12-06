@@ -3,9 +3,11 @@ package com.qin.debug.run;
 import com.intellij.execution.ExecutionException;
 import com.intellij.execution.configurations.GeneralCommandLine;
 import com.qin.debug.QinCommandResolver;
+import com.qin.debug.QinProjectLocator;
 import com.qin.debug.test.QinTestConfiguration;
 import org.jetbrains.annotations.NotNull;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +16,13 @@ import java.util.List;
  */
 public final class QinRunCommandLines {
     private QinRunCommandLines() {
+    }
+
+    public static @NotNull GeneralCommandLine runFile(@NotNull Path file) throws ExecutionException {
+        Path source = file.toAbsolutePath().normalize();
+        Path project = QinProjectLocator.findNearestQinProject(source);
+        Path root = project != null ? project : source.getParent();
+        return QinCommandResolver.createFileCommandLine(root.toString(), "run-file", root.relativize(source).toString());
     }
 
     public static @NotNull GeneralCommandLine run(

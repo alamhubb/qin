@@ -1,11 +1,9 @@
 package com.qin.runtime.core;
 
 import com.qin.parser.QinParser;
-import com.qin.parser.QinParserStaticEnhanced;
 import com.qin.parser.QinParserFacade;
 import com.slime.ast.nodes.misc.Program;
 import com.subhuti.struct.SubhutiCst;
-import com.subhuti.struct.SubhutiMatchToken;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -73,8 +71,7 @@ public final class QinParserRouteComparisonProbeMain {
         List<JavaNativeRound> rounds = new ArrayList<>();
         for (int round = 0; round < ROUNDS; round++) {
             long createStarted = System.nanoTime();
-            QinParser parser = QinParserStaticEnhanced.create(input.source());
-            parser.cache(true);
+            QinParser parser = new QinParser(input.source());
             long createMs = elapsedMs(createStarted);
 
             long cstStarted = System.nanoTime();
@@ -83,14 +80,13 @@ public final class QinParserRouteComparisonProbeMain {
                 cst = parser.getCst();
             }
             long cstMs = elapsedMs(cstStarted);
-            SubhutiMatchToken token = parser.getCurToken();
-            if (cst == null || parser.isParserFail() || !isFullyConsumed(parser, token)) {
+            if (cst == null || parser.isParserFail() || !parser.isAtEnd()) {
                 throw new IllegalStateException("java-native parse failed for case " + input.name()
                         + " cst=" + (cst == null ? "null" : cst.getName())
                         + " parserFail=" + parser.isParserFail()
                         + " currentIndex=" + parser.getCurrentIndex()
                         + " sourceLength=" + parser.getSourceCode().length()
-                        + " token=" + (token == null ? "null" : token.toShortString()));
+                        + " diagnostics=" + parser.getDiagnostics());
             }
 
             long astStarted = System.nanoTime();
@@ -314,13 +310,6 @@ public final class QinParserRouteComparisonProbeMain {
             return List.of();
         }
         return Files.readAllLines(file, StandardCharsets.UTF_8);
-    }
-
-    private static boolean isFullyConsumed(QinParser parser, SubhutiMatchToken token) {
-        if (token != null) {
-            return token.isEof();
-        }
-        return parser.getSourceCode().substring(parser.getCurrentIndex()).isBlank();
     }
 
     private static void runTsToClass(List<CaseInput> cases) throws Exception {

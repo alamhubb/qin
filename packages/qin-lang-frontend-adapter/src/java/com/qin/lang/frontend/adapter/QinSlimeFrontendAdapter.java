@@ -4409,14 +4409,7 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                 javaImportLookup,
                 declarationLookup);
         QinIrTypeRef type = lowerRuntimeTypeRef(invokeByName(expressionAst, "typeAnnotation"), javaImportLookup);
-        if (type == null
-                || type.kind() != QinIrTypeKind.CLASS
-                || type.binaryName() == null
-                || type.binaryName().isBlank()
-                || isJavaLangObjectType(type)) {
-            return expression;
-        }
-        return new QinIrCastExpression(type.binaryName(), expression);
+        return applyRuntimeAsType(expression, type);
     }
 
     private QinIrExpression lowerRuntimeAsExpression(
@@ -4428,14 +4421,29 @@ public final class QinSlimeFrontendAdapter extends QinSlimeIrLoweringSupport {
                 javaImportLookup,
                 declarationLookup);
         QinIrTypeRef type = lowerRuntimeTypeRef(asExpression.typeAnnotation(), javaImportLookup);
+        return applyRuntimeAsType(expression, type);
+    }
+
+    private QinIrExpression applyRuntimeAsType(QinIrExpression expression, QinIrTypeRef type) {
         if (type == null
                 || type.kind() != QinIrTypeKind.CLASS
                 || type.binaryName() == null
                 || type.binaryName().isBlank()
-                || isJavaLangObjectType(type)) {
+                || isJavaLangObjectType(type)
+                || "java.lang.Object[]".equals(type.binaryName())) {
             return expression;
         }
-        return new QinIrCastExpression(type.binaryName(), expression);
+        String binaryName = type.binaryName();
+        if (binaryName.startsWith("java.") || QinJavaSdkAliasSupport.isKnownAlias(binaryName)) {
+            return new QinIrCastExpression(binaryName, expression);
+        }
+        try {
+            Class.forName(binaryName, false, getClass().getClassLoader());
+            return new QinIrCastExpression(binaryName, expression);
+        } catch (ClassNotFoundException missingJavaClass) {
+            // TypeScript assertion to a type declared in the source module.
+            return expression;
+        }
     }
 
     private QinIrTypeRef lowerRuntimeTypeRef(Object typeAst, Map<String, String> javaImportLookup) {

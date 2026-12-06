@@ -1,0 +1,27 @@
+// sourceFile: C:\Users\qinky\AppData\Local\Temp\qin-ovs-compiler-3171065019108041096\.qin\runtime\npm-host\node_modules\@qin\java-sdk-js\tooling\index.js
+// moduleIndex: 46
+// className: com.qin.runtime.generated.npm.InvokeVite_plugin_ovs_transform_d38acc07bd1bef40$QinModule46
+const __qesm_m43_e___QinJavaIoFile = __qin_global__("__qesm_m43_e___QinJavaIoFile");
+const __qesm_m43_e___QinJavaNioFilePath = __qin_global__("__qesm_m43_e___QinJavaNioFilePath");
+const __qesm_m43_e___QinJavaNioFilePaths = __qin_global__("__qesm_m43_e___QinJavaNioFilePaths");
+const __qesm_m43_e___QinJavaNioFileFiles = __qin_global__("__qesm_m43_e___QinJavaNioFileFiles");
+const __qesm_m43_e___QinJavaIoFileWriter = __qin_global__("__qesm_m43_e___QinJavaIoFileWriter");
+const __qesm_m43_e___QinJavaIoBufferedWriter = __qin_global__("__qesm_m43_e___QinJavaIoBufferedWriter");
+const __qesm_m44_e___qin_subhuti_rule_cache_key = __qin_global__("__qesm_m44_e___qin_subhuti_rule_cache_key");
+const __qesm_m45_e___qin_subhuti_parser_create = __qin_global__("__qesm_m45_e___qin_subhuti_parser_create");
+const __qesm_m46_e___QinJavaIoFile = __qin_global__("__qesm_m46_e___QinJavaIoFile");
+const __qesm_m46_e___QinJavaNioFilePath = __qin_global__("__qesm_m46_e___QinJavaNioFilePath");
+const __qesm_m46_e___QinJavaNioFilePaths = __qin_global__("__qesm_m46_e___QinJavaNioFilePaths");
+const __qesm_m46_e___QinJavaNioFileFiles = __qin_global__("__qesm_m46_e___QinJavaNioFileFiles");
+const __qesm_m46_e___QinJavaIoFileWriter = __qin_global__("__qesm_m46_e___QinJavaIoFileWriter");
+const __qesm_m46_e___QinJavaIoBufferedWriter = __qin_global__("__qesm_m46_e___QinJavaIoBufferedWriter");
+const __qesm_m46_e___qin_subhuti_rule_cache_key = __qin_global__("__qesm_m46_e___qin_subhuti_rule_cache_key");
+const __qesm_m46_e___qin_subhuti_parser_create = __qin_global__("__qesm_m46_e___qin_subhuti_parser_create");
+const __qesm_init___qesm_m46_e___QinJavaIoFile = __qin_export_init__(__qesm_m46_e___QinJavaIoFile, __qin_export_get__(__qesm_m43_e___QinJavaIoFile));
+const __qesm_init___qesm_m46_e___QinJavaNioFilePath = __qin_export_init__(__qesm_m46_e___QinJavaNioFilePath, __qin_export_get__(__qesm_m43_e___QinJavaNioFilePath));
+const __qesm_init___qesm_m46_e___QinJavaNioFilePaths = __qin_export_init__(__qesm_m46_e___QinJavaNioFilePaths, __qin_export_get__(__qesm_m43_e___QinJavaNioFilePaths));
+const __qesm_init___qesm_m46_e___QinJavaNioFileFiles = __qin_export_init__(__qesm_m46_e___QinJavaNioFileFiles, __qin_export_get__(__qesm_m43_e___QinJavaNioFileFiles));
+const __qesm_init___qesm_m46_e___QinJavaIoFileWriter = __qin_export_init__(__qesm_m46_e___QinJavaIoFileWriter, __qin_export_get__(__qesm_m43_e___QinJavaIoFileWriter));
+const __qesm_init___qesm_m46_e___QinJavaIoBufferedWriter = __qin_export_init__(__qesm_m46_e___QinJavaIoBufferedWriter, __qin_export_get__(__qesm_m43_e___QinJavaIoBufferedWriter));
+const __qesm_init___qesm_m46_e___qin_subhuti_rule_cache_key = __qin_export_init__(__qesm_m46_e___qin_subhuti_rule_cache_key, __qin_export_get__(__qesm_m44_e___qin_subhuti_rule_cache_key));
+const __qesm_init___qesm_m46_e___qin_subhuti_parser_create = __qin_export_init__(__qesm_m46_e___qin_subhuti_parser_create, __qin_export_get__(__qesm_m45_e___qin_subhuti_parser_create));

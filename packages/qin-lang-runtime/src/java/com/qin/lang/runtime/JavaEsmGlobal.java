@@ -1316,6 +1316,9 @@ public final class JavaEsmGlobal {
 
     public static Object __qin_global__(Object name) {
         String globalName = String.valueOf(name);
+        if (globalName.startsWith("__qesm_")) {
+            return linkedModuleBinding(globalName, CALLER_CLASS_WALKER.getCallerClass().getClassLoader());
+        }
         Object bound = GLOBAL_BINDINGS.get(globalName);
         if (bound != null) {
             return bound;
@@ -1740,12 +1743,19 @@ public final class JavaEsmGlobal {
             throw new IllegalArgumentException(
                     "Static export member access requires a generated ESM slot and fixed property name");
         }
-        Object exported = __qin_export_get__(__qin_global__(slotName));
+        Object exported = __qin_export_get__(linkedModuleBinding(slotName,
+                CALLER_CLASS_WALKER.getCallerClass().getClassLoader()));
         if (!(exported instanceof Map<?, ?> map)) {
             throw new IllegalStateException(
                     "Static export slot does not contain a Qin object literal: " + slotName);
         }
         return map.get(propertyName);
+    }
+
+    private static Object linkedModuleBinding(String name, ClassLoader loader) {
+        // A generated declaration may still run while a newer generation is being initialized.
+        Object binding = resolveModuleReference(name, loader);
+        return binding == UNRESOLVED_MODULE_REF ? GLOBAL_BINDINGS.get(name) : binding;
     }
 
     public static Object __qin_value__(Object value) {
@@ -7609,7 +7619,7 @@ public final class JavaEsmGlobal {
         }
         List<String> parts = new ArrayList<>(args.length);
         for (Object arg : args) {
-            parts.add(arg == null ? "null" : arg + " (" + arg.getClass().getName() + ")");
+            parts.add(arg == null ? "null" : summarizeRuntimeValue(arg) + " (" + arg.getClass().getName() + ")");
         }
         return parts.toString();
     }

@@ -1,0 +1,19 @@
+{
+  "name": "subhuti",
+  "version": "0.0.0-qin-static-facade",
+  "private": true,
+  "type": "module",
+  "main": "./index.ts",
+  "module": "./index.ts",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "import": "./index.ts",
+      "default": "./index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@qin/generated-qin-parser-ts": "file:../../../../packages/qin-language/generated/qin-parser-ts"
+  }
+}

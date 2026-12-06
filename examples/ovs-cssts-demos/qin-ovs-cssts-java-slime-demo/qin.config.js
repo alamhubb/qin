@@ -44,7 +44,7 @@ export default {
     "ovsjs": "0.2.2"
   },
   java: {
-    version: "21",
+    version: "25",
     sourceDir: "main",
     outputDir: "build/classes",
     encoding: "UTF-8"

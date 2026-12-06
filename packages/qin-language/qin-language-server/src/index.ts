@@ -7,8 +7,11 @@ import {
 import type { LanguageServicePlugin } from '@volar/language-service'
 import { create as createTypeScriptServices } from 'volar-service-typescript'
 import { QinLanguagePlugin } from './QinLanguagePlugin'
-import { withQinIdeaNativeMethodNavigation } from './QinIdeaNativeMethodNavigation'
+import { closeQinParserWorker } from './QinGeneratedParserProbe'
 import { QinLanguageServicePlugin, provideSourceImplementations } from './QinLanguageServicePlugin'
+import { javaImportVersionRanges } from './QinModuleSpecifiers'
+import { withQinObjectSemanticTokens } from './QinObjectSemanticTokens'
+import { withQinIdeaNativeMethodNavigation } from './QinIdeaNativeMethodNavigation'
 import { extensionWithoutDot, resolveLanguageServerMetadata } from './LanguageServerMetadata'
 import { logToFile } from './logutil'
 import { URI } from 'vscode-uri'
@@ -54,7 +57,10 @@ connection.onInitialize((params) => {
       },
     })))
       .map(plugin => ideaNativeMethodNavigation ? withQinIdeaNativeMethodNavigation(plugin) : plugin)
-      .map(plugin => withQinSourceImplementationProvider(plugin)).map(plugin => withCompletionLogging(plugin)),
+      .map(withQinObjectSemanticTokens)
+      .map(plugin => withQinSourceImplementationProvider(plugin, sourceExtension))
+      .map(withoutTypeScriptJavaVersionCompletion)
+      .map(withCompletionLogging),
   ]
   const tsProject = createTypeScriptProject(
     tsdk.typescript,
@@ -74,6 +80,7 @@ connection.onInitialized(() => {
 })
 
 connection.onShutdown(() => {
+  closeQinParserWorker()
   server.shutdown()
 })
 
@@ -153,7 +160,7 @@ function withTypeScriptDeclarationProvider(plugins: LanguageServicePlugin[]): La
   })
 }
 
-function withQinSourceImplementationProvider(plugin: LanguageServicePlugin): LanguageServicePlugin {
+function withQinSourceImplementationProvider(plugin: LanguageServicePlugin, sourceExtension: string): LanguageServicePlugin {
   return {
     ...plugin,
     capabilities: {
@@ -176,6 +183,29 @@ function withQinSourceImplementationProvider(plugin: LanguageServicePlugin): Lan
             ...extra,
             ...original,
           ]
+        },
+      }
+    },
+  }
+}
+
+function withoutTypeScriptJavaVersionCompletion(plugin: LanguageServicePlugin): LanguageServicePlugin {
+  return {
+    ...plugin,
+    create(context) {
+      const service = plugin.create(context)
+      const complete = service.provideCompletionItems
+      if (!complete) return service
+      return {
+        ...service,
+        provideCompletionItems(document, position, completionContext, token) {
+          if (context.decodeEmbeddedDocumentUri?.(URI.parse(document.uri))?.[1] === 'qin-script') {
+            const offset = document.offsetAt(position)
+            if (javaImportVersionRanges(document.getText()).some(range => range.start <= offset && offset <= range.end)) {
+              return
+            }
+          }
+          return complete(document, position, completionContext, token)
         },
       }
     },

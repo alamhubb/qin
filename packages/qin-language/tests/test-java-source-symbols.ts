@@ -40,10 +40,22 @@ fs.writeFileSync(path.join(packageRoot, 'Counter.java'), [
   '}',
   '',
 ].join('\n'))
+fs.writeFileSync(path.join(packageRoot, 'User.java'), `
+package demo;
+import jakarta.persistence.*;
+@Entity @Access(AccessType.PROPERTY)
+public class User {
+  @Id public long getId() { return 1L; }
+  @Access(AccessType.FIELD) private String code;
+  @Transient public String getHidden() { return ""; }
+  @ManyToOne public User getParent() { return null; }
+  public String plainField;
+}
+`)
 
 const qinSourcePath = path.join(mainRoot, 'App.qin')
 const qinSource = [
-  'import { Greeter, Counter } from "java:demo"',
+  'import { Greeter, Counter, User } from "java:demo"',
   'const name = Greeter.DE',
   'const total = Counter.CO',
   '',
@@ -57,6 +69,8 @@ const expected = [
   'export class Counter',
   'static COUNT: number;',
   'static count(): number;',
+  'static readonly id: QinOrmColumn<User, number>;',
+  'static readonly code: QinOrmColumn<User, string>;',
 ]
 for (const text of expected) {
   if (!dts.includes(text)) {
@@ -72,6 +86,13 @@ if (greeterBlock.includes('COUNT') || greeterBlock.includes('count(): number')) 
 const counterBlock = classBlock(dts, 'Counter')
 if (counterBlock.includes('DEFAULT_NAME') || counterBlock.includes('greet(name: string)')) {
   throw new Error(`Java source symbol model leaked Greeter members into Counter: ${dts}`)
+}
+
+const userBlock = classBlock(dts, 'User')
+for (const name of ['hidden', 'parent', 'plainField']) {
+  if (userBlock.includes(`static readonly ${name}:`)) {
+    throw new Error(`Java entity declarations included non-column ${name}: ${userBlock}`)
+  }
 }
 
 function classBlock(source: string, className: string): string {

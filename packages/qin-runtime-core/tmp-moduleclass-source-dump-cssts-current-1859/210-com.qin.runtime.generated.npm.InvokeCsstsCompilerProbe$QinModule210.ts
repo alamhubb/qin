@@ -1,0 +1,102 @@
+// sourceFile: D:\project\qkyproject\qinall\qin\examples\ovs-cssts-demos\qin-ovs-cssts-generated-ts-slime-demo\.qin\runtime\npm-host\node_modules\@qin\generated-qin-parser-ts\com\slime\ast\nodes\expressions\ArrayExpression.ts
+// moduleIndex: 210
+// className: com.qin.runtime.generated.npm.InvokeCsstsCompilerProbe$QinModule210
+const __qesm_m1_e___qin_java_class_info__ = __qin_global__("__qesm_m1_e___qin_java_class_info__");
+const __qesm_m1_e___qin_instanceof__ = __qin_global__("__qesm_m1_e___qin_instanceof__");
+const __qesm_m1_e___qin_binary__ = __qin_global__("__qesm_m1_e___qin_binary__");
+const __qesm_m1_e___qin_logical__ = __qin_global__("__qesm_m1_e___qin_logical__");
+const __qesm_m1_e___qin_builtin_constructor__ = __qin_global__("__qesm_m1_e___qin_builtin_constructor__");
+const __qesm_m1_e___qin_java_pattern_regexp__ = __qin_global__("__qesm_m1_e___qin_java_pattern_regexp__");
+const __qesm_m12_e___qin_java_string_hash_code__ = __qin_global__("__qesm_m12_e___qin_java_string_hash_code__");
+const __qesm_m12_e___qin_java_identity_hash_code__ = __qin_global__("__qesm_m12_e___qin_java_identity_hash_code__");
+const __qesm_m12_e___qin_java_value_hash_code__ = __qin_global__("__qesm_m12_e___qin_java_value_hash_code__");
+const __qesm_m12_e___qin_java_values_equal__ = __qin_global__("__qesm_m12_e___qin_java_values_equal__");
+const __qesm_m12_e___qin_java_hash_key__ = __qin_global__("__qesm_m12_e___qin_java_hash_key__");
+const __qesm_m12_e___qin_java_hash_key_equals__ = __qin_global__("__qesm_m12_e___qin_java_hash_key_equals__");
+const __qesm_m15_e___QinJavaUtilArrayList = __qin_global__("__qesm_m15_e___QinJavaUtilArrayList");
+const __qesm_m15_e___QinJavaUtilUnmodifiableList = __qin_global__("__qesm_m15_e___QinJavaUtilUnmodifiableList");
+const __qesm_m193_e_com_slime_ast_AstNodeType = __qin_global__("__qesm_m193_e_com_slime_ast_AstNodeType");
+const __qesm_m195_e_com_slime_ast_SourceLocation = __qin_global__("__qesm_m195_e_com_slime_ast_SourceLocation");
+const __qesm_m210_e_com_slime_ast_nodes_expressions_ArrayExpression = __qin_global__("__qesm_m210_e_com_slime_ast_nodes_expressions_ArrayExpression");
+const com_slime_ast_SourceLocation = __qin_export_get__(__qesm_m195_e_com_slime_ast_SourceLocation);
+const SourceLocation = __qin_export_get__(__qesm_m195_e_com_slime_ast_SourceLocation);
+const com_slime_ast_AstNodeType = __qin_export_get__(__qesm_m193_e_com_slime_ast_AstNodeType);
+const AstNodeType = __qin_export_get__(__qesm_m193_e_com_slime_ast_AstNodeType);
+const __qin_builtin_constructor__ = __qin_export_get__(__qesm_m1_e___qin_builtin_constructor__);
+const __qin_java_pattern_regexp__ = __qin_export_get__(__qesm_m1_e___qin_java_pattern_regexp__);
+const __qin_java_class_info__ = __qin_export_get__(__qesm_m1_e___qin_java_class_info__);
+const __qin_binary__ = __qin_export_get__(__qesm_m1_e___qin_binary__);
+const __qin_instanceof__ = __qin_export_get__(__qesm_m1_e___qin_instanceof__);
+const __qin_logical__ = __qin_export_get__(__qesm_m1_e___qin_logical__);
+const __qin_java_string_hash_code__ = __qin_export_get__(__qesm_m12_e___qin_java_string_hash_code__);
+const __qin_java_identity_hash_code__ = __qin_export_get__(__qesm_m12_e___qin_java_identity_hash_code__);
+const __qin_java_value_hash_code__ = __qin_export_get__(__qesm_m12_e___qin_java_value_hash_code__);
+const __qin_java_values_equal__ = __qin_export_get__(__qesm_m12_e___qin_java_values_equal__);
+const __qin_java_hash_key__ = __qin_export_get__(__qesm_m12_e___qin_java_hash_key__);
+const __qin_java_hash_key_equals__ = __qin_export_get__(__qesm_m12_e___qin_java_hash_key_equals__);
+const __QinJavaUtilArrayList = __qin_export_get__(__qesm_m15_e___QinJavaUtilArrayList);
+const __QinJavaUtilUnmodifiableList = __qin_export_get__(__qesm_m15_e___QinJavaUtilUnmodifiableList);
+function __qin_structural_object__(value) {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return false;
+  return value.__qin_structural_object__ === true || value.constructor == null || value.constructor === Object;
+}
+class com_slime_ast_nodes_expressions_ArrayExpression {
+  __qin_field_elements: any = null as any;
+  __qin_field_location: com_slime_ast_SourceLocation | null = null as any;
+  constructor(...__qin_args: any[]) {
+    if (__qin_args.length === 2 && (__qin_args[0] === null || Array.isArray(__qin_args[0]) || __qin_args[0] instanceof __QinJavaUtilArrayList || __qin_args[0] instanceof __QinJavaUtilUnmodifiableList) && (__qin_args[1] === null || __qin_instanceof__(__qin_args[1], com_slime_ast_SourceLocation) || __qin_args[1].__qinJavaRecordClass === com_slime_ast_SourceLocation.__qinJavaRecordClass)) {
+      const elements: any = __qin_args[0];
+      const location: any = __qin_args[1];
+      this.__qin_constructor_com_slime_ast_nodes_expressions_ArrayExpression_2_0(elements, location);
+      return;
+    }
+    throw new Error("Unsupported Java constructor overload: ArrayExpression/" + __qin_args.length);
+  }
+  __qin_constructor_com_slime_ast_nodes_expressions_ArrayExpression_2_0(elements: any, location: com_slime_ast_SourceLocation): void {
+    this.__qin_field_elements = null;
+    this.__qin_field_location = null;
+    (() => {
+      this.__qin_field_elements = elements;
+      this.__qin_field_location = location;
+      return null;
+    })();
+  }
+  type(): any {
+    return com_slime_ast_AstNodeType.__qin_field_ARRAY_EXPRESSION;
+  }
+  elements(): any {
+    return this.__qin_field_elements;
+  }
+  location(): any {
+    return this.__qin_field_location;
+  }
+  equals(other) {
+    if (this === other) return true;
+    if (!__qin_instanceof__(other, com_slime_ast_nodes_expressions_ArrayExpression)) return false;
+    return __qin_java_values_equal__(this.__qin_field_elements, other.__qin_field_elements)
+      && __qin_java_values_equal__(this.__qin_field_location, other.__qin_field_location);
+  }
+  hashCode() {
+    let result = 1;
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_elements);
+    result = result * 31 + __qin_java_value_hash_code__(this.__qin_field_location);
+    return result;
+  }
+  toString() {
+    return ["ArrayExpression[", "elements=", this.__qin_field_elements, ", ", "location=", this.__qin_field_location, "]"].join("");
+  }
+}
+com_slime_ast_nodes_expressions_ArrayExpression.__qin_java_interfaces = ["com.slime.ast.Expression", "com.slime.ast.AstNode"];
+const ArrayExpression = com_slime_ast_nodes_expressions_ArrayExpression;
+
+function run() {
+  return null;
+}
+
+const __qinResult = run();
+if (typeof globalThis !== 'undefined') {
+  const __qinGlobal = globalThis as any;
+  __qinGlobal.__qinResult = __qinResult;
+}
+
+const __qesm_init___qesm_m210_e_com_slime_ast_nodes_expressions_ArrayExpression = __qin_export_init__(__qesm_m210_e_com_slime_ast_nodes_expressions_ArrayExpression, com_slime_ast_nodes_expressions_ArrayExpression);

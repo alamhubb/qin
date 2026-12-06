@@ -3,7 +3,7 @@ import { Duplex } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { registerHooks } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { format } from 'node:util';
 import { createServer, build, loadConfigFromFile, createLogger } from 'vite';
@@ -90,12 +90,151 @@ function forwardHttp(message) {
     });
 }
 
+const SCAN_DECORATED_TARGETS = new Set(['export', 'view', 'const', 'let', 'var', 'function', 'async', 'class']);
+const SCAN_IGNORED_DIRS = new Set(['node_modules', 'dist', 'build', 'target', '.git', '.qin', '.idea', '__tests__']);
+
+function isScanIdentStart(ch) {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
+}
+function isScanIdentPart(ch) {
+    return isScanIdentStart(ch) || (ch >= '0' && ch <= '9');
+}
+function skipScanWsAndComments(source, index) {
+    let i = index;
+    while (i < source.length) {
+        const ch = source[i], next = source[i + 1] || '';
+        if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') { i++; continue; }
+        if (ch === '/' && next === '/') { i += 2; while (i < source.length && source[i] !== '\n') i++; continue; }
+        if (ch === '/' && next === '*') {
+            i += 2;
+            while (i + 1 < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
+            i = Math.min(source.length, i + 2);
+            continue;
+        }
+        break;
+    }
+    return i;
+}
+function skipScanString(source, start) {
+    const quote = source[start];
+    let i = start + 1;
+    while (i < source.length) {
+        if (source[i] === '\\') { i += 2; continue; }
+        if (source[i] === quote) return i + 1;
+        i++;
+    }
+    return source.length;
+}
+function skipScanParens(source, start) {
+    let depth = 0, i = start;
+    while (i < source.length) {
+        const ch = source[i], next = source[i + 1] || '';
+        if (ch === "'" || ch === '"' || ch === '`') { i = skipScanString(source, i); continue; }
+        if (ch === '/' && next === '/') { i += 2; while (i < source.length && source[i] !== '\n') i++; continue; }
+        if (ch === '/' && next === '*') {
+            i += 2;
+            while (i + 1 < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
+            i = Math.min(source.length, i + 2);
+            continue;
+        }
+        if (ch === '(') depth++;
+        else if (ch === ')') { depth--; if (depth === 0) return i + 1; }
+        i++;
+    }
+    return -1;
+}
+function hasTopLevelExportDecorator(source) {
+    if (!source.includes('@')) return false;
+    let depth = 0, i = 0;
+    while (i < source.length) {
+        i = skipScanWsAndComments(source, i);
+        if (i >= source.length) break;
+        const ch = source[i];
+        if (ch === "'" || ch === '"' || ch === '`') { i = skipScanString(source, i); continue; }
+        if (ch === '{' || ch === '(' || ch === '[') { depth++; i++; continue; }
+        if (ch === '}' || ch === ')' || ch === ']') { depth = Math.max(0, depth - 1); i++; continue; }
+        if (depth === 0 && ch === '@') {
+            let cursor = i;
+            while (cursor < source.length && source[cursor] === '@') {
+                cursor = skipScanWsAndComments(source, cursor + 1);
+                if (cursor < source.length && source[cursor] === '(') {
+                    cursor = skipScanParens(source, cursor);
+                    if (cursor < 0) return false;
+                } else if (cursor < source.length && isScanIdentStart(source[cursor])) {
+                    while (cursor < source.length && (isScanIdentPart(source[cursor]) || source[cursor] === '.')) cursor++;
+                    cursor = skipScanWsAndComments(source, cursor);
+                    if (cursor < source.length && source[cursor] === '(') {
+                        cursor = skipScanParens(source, cursor);
+                        if (cursor < 0) return false;
+                    }
+                } else break;
+                cursor = skipScanWsAndComments(source, cursor);
+            }
+            if (cursor > i && cursor < source.length && isScanIdentStart(source[cursor])) {
+                let end = cursor;
+                while (end < source.length && isScanIdentPart(source[end])) end++;
+                if (SCAN_DECORATED_TARGETS.has(source.slice(cursor, end))) return true;
+            }
+            i = Math.max(i + 1, cursor);
+            continue;
+        }
+        i++;
+    }
+    return false;
+}
+function scanDecoratedFiles(roots, extensions, excludeFile) {
+    const discovered = [];
+    const seen = new Set();
+    const normalizedExclude = excludeFile ? path.resolve(excludeFile).replaceAll('\\', '/') : '';
+    const walk = dir => {
+        if (!existsSync(dir)) return;
+        let entries;
+        try { entries = readdirSync(dir); } catch { return; }
+        for (const name of entries) {
+            if (SCAN_IGNORED_DIRS.has(name) || name.startsWith('.')) continue;
+            const full = path.join(dir, name);
+            let st;
+            try { st = statSync(full); } catch { continue; }
+            if (st.isDirectory()) { walk(full); continue; }
+            if (!st.isFile() || name.endsWith('.d.ts') || name.endsWith('.spec.ts') || name.endsWith('.test.ts')) continue;
+            if (!extensions.has(path.extname(name))) continue;
+            const normalized = path.resolve(full).replaceAll('\\', '/');
+            if (normalized === normalizedExclude || seen.has(normalized)) continue;
+            try {
+                if (hasTopLevelExportDecorator(readFileSync(full, 'utf8'))) {
+                    seen.add(normalized);
+                    discovered.push(normalized);
+                }
+            } catch {}
+        }
+    };
+    for (const r of roots) walk(r);
+    return discovered.sort();
+}
+
 function compilerPlugin(entry, options) {
     const compiled = new Map();
     const styleSuffix = '?qin-style.css';
     const atomSuffix = '?qin-atoms.js';
     const bootstrapId = '\0qin:entry';
     const browserRuntimeId = '\0qin:browser-runtime';
+    const virtualScanId = 'virtual:pluginx-scan';
+    const resolvedVirtualScanId = '\0virtual:pluginx-scan';
+    const scanConfig = options.manifest?.componentScan;
+    const scanEnabled = scanConfig !== false;
+    const scanExts = new Set(scanConfig?.extensions || ['.ovs', '.qin', '.ts', '.tsx', '.js', '.mjs']);
+    const computeScanRoots = () => {
+        const roots = [path.dirname(entry)];
+        for (const dir of scanConfig?.dirs || []) {
+            roots.push(path.isAbsolute(dir) ? dir : path.resolve(options.projectRoot, dir));
+        }
+        for (const pkg of scanConfig?.packages || []) {
+            const overrideRel = options.manifest?.packageOverrides?.[pkg];
+            if (overrideRel) roots.push(path.resolve(options.projectRoot, overrideRel));
+            else roots.push(path.isAbsolute(pkg) ? pkg : path.resolve(options.projectRoot, pkg));
+        }
+        return roots;
+    };
     const relativeEntry = path.relative(options.staticRoot, entry).replaceAll('\\', '/');
     const entryUrl = relativeEntry.startsWith('../') ? '/@fs/' + entry.replaceAll('\\', '/') : '/' + relativeEntry;
     async function transformVue(source, id) {
@@ -134,6 +273,7 @@ function compilerPlugin(entry, options) {
         resolveId(id, importer) {
             if (id === '/app.js') return bootstrapId;
             if (id === 'qin') return browserRuntimeId;
+            if (id === virtualScanId) return resolvedVirtualScanId;
             if (id.startsWith('js:')) return this.resolve(id.slice(3), importer, { skipSelf: true });
             if (id === 'virtual:cssts.css') return '\0' + importer.split('?')[0] + styleSuffix;
             if (id === 'virtual:csstsAtom') return '\0' + importer.split('?')[0] + atomSuffix;
@@ -141,12 +281,19 @@ function compilerPlugin(entry, options) {
         },
         load(id) {
             if (id === browserRuntimeId) return options.browserRuntime;
+            if (id === resolvedVirtualScanId) {
+                if (!scanEnabled) return 'export const scannedModules = [];\n';
+                const files = scanDecoratedFiles(computeScanRoots(), scanExts, entry);
+                const imports = files.map(f => `import ${JSON.stringify(f)};`).join('\n');
+                return `${imports}${imports ? '\n' : ''}export const scannedModules = ${JSON.stringify(files)};\n`;
+            }
             if (id === bootstrapId) {
+                const scanPrelude = scanEnabled ? `import ${JSON.stringify(virtualScanId)};\n` : '';
                 if (/\.(vue|ovs)$/.test(entry)) {
-                    return `import { createApp } from 'vue';\nimport App from ${JSON.stringify(entryUrl)};\n`
+                    return `${scanPrelude}import { createApp } from 'vue';\nimport App from ${JSON.stringify(entryUrl)};\n`
                         + `createApp(App).mount(document.querySelector('[data-qin-component]') || document.querySelector('#app') || document.querySelector('#ovs-demo'));`;
                 }
-                return `import ${JSON.stringify(entryUrl)};`;
+                return `${scanPrelude}import ${JSON.stringify(entryUrl)};`;
             }
             if (!id.startsWith('\0')) return;
             for (const suffix of [styleSuffix, atomSuffix]) {
@@ -177,6 +324,10 @@ function compilerPlugin(entry, options) {
                     }
                 }
                 return;
+            }
+            if (scanEnabled && scanExts.has(path.extname(context.file))) {
+                const scanModule = context.server.moduleGraph.getModuleById(resolvedVirtualScanId);
+                if (scanModule) context.server.moduleGraph.invalidateModule(scanModule);
             }
             if (!/\.(qin|ovs|cssts)$/.test(context.file)) return;
             // Compile errors travel through Vite's standard error overlay.
@@ -244,7 +395,7 @@ async function initialize(message) {
     const manifest = loaded?.config || {};
     const user = { ...manifest, ...manifest.vite };
     const owningPlugins = new Set(['vite-plugin-ovs', 'vite-plugin-cssts']);
-    const plugins = [compilerPlugin(message.entry, message), ...(user.plugins || [])].flat(Infinity)
+    const plugins = [compilerPlugin(message.entry, { ...message, manifest }), ...(user.plugins || [])].flat(Infinity)
         .filter(plugin => !owningPlugins.has(plugin?.name));
     if (!plugins.some(plugin => plugin?.name === 'vite:vue')) plugins.push(vue());
     const aliases = Array.isArray(user.resolve?.alias) ? [...user.resolve.alias]

@@ -77,15 +77,22 @@ public final class QinCfaSemanticStage {
     }
 
     public QinCfaSemanticStageResult executeForModuleClasses(Path sourceFile, Path projectRoot) throws Exception {
+        return executeForModuleClasses(sourceFile, projectRoot, null, java.util.List.of());
+    }
+
+    QinCfaSemanticStageResult executeForModuleClasses(Path sourceFile, Path projectRoot,
+                                                     String declarationPackage,
+                                                     java.util.List<Path> additionalSources) throws Exception {
         Objects.requireNonNull(sourceFile, "sourceFile cannot be null");
         Objects.requireNonNull(projectRoot, "projectRoot cannot be null");
 
         long startNanos = System.nanoTime();
         logPhase("module graph start", startNanos, sourceFile.toString());
-        QinModuleGraph moduleGraph = new QinModuleGraphBuilder(projectRoot, true).build(sourceFile);
+        QinModuleGraph moduleGraph = new QinModuleGraphBuilder(projectRoot, true).build(sourceFile, additionalSources);
         logPhase("module graph done", startNanos, "modules=" + moduleGraph.modules().size());
         logPhase("linked source start", startNanos, sourceFile.toString());
-        QinLinkedModuleSource linkedSource = new QinLinkedModuleSourceEmitter(projectRoot).emit(moduleGraph);
+        QinLinkedModuleSource linkedSource = new QinLinkedModuleSourceEmitter(projectRoot)
+                .emit(moduleGraph, projectRoot, declarationPackage);
         logPhase("linked source done", startNanos, "chars=" + linkedSource.source().length());
 
         logPhase("policy start", startNanos, projectRoot.toString());

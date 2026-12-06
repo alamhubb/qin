@@ -76,8 +76,6 @@ class com_slime_parser_cstToAst_statements_SlimeOtherStatementCstToAst {
     let statement: com_slime_ast_Statement = null as any;
     let declaration: any = this.__qin_field_transformer.createDeclarationAst(cst);
     if ((__qin_java_implements(declaration, "com.slime.ast.Statement") && (statement = declaration, true))) {
-      const __qin_pattern_statement = statement;
-      let statement: com_slime_ast_Statement = __qin_pattern_statement as any;
       return statement;
     }
     return com_slime_parser_cstToAst_SlimeAstCreateUtils.createEmptyStatement(cst.getLocation());

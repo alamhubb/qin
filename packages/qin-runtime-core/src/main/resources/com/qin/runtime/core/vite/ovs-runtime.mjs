@@ -287,5 +287,29 @@ const $OvsHtmlTag = {
 	sub: createElement("sub")
 };
 
+function $qinDecorateExport(initialValue, decorators, info) {
+	const metadata = {};
+	const ctx = {
+		kind: info.kind,
+		name: info.name,
+		file: info.file,
+		metadata
+	};
+	let current = initialValue;
+	for (let i = decorators.length - 1; i >= 0; i--) {
+		const dec = decorators[i];
+		if (typeof dec === "function") {
+			const next = dec(current, ctx);
+			if (next !== void 0) current = next;
+		}
+	}
+	if (current !== null && (typeof current === "object" || typeof current === "function")) {
+		try {
+			Object.defineProperty(current, Symbol.for("qin.metadata"), { value: metadata, configurable: true });
+		} catch {}
+	}
+	return current;
+}
+
 //#endregion
-export { $OvsHtmlTag, createComponentVNodeNew, createElementVNode, defineOvsComponent, defineReactiveExpression, mapChildrenToVNodes };
+export { $OvsHtmlTag, $qinDecorateExport, createComponentVNodeNew, createElementVNode, defineOvsComponent, defineReactiveExpression, mapChildrenToVNodes };
