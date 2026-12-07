@@ -42,8 +42,8 @@ public final class SubhutiJsonStaticParser {
     private static final Pattern PAT_StringLiteral = Pattern.compile("\"(?:\\\\.|[^\"\\\\\\r\\n])*\"");
     private static final Pattern PAT_NumericLiteral = Pattern.compile("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?");
 
-    // Flat token stream buffers (reusable across parses)
     private String src;
+    // Flat token stream buffers (reusable across parses)
     private int[] tokKind = new int[256];
     private int[] tokStart = new int[256];
     private int[] tokEnd = new int[256];
@@ -177,6 +177,7 @@ public final class SubhutiJsonStaticParser {
     public int nodeEnd(int idx) { return nEnd[idx]; }
     public int firstChild(int idx) { return nFirstChild[idx]; }
     public int nextSibling(int idx) { return nNextSibling[idx]; }
+    public String source() { return src; }
     public String nodeText(int idx) { return src.substring(nStart[idx], nEnd[idx]); }
     public String ruleName(int idx) { return nKind[idx] == 1 ? RULE_NAMES[nId[idx]] : TOKEN_NAMES[nId[idx]]; }
 
@@ -185,24 +186,13 @@ public final class SubhutiJsonStaticParser {
 
     /** Total parsing with error recovery: always produces a result + diagnostics without throwing. */
     public TotalResult parseTotal(String source) {
-        this.pos = 0;
-        this.nodeCount = 0;
-        this.rootNode = -1;
+        if (parse(source)) return new TotalResult(true, this.rootNode, List.of());
         List<Diagnostic> diags = new ArrayList<>();
-        if (!tokenize(source)) {
-            diags.add(new Diagnostic(0, source.length(), "LEX_ERROR", "Unrecognized character during lexing"));
-            return new TotalResult(false, -1, List.copyOf(diags));
-        }
-        int r = parse_JsonDocument();
-        if (r >= 0 && (pos == tokCount || tokKind[pos] == TOK_EOF)) {
-            this.rootNode = r;
-            return new TotalResult(true, r, List.of());
-        }
         int errPos = pos < tokCount ? pos : Math.max(0, tokCount - 1);
-        int errStart = tokStart[errPos];
-        int errEnd = tokEnd[errPos];
-        diags.add(new Diagnostic(errStart, errEnd, "SYNTAX_ERROR", "Unexpected token " + TOKEN_NAMES[tokKind[errPos]]));
-        // Synchronize to EOF to provide a total tree envelope
+        int errStart = tokCount > 0 ? tokStart[errPos] : 0;
+        int errEnd = tokCount > 0 ? tokEnd[errPos] : source.length();
+        String tokName = tokCount > 0 ? TOKEN_NAMES[tokKind[errPos]] : "LEX_ERROR";
+        diags.add(new Diagnostic(errStart, errEnd, tokCount > 0 ? "SYNTAX_ERROR" : "LEX_ERROR", "Unexpected token " + tokName));
         int recoveredRoot = openRule(RULE_JsonDocument, 0);
         closeRule(recoveredRoot, source.length());
         this.rootNode = recoveredRoot;
@@ -327,7 +317,7 @@ public final class SubhutiJsonStaticParser {
         int ruleNode = openRule(RULE_JsonArray, startOffset);
         if (tokKind[pos] != TOK_LBracket) return -1;
         addChild(ruleNode, addToken(pos++));
-        if (tokKind[pos] == TOK_LBrace || tokKind[pos] == TOK_False || tokKind[pos] == TOK_Null || tokKind[pos] == TOK_NumericLiteral || tokKind[pos] == TOK_True || tokKind[pos] == TOK_LBracket || tokKind[pos] == TOK_StringLiteral) {
+        if (tokKind[pos] == TOK_True || tokKind[pos] == TOK_LBracket || tokKind[pos] == TOK_StringLiteral || tokKind[pos] == TOK_LBrace || tokKind[pos] == TOK_False || tokKind[pos] == TOK_Null || tokKind[pos] == TOK_NumericLiteral) {
             int c_18 = parse_JsonValue();
             if (c_18 < 0) return -1;
             addChild(ruleNode, c_18);
@@ -343,6 +333,16 @@ public final class SubhutiJsonStaticParser {
         addChild(ruleNode, addToken(pos++));
         closeRule(ruleNode, pos > 0 ? tokEnd[pos - 1] : startOffset);
         return ruleNode;
+    }
+
+    private boolean hasLineBreakBeforeNext() {
+        int from = pos > 0 ? tokEnd[pos - 1] : 0;
+        int to = pos < tokCount ? tokStart[pos] : src.length();
+        for (int i = from; i < to; i++) {
+            char c = src.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\u2028' || c == '\u2029') return true;
+        }
+        return false;
     }
 
     private void growTokens() {
@@ -366,38 +366,25 @@ public final class SubhutiJsonStaticParser {
     private int openRule(int ruleId, int startOffset) {
         int idx = nodeCount++;
         if (idx >= nKind.length) growNodes();
-        nKind[idx] = 1;
-        nId[idx] = ruleId;
-        nStart[idx] = startOffset;
-        nEnd[idx] = startOffset;
-        nFirstChild[idx] = -1;
-        nLastChild[idx] = -1;
-        nNextSibling[idx] = -1;
+        nKind[idx] = 1; nId[idx] = ruleId; nStart[idx] = startOffset; nEnd[idx] = startOffset;
+        nFirstChild[idx] = -1; nLastChild[idx] = -1; nNextSibling[idx] = -1;
         return idx;
     }
 
-    private void closeRule(int ruleIdx, int endOffset) {
-        nEnd[ruleIdx] = endOffset;
-    }
+    private void closeRule(int ruleIdx, int endOffset) { nEnd[ruleIdx] = endOffset; }
 
     private int addToken(int tokenPos) {
         int idx = nodeCount++;
         if (idx >= nKind.length) growNodes();
-        nKind[idx] = 0;
-        nId[idx] = tokKind[tokenPos];
-        nStart[idx] = tokStart[tokenPos];
-        nEnd[idx] = tokEnd[tokenPos];
-        nFirstChild[idx] = -1;
-        nLastChild[idx] = -1;
-        nNextSibling[idx] = -1;
+        nKind[idx] = 0; nId[idx] = tokKind[tokenPos]; nStart[idx] = tokStart[tokenPos]; nEnd[idx] = tokEnd[tokenPos];
+        nFirstChild[idx] = -1; nLastChild[idx] = -1; nNextSibling[idx] = -1;
         return idx;
     }
 
     private void addChild(int parent, int child) {
         nNextSibling[child] = -1;
         int last = nLastChild[parent];
-        if (last < 0) nFirstChild[parent] = child;
-        else nNextSibling[last] = child;
+        if (last < 0) nFirstChild[parent] = child; else nNextSibling[last] = child;
         nLastChild[parent] = child;
     }
 
@@ -411,8 +398,7 @@ public final class SubhutiJsonStaticParser {
 
     private void appendOutline(int idx, StringBuilder sb) {
         if (nKind[idx] == 0) {
-            sb.append(TOKEN_NAMES[nId[idx]]).append('(')
-              .append(src, nStart[idx], nEnd[idx]).append(')');
+            sb.append(TOKEN_NAMES[nId[idx]]).append('(').append(src, nStart[idx], nEnd[idx]).append(')');
             return;
         }
         sb.append(RULE_NAMES[nId[idx]]).append('[');
