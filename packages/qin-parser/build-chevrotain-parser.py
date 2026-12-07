@@ -29,6 +29,7 @@ STABLE_SOURCE_LEXER = [
     JAVA_SLIME / "subhuti-java/src/main/java/com/subhuti/lexer/SubhutiLexer.java",
     JAVA_SLIME / "subhuti-java/src/main/java/com/subhuti/lexer/SubhutiLexerVocabulary.java",
     CANDIDATE / "src/integration/java/com/slime/chevrotain/SlimeSourceInput.java",
+    CANDIDATE / "src/integration/java/com/slime/chevrotain/validation/SlimeSyntaxValidation.java",
 ]
 sys.path.insert(0, str(CANDIDATE))
 from verify_step04 import GRAMMAR_SUPPORT
