@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CssTs",
+  "scopeName": "source.cssts",
+  "patterns": [
+    { "include": "#regions" },
+    { "include": "#comments" },
+    { "include": "#keywords" },
+    { "include": "#numbers" },
+    { "include": "#operators" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+    "regions": {
+      "patterns": [
+        {
+          "name": "meta.embedded.cssts",
+          "begin": "css",
+          "end": "\\}",
+          "patterns": [{ "include": "source.css" }]
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.cssts", "match": "//.*$" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.cssts", "match": "\\b(interface|function|import|export|object|return|class|const|async|await|while|false|from|type|else|true|null|let|for|css|as|if)\\b" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.cssts", "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b" }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.cssts", "match": "==|\\?\\?|\\{|\\}|\\(|\\)|\\[|\\]|;|:|,|\\.|=|\\+|-|\\*|\\/" }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        { "name": "variable.other.cssts", "match": "[A-Za-z_$][A-Za-z0-9_$]*" }
+      ]
+    }
+  }
+}

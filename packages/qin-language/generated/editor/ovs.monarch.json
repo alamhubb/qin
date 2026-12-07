@@ -1,0 +1,13 @@
+{
+  "id": "Ovs",
+  "keywords": ["import", "export", "from", "as", "object", "class", "interface", "type", "const", "let", "function", "async", "await", "return", "if", "else", "for", "while", "true", "false", "null", "css", "render"],
+  "operators": ["{", "}", "(", ")", "[", "]", ";", ":", ",", ".", "=", "==", "??", "+", "-", "*", "/"],
+  "tokenizer": {
+    "root": [
+      ["//.*$", "comment"],
+      ["[0-9]+(?:\\.[0-9]+)?", "number"],
+      ["[A-Za-z_$][A-Za-z0-9_$]*", { "cases": { "@keywords": "keyword", "@default": "identifier" } }],
+      ["[ \\t\\r\\n]+", "white"]
+    ]
+  }
+}
