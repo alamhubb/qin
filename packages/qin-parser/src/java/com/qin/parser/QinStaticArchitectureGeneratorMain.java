@@ -21,26 +21,42 @@ public final class QinStaticArchitectureGeneratorMain {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
-            throw new IllegalArgumentException("Usage: QinStaticArchitectureGeneratorMain <jsonOutDir> <editorOutDir>");
+            throw new IllegalArgumentException(
+                    "Usage: QinStaticArchitectureGeneratorMain <jsonOutDir> <editorOutDir> [--target=java|ts|all]");
         }
         Path jsonOutDir = Path.of(args[0]);
         Path editorOutDir = Path.of(args[1]);
+        String target = "java"; // Default Plan A: Java 25 single kernel (Rolldown-style)
+        for (int i = 2; i < args.length; i++) {
+            if (args[i].startsWith("--target=")) {
+                target = args[i].substring("--target=".length()).trim().toLowerCase();
+            }
+        }
+        if (!target.equals("java") && !target.equals("ts") && !target.equals("all")) {
+            throw new IllegalArgumentException("Unsupported --target=" + target + " (expected java, ts, or all)");
+        }
+        boolean emitJava = target.equals("java") || target.equals("all");
+        boolean emitTs = target.equals("ts") || target.equals("all");
+
         Files.createDirectories(jsonOutDir);
         Files.createDirectories(editorOutDir);
 
-        // 1. SubhutiJson static parser (Java 25 + CstMatch + TS)
+        // 1. SubhutiJson static parser (Java 25 default, TS opt-in via --target=ts|all)
         CollectedGrammar jsonGrammar = collectJsonGrammar();
-        String jsonJava = JavaStaticParserEmitter.emit(
-                jsonGrammar, new JavaStaticParserEmitter.EmitOptions("com.qin.subhutijson", "SubhutiJsonStaticParser"));
-        String jsonMatch = JavaCstMatchEmitter.emit(
-                jsonGrammar, "com.qin.subhutijson", "SubhutiJsonStaticParser", "SubhutiJsonMatch");
-        String jsonTs = TypeScriptStaticParserEmitter.emit(jsonGrammar, "SubhutiJsonStaticParser");
-
-        Path jsonPkgDir = jsonOutDir.resolve("com/qin/subhutijson");
-        Files.createDirectories(jsonPkgDir);
-        Files.writeString(jsonPkgDir.resolve("SubhutiJsonStaticParser.java"), jsonJava, StandardCharsets.UTF_8);
-        Files.writeString(jsonPkgDir.resolve("SubhutiJsonMatch.java"), jsonMatch, StandardCharsets.UTF_8);
-        Files.writeString(jsonOutDir.resolve("SubhutiJsonStaticParser.ts"), jsonTs, StandardCharsets.UTF_8);
+        if (emitJava) {
+            String jsonJava = JavaStaticParserEmitter.emit(
+                    jsonGrammar, new JavaStaticParserEmitter.EmitOptions("com.qin.subhutijson", "SubhutiJsonStaticParser"));
+            String jsonMatch = JavaCstMatchEmitter.emit(
+                    jsonGrammar, "com.qin.subhutijson", "SubhutiJsonStaticParser", "SubhutiJsonMatch");
+            Path jsonPkgDir = jsonOutDir.resolve("com/qin/subhutijson");
+            Files.createDirectories(jsonPkgDir);
+            Files.writeString(jsonPkgDir.resolve("SubhutiJsonStaticParser.java"), jsonJava, StandardCharsets.UTF_8);
+            Files.writeString(jsonPkgDir.resolve("SubhutiJsonMatch.java"), jsonMatch, StandardCharsets.UTF_8);
+        }
+        if (emitTs) {
+            String jsonTs = TypeScriptStaticParserEmitter.emit(jsonGrammar, "SubhutiJsonStaticParser");
+            Files.writeString(jsonOutDir.resolve("SubhutiJsonStaticParser.ts"), jsonTs, StandardCharsets.UTF_8);
+        }
         Files.writeString(jsonOutDir.resolve("subhuti-json.decisions.md"),
                 jsonGrammar.decisionReport().toMarkdown("SubhutiJson"), StandardCharsets.UTF_8);
 
@@ -49,7 +65,8 @@ public final class QinStaticArchitectureGeneratorMain {
         exportDialect(collectQinDialectGrammar(true, false), "CssTs", "cssts", editorOutDir);
         exportDialect(collectQinDialectGrammar(true, true), "Ovs", "ovs", editorOutDir);
 
-        System.out.println("QIN_NEW_ARCH_GENERATE_OK jsonOut=" + jsonOutDir + " editorOut=" + editorOutDir);
+        System.out.println("QIN_NEW_ARCH_GENERATE_OK target=" + target
+                + " jsonOut=" + jsonOutDir + " editorOut=" + editorOutDir);
     }
 
     private static void exportDialect(CollectedGrammar collected, String name, String ext, Path outDir) throws Exception {
