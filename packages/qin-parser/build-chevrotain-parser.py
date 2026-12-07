@@ -28,8 +28,11 @@ PACKED_LOOKAHEAD = (CANDIDATE / "src/main/java/com/subhuti/chevrotain/direct/che
 STABLE_SOURCE_LEXER = [
     JAVA_SLIME / "subhuti-java/src/main/java/com/subhuti/lexer/SubhutiLexer.java",
     JAVA_SLIME / "subhuti-java/src/main/java/com/subhuti/lexer/SubhutiLexerVocabulary.java",
+    CANDIDATE / "src/main/java/com/slime/chevrotain/FlatTokenStream.java",
+    CANDIDATE / "src/main/java/com/slime/chevrotain/FlatCstArena.java",
     CANDIDATE / "src/integration/java/com/slime/chevrotain/SlimeSourceInput.java",
     CANDIDATE / "src/integration/java/com/slime/chevrotain/validation/SlimeSyntaxValidation.java",
+    CANDIDATE / "src/integration/java/com/slime/chevrotain/validation/ArenaValidationSupport.java",
 ]
 sys.path.insert(0, str(CANDIDATE))
 from verify_step04 import GRAMMAR_SUPPORT
@@ -106,7 +109,7 @@ def input_hashes():
                          (CANDIDATE / "src/tool/java", "*.java"),
                          (CANDIDATE / "src/public/java", "*.java")]:
         paths.update(folder.rglob(glob))
-    for module in ("subhuti-java", "slime-token", "slime-parser", "slime-ast", "slime-runtime", "slime-generator"):
+    for module in ("subhuti-java", "slime-token", "slime-parser", "slime-ast", "slime-runtime", "slime-generator", "slime-codegen-java"):
         paths.update((JAVA_SLIME / module / "src/main/java").rglob("*.java"))
     paths.update(GRAMMAR_SUPPORT)
     paths.update(LOOKAHEAD_SOURCES)
@@ -149,10 +152,15 @@ def facade(name, parent, fingerprint, is_static=False):
             return new Backend(VOCABULARY, lock, parser::parse);
         }});'''
         editor_entry = '''
-    static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
-        var input = com.slime.chevrotain.SlimeSourceInput.lex(source, Holder.VOCABULARY);
+    static com.slime.chevrotain.FlatTokenStream lexEditorFlat(String source) {
+        return com.slime.chevrotain.SlimeSourceInput.lexFlat(source, Holder.VOCABULARY);
+    }
+    static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(com.slime.chevrotain.FlatTokenStream input) {
         return Editor.PARSER.get().parseRecovering(input,
             new com.slime.chevrotain.SubhutiCstBuildSupport.Parameters(java.util.Map.of("sourceType", 1)));
+    }
+    static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
+        return parseEditorCst(lexEditorFlat(source));
     }
     private static final class Editor {
         static final ThreadLocal<QinParserProgramParser> PARSER =
@@ -166,6 +174,13 @@ def facade(name, parent, fingerprint, is_static=False):
         static final {name}ProgramParser PARSER = new {name}ProgramParser(VOCABULARY);
         static final Backend BACKEND = new Backend(VOCABULARY, PARSER, PARSER::parse);'''
         editor_entry = '''
+    static com.slime.chevrotain.FlatTokenStream lexEditorFlat(String source) {
+        return com.slime.chevrotain.SlimeSourceInput.lexFlat(source, Holder.VOCABULARY);
+    }
+    static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(com.slime.chevrotain.FlatTokenStream input) {
+        return Editor.PARSER.parseRecovering(input.toStableTokenInput(),
+            new com.slime.chevrotain.SubhutiCstBuildSupport.Parameters(java.util.Map.of("sourceType", 1)));
+    }
     static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
         var input = com.slime.chevrotain.SlimeSourceInput.lex(source, Holder.VOCABULARY);
         return Editor.PARSER.parseRecovering(input,
@@ -262,7 +277,10 @@ def build(build_dir, manifest, backend="chevrotain"):
     core_output = Path(tempfile.mkdtemp(prefix="qin-recorded-grammar-", dir=SLIME / "build"))
     core_classes, _ = compile_parser_core(core_output, recorded_grammar=True, classpath=str(public_jar))
     shutil.copytree(core_classes, classes, dirs_exist_ok=True)
-    compile_java(out, classes, [recorded_grammar_source, PACKED_LOOKAHEAD, CST_SUPPORT, *LOOKAHEAD_SOURCES], str(classes))
+    compile_java(out, classes, [recorded_grammar_source, PACKED_LOOKAHEAD, CST_SUPPORT,
+                                CANDIDATE / "src/main/java/com/slime/chevrotain/FlatTokenStream.java",
+                                CANDIDATE / "src/main/java/com/slime/chevrotain/FlatCstArena.java",
+                                *LOOKAHEAD_SOURCES], str(classes))
     runtime_sources = out / "runtime-sources/com/qin/parser"
     runtime_sources.mkdir(parents=True)
     fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode("utf-8")).hexdigest()

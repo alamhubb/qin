@@ -64,6 +64,18 @@ import static com.qin.parser.OvsSourceScopes.RuntimeBinding.*;
 
 /** Java-native OVS CST-to-AST visitor. It reuses the Java Slime visitor for standard syntax. */
 public final class QinOvsCstToAst extends SlimeCstToAstUtils {
+    private static final ThreadLocal<QinOvsCstToAst> SHARED = ThreadLocal.withInitial(QinOvsCstToAst::new);
+
+    /** Thread-safe reusable entry avoiding per-file allocation of 31 sub-converters. */
+    public static Program convertFile(SubhutiCst cst) {
+        return SHARED.get().toOvsFileAst(cst);
+    }
+
+    /** Thread-safe reusable entry avoiding per-file allocation of 31 sub-converters. */
+    public static Program convertProgram(SubhutiCst cst) {
+        return SHARED.get().toOvsProgram(cst);
+    }
+
     private boolean usesOvsSyntax;
     private boolean usesCsstsSyntax;
     private boolean usesDecorateExport;

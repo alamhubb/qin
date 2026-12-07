@@ -26,6 +26,7 @@ public final class QinParserFacade {
     public static String runtimeFingerprint() { return QinParser.BACKEND_FINGERPRINT; }
     private static final DateTimeFormatter FAILURE_SNAPSHOT_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
     private static final Pattern SOURCE_HASHBANG_PATTERN = Pattern.compile("\\A#![^\\r\\n]*(\\r?\\n|\\z)");
+    private static final ThreadLocal<QinProgramCstToAst> SHARED_CST_TO_AST = ThreadLocal.withInitial(QinProgramCstToAst::new);
     public Program parseProgram(String source) {
         return parseSource(source).requireProgram();
     }
@@ -70,7 +71,7 @@ public final class QinParserFacade {
     }
 
     public Program createProgramAst(SubhutiCst cst) {
-        Program programAst = new QinProgramCstToAst().createProgramAst(cst);
+        Program programAst = SHARED_CST_TO_AST.get().createProgramAst(cst);
         if (programAst == null) {
             throw new IllegalArgumentException("Slime CST->AST returned null Program");
         }

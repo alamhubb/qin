@@ -1,5 +1,7 @@
 package com.qin.parser;
 
+import com.slime.chevrotain.FlatCstArena;
+import com.slime.chevrotain.validation.ArenaValidationSupport;
 import com.subhuti.chevrotain.direct.chevrotain.parse.ExceptionsPublic.RecognitionException;
 import com.subhuti.chevrotain.direct.types.IToken;
 import com.subhuti.lexer.SubhutiLexer.LexerException;
@@ -19,6 +21,23 @@ public final class QinEditorParser {
 
     public record Result(SubhutiCst cst, List<Diagnostic> diagnostics) {
         public Result { diagnostics = List.copyOf(diagnostics); }
+    }
+
+    /** High-throughput LSP/IDE entry returning a compact {@link FlatCstArena} with recovery diagnostics. */
+    public static FlatCstArena parseArena(String source) {
+        Objects.requireNonNull(source, "source");
+        String masked = maskSourcePrefix(source);
+        var stream = QinParser.lexEditorFlat(masked);
+        var parsed = QinParser.parseEditorCst(stream);
+        var diags = new ArrayList<FlatCstArena.Diagnostic>();
+        for (var error : parsed.diagnostics()) {
+            var d = syntaxDiagnostic((RecognitionException) error, source.length());
+            diags.add(new FlatCstArena.Diagnostic("SYNTAX", d.message(), d.offset(), d.length(), d.expected()));
+        }
+        var arena = FlatCstArena.fromSubhutiCst(parsed.cst(), stream, diags);
+        var allDiags = ArenaValidationSupport.collectEditorDiagnostics(arena);
+        allDiags.sort(Comparator.comparingInt(FlatCstArena.Diagnostic::offset));
+        return arena.withDiagnostics(allDiags);
     }
 
     public static Result parse(String source) {
