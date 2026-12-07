@@ -15,6 +15,7 @@ QIN_ROOT = QIN_PARSER.parents[1]
 JAVA_SLIME = QIN_ROOT.parent / "slime" / "java-slime"
 
 RUNTIME_SRC = JAVA_SLIME / "slime-runtime" / "src" / "main" / "java"
+UNIFIED_IR_SRC = JAVA_SLIME / "slime-antlr-runtime" / "src" / "unified" / "java" / "com" / "slime" / "antlr" / "unified"
 SUBHUTI_STRUCT_SRC = JAVA_SLIME / "subhuti-java" / "src" / "main" / "java" / "com" / "subhuti" / "struct"
 JAVA_CODEGEN_SRC = JAVA_SLIME / "slime-codegen-java" / "src" / "main" / "java"
 TS_CODEGEN_SRC = JAVA_SLIME / "slime-codegen-ts" / "src" / "main" / "java"
@@ -39,6 +40,7 @@ def main():
     OUT_CLASSES.mkdir(parents=True, exist_ok=True)
     sources = (
         [s for s in sorted(RUNTIME_SRC.rglob("*.java")) if "examples" not in s.parts]
+        + sorted(UNIFIED_IR_SRC.glob("*.java"))
         + sorted(SUBHUTI_STRUCT_SRC.glob("*.java"))
         + sorted(JAVA_CODEGEN_SRC.rglob("*.java"))
         + sorted(TS_CODEGEN_SRC.rglob("*.java"))

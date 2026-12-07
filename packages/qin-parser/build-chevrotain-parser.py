@@ -133,8 +133,9 @@ def cache_valid(build_dir, manifest):
         return False
 
 
-def facade(name, parent, fingerprint):
+def facade(name, parent, fingerprint, is_static=False):
     initialize_backend = "backend(true);" if name == "OvsParser" else ""
+    parser_arg = 'new com.subhuti.chevrotain.direct.chevrotain.parse.parser.Parser(VOCABULARY.declarations(), java.util.Map.of("skipValidations", true))' if is_static else "PARSER"
     editor_entry = '''
     static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
         var input = com.slime.chevrotain.SlimeSourceInput.lex(source, Holder.VOCABULARY);
@@ -155,14 +156,15 @@ public class {name} extends {parent} {{
         static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
             loadVocabulary({name}.class, "/com/qin/parser/generated/{name}.tokens.tsv");
         static final {name}ProgramParser PARSER = new {name}ProgramParser(VOCABULARY);
-        static final Backend BACKEND = new Backend(VOCABULARY, PARSER, PARSER::parse);
+        static final Backend BACKEND = new Backend(VOCABULARY, {parser_arg}, PARSER::parse);
     }}
     public void QinModule(SourceType sourceType) {{ Program(sourceType); }}{editor_entry}
 }}
 '''
 
 
-def json_facade(name, generated_name, parent, fingerprint):
+def json_facade(name, generated_name, parent, fingerprint, is_static=False):
+    parser_arg = 'new com.subhuti.chevrotain.direct.chevrotain.parse.parser.Parser(VOCABULARY.declarations(), java.util.Map.of("skipValidations", true))' if is_static else "PARSER"
     return f'''package com.qin.subhutijson;
 import com.qin.subhutijson.generated.{generated_name};
 import com.subhuti.struct.SubhutiCst;
@@ -175,13 +177,13 @@ public final class {name} extends {parent} {{
         static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
             loadVocabulary({name}.class, "/com/qin/subhutijson/generated/{name}.tokens.tsv");
         static final {generated_name} PARSER = new {generated_name}(VOCABULARY);
-        static final Backend BACKEND = new Backend(VOCABULARY, PARSER, PARSER::parse);
+        static final Backend BACKEND = new Backend(VOCABULARY, {parser_arg}, PARSER::parse);
     }}
 }}
 '''
 
 
-def build(build_dir, manifest):
+def build(build_dir, manifest, backend="chevrotain"):
     out = Path(tempfile.mkdtemp(prefix="chevrotain-", dir=build_dir))
     print(f"QIN_CHEVROTAIN_BUILD={out}", flush=True)
     public_output = run([sys.executable, "-X", "utf8", FRONTEND / "tools/build-public-parser.py", "--verify"],
@@ -209,7 +211,9 @@ def build(build_dir, manifest):
     tool_sources = [CANDIDATE / "src/tool/java" / path for path in (
         "com/slime/chevrotain/JavaParserSourceGenerator.java", "com/slime/chevrotain/Step05GenerateParserMain.java",
         "com/slime/chevrotain/LookaheadBlueprintCaptureMain.java",
-        "com/subhuti/chevrotain/direct/chevrotain/parse/grammar/LookaheadBlueprintCaptureStrategy.java")]
+        "com/subhuti/chevrotain/direct/chevrotain/parse/grammar/LookaheadBlueprintCaptureStrategy.java")] + [
+        JAVA_SLIME / "slime-codegen-java/src/main/java/com/slime/codegen/java/UnifiedStaticJavaEmitter.java",
+    ]
     compile_java(out, tools, [*tool_sources, recorded_grammar_source, PACKED_LOOKAHEAD],
                  classpath(public_jar, support))
     classes = out / "classes"
@@ -246,31 +250,37 @@ def build(build_dir, manifest):
         compile_java(out, module_classes, [module], classpath(support, author_classes))
         generator_cp = classpath(tools, support, public_jar, module_classes)
         parser_name = name + ("JsonDocumentParser" if is_json else "ProgramParser")
-        source = out / "capture" / (parser_name + ".java")
         command = ["java", *JVM, "-cp", generator_cp, "com.slime.chevrotain.Step05GenerateParserMain",
                    module, module_class, generated_package, parser_name]
-        run([*command, source, "--release-lookahead", "--capture-lookahead"], out, name + "-capture-generate")
-        capture_classes = out / (name + "-capture")
-        compile_java(out, capture_classes, [source], classpath(tools, public_jar))
         resources = classes / Path(generated_package.replace(".", "/"))
         resources.mkdir(parents=True, exist_ok=True)
-        blueprint = resources / (parser_name + ".lookahead.bin")
-        recorded_grammar = resources / (parser_name + ".gast.bin")
-        run(["java", *JVM, "-cp", classpath(capture_classes, tools, public_jar),
-             "com.slime.chevrotain.LookaheadBlueprintCaptureMain", generated_package + "." + parser_name,
-             Path(str(source) + ".tokens.tsv"), blueprint, recorded_grammar], out, name + "-lookahead")
-        final_source = out / "generated" / (parser_name + ".java")
-        run([*command, final_source, "--release-lookahead", "--precomputed-lookahead", "--recorded-grammar"],
-            out, name + "-generate")
-        compile_java(out, classes, [final_source], str(classes))
+        if backend == "static":
+            final_source = out / "generated" / (parser_name + ".java")
+            run([*command, final_source, "--static-no-chevrotain"], out, name + "-static-generate")
+            compile_java(out, classes, [final_source], str(classes))
+        else:
+            source = out / "capture" / (parser_name + ".java")
+            run([*command, source, "--release-lookahead", "--capture-lookahead"], out, name + "-capture-generate")
+            capture_classes = out / (name + "-capture")
+            compile_java(out, capture_classes, [source], classpath(tools, public_jar))
+            blueprint = resources / (parser_name + ".lookahead.bin")
+            recorded_grammar = resources / (parser_name + ".gast.bin")
+            run(["java", *JVM, "-cp", classpath(capture_classes, tools, public_jar),
+                 "com.slime.chevrotain.LookaheadBlueprintCaptureMain", generated_package + "." + parser_name,
+                 Path(str(source) + ".tokens.tsv"), blueprint, recorded_grammar], out, name + "-lookahead")
+            final_source = out / "generated" / (parser_name + ".java")
+            run([*command, final_source, "--release-lookahead", "--precomputed-lookahead", "--recorded-grammar"],
+                out, name + "-generate")
+            compile_java(out, classes, [final_source], str(classes))
         shutil.copyfile(Path(str(final_source) + ".tokens.tsv"), resources / (name + ".tokens.tsv"))
         if is_json:
             json_runtime_sources = out / "runtime-sources/com/qin/subhutijson"
             json_runtime_sources.mkdir(parents=True, exist_ok=True)
             (json_runtime_sources / (name + ".java")).write_bytes(
-                json_facade(name, parser_name, parent, fingerprint).encode("utf-8"))
+                json_facade(name, parser_name, parent, fingerprint, is_static=(backend == "static")).encode("utf-8"))
         else:
-            (runtime_sources / (name + ".java")).write_bytes(facade(name, parent, fingerprint).encode("utf-8"))
+            (runtime_sources / (name + ".java")).write_bytes(
+                facade(name, parent, fingerprint, is_static=(backend == "static")).encode("utf-8"))
     runtime_names = ["QinParserFacade", "QinEditorParser", "QinParserWorkerMain", "QinJavaEntitySymbols",
                      "QinProgramCstToAst", "QinParsedSource", "QinParserRuntimeNames",
                      "CsstsAtomNames", "OvsSourceScopes", "QinOvsCstToAst"]
@@ -342,13 +352,15 @@ def build(build_dir, manifest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
-    build_dir = parser.parse_args().build_dir.resolve()
+    parser.add_argument("--backend", choices=("chevrotain", "static"), default="chevrotain")
+    parsed = parser.parse_args()
+    build_dir = parsed.build_dir.resolve()
     with build_lock(build_dir):
         manifest = input_hashes()
-        if cache_valid(build_dir, manifest):
+        if parsed.backend == "chevrotain" and cache_valid(build_dir, manifest):
             print("QIN_CHEVROTAIN_CACHE=HIT backend=JAVA_CHEVROTAIN")
             return
-        build(build_dir, manifest)
+        build(build_dir, manifest, backend=parsed.backend)
 
 
 if __name__ == "__main__":
