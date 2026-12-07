@@ -107,10 +107,23 @@ public final class QinNativeParserCliMain {
         }
 
         long t0 = System.nanoTime();
+        if (files.size() > 1 && threads > 1) {
+            // LPT (Largest Processing Time first) scheduling to eliminate multi-core tail latency.
+            Map<Path, Long> sizes = new HashMap<>(files.size() * 2);
+            for (Path f : files) {
+                long sz = 0L;
+                try { sz = Files.size(f); } catch (Exception ignored) { }
+                sizes.put(f, sz);
+            }
+            files.sort((a, b) -> Long.compare(sizes.getOrDefault(b, 0L), sizes.getOrDefault(a, 0L)));
+        }
         var facade = new QinParserFacade();
         List<String> failures = Collections.synchronizedList(new ArrayList<>());
         var outChars = new java.util.concurrent.atomic.AtomicLong();
         var okCount = new java.util.concurrent.atomic.AtomicInteger();
+        var parseNs = new java.util.concurrent.atomic.AtomicLong();
+        var astNs = new java.util.concurrent.atomic.AtomicLong();
+        var emitNs = new java.util.concurrent.atomic.AtomicLong();
 
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
@@ -121,6 +134,7 @@ public final class QinNativeParserCliMain {
                         String src = Files.readString(file, StandardCharsets.UTF_8);
                         String name = file.getFileName().toString();
                         String js;
+                        long s0 = System.nanoTime();
                         if (name.endsWith(".ovs")) {
                             var p = new OvsParser(src);
                             var cst = p.Program(OvsParser.SourceType.MODULE);
@@ -128,8 +142,14 @@ public final class QinNativeParserCliMain {
                                 failures.add(name + ": " + p.getDiagnostics());
                                 return;
                             }
-                            js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT)
-                                    .generate(QinOvsCstToAst.convertFile(cst));
+                            long s1 = System.nanoTime();
+                            var ast = QinOvsCstToAst.convertFile(cst);
+                            long s2 = System.nanoTime();
+                            js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(ast);
+                            long s3 = System.nanoTime();
+                            parseNs.addAndGet(s1 - s0);
+                            astNs.addAndGet(s2 - s1);
+                            emitNs.addAndGet(s3 - s2);
                         } else {
                             var p = new QinParser(src);
                             var cst = p.Program(QinParser.SourceType.MODULE);
@@ -137,8 +157,14 @@ public final class QinNativeParserCliMain {
                                 failures.add(name + ": " + p.getDiagnostics());
                                 return;
                             }
-                            js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT)
-                                    .generate(facade.createProgramAst(cst));
+                            long s1 = System.nanoTime();
+                            var ast = facade.createProgramAst(cst);
+                            long s2 = System.nanoTime();
+                            js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(ast);
+                            long s3 = System.nanoTime();
+                            parseNs.addAndGet(s1 - s0);
+                            astNs.addAndGet(s2 - s1);
+                            emitNs.addAndGet(s3 - s2);
                         }
                         String outName = name.replaceFirst("\\.(ts|ovs|qin)$", ".js");
                         Files.writeString(outDir.resolve(outName), js, StandardCharsets.UTF_8);
@@ -154,8 +180,9 @@ public final class QinNativeParserCliMain {
             pool.shutdownNow();
         }
         double totalMs = (System.nanoTime() - t0) / 1e6;
-        System.out.printf("NATIVE_BATCH threads=%d | ok=%d/%d | outChars=%d | elapsed=%.2f ms%n",
-                threads, okCount.get(), files.size(), outChars.get(), totalMs);
+        System.out.printf("NATIVE_BATCH threads=%d | ok=%d/%d | outChars=%d | elapsed=%.2f ms (cpu: parse=%.1fms ast=%.1fms emit=%.1fms)%n",
+                threads, okCount.get(), files.size(), outChars.get(), totalMs,
+                parseNs.get() / 1e6, astNs.get() / 1e6, emitNs.get() / 1e6);
         for (String fail : failures) {
             System.out.println("FAIL " + fail);
         }
@@ -184,16 +211,59 @@ def main():
     exe_path = OUT_DIR / exe_name
     full_cp = os.pathsep.join([str(classes), cp])
 
+    use_pgo = "--no-pgo" not in sys.argv
     native_img = shutil.which("native-image") or "native-image.cmd"
-    res = run([
+    base_flags = [
         native_img,
         "--no-fallback",
         "-O2",
+        "-R:MaxHeapSize=2g",
         "-H:IncludeResources=.*\\.tsv$",
         "-cp", full_cp,
         "QinNativeParserCliMain",
-        "-o", str(OUT_DIR / "qin-parser-cli"),
-    ], ROOT, check=False)
+    ]
+
+    if use_pgo:
+        inst_base = OUT_DIR / "qin-parser-cli-inst"
+        inst_exe = OUT_DIR / ("qin-parser-cli-inst.exe" if os.name == "nt" else "qin-parser-cli-inst")
+        iprof = OUT_DIR / "qin-parser-cli.iprof"
+        if iprof.exists():
+            iprof.unlink()
+        print("PGO_STAGE_1=INSTRUMENT", flush=True)
+        res_inst = run(base_flags + ["--pgo-instrument", "-o", str(inst_base)], ROOT, check=False)
+        if res_inst.returncode != 0 or not inst_exe.exists():
+            print("PGO_INSTRUMENT_FAILED", flush=True)
+            sys.exit(res_inst.returncode or 1)
+
+        print("PGO_STAGE_2=COLLECT_PROFILE", flush=True)
+        pgo_out = OUT_DIR / "pgo-train-out"
+        pgo_out.mkdir(parents=True, exist_ok=True)
+        train_files = []
+        for train_root in (
+            QIN / "packages/qin-language/qin-language-server/src",
+            QIN.parent / "chevrotain-upstream/packages/chevrotain/src",
+        ):
+            if train_root.exists():
+                for p in sorted(train_root.rglob("*.ts")):
+                    if not p.name.endswith(".d.ts"):
+                        train_files.append(p)
+        flist = OUT_DIR / "pgo-train-files.txt"
+        flist.write_text("\n".join(str(p) for p in train_files), encoding="utf-8")
+
+        # Train both OVS compile, Editor Arena, and multi-file TS batch paths.
+        if OVS_SAMPLE.exists():
+            run([str(inst_exe), f"-XX:ProfilesDumpFile={iprof}", str(OVS_SAMPLE)], ROOT, check=False)
+            run([str(inst_exe), f"-XX:ProfilesDumpFile={iprof}", str(OVS_SAMPLE), "--editor"], ROOT, check=False)
+        if train_files:
+            run([str(inst_exe), f"-XX:ProfilesDumpFile={iprof}", "--batch", str(pgo_out), "--threads=4", f"@{flist}"], ROOT, check=True)
+        if not iprof.exists():
+            print("PGO_PROFILE_MISSING", flush=True)
+            sys.exit(1)
+
+        print(f"PGO_STAGE_3=OPTIMIZE profile={iprof} size={iprof.stat().st_size} bytes", flush=True)
+        res = run(base_flags + [f"--pgo={iprof}", "-o", str(OUT_DIR / "qin-parser-cli")], ROOT, check=False)
+    else:
+        res = run(base_flags + ["-o", str(OUT_DIR / "qin-parser-cli")], ROOT, check=False)
 
     if res.returncode != 0 or not exe_path.exists():
         print("NATIVE_IMAGE_BUILD_FAILED", flush=True)
