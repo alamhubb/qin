@@ -42,6 +42,11 @@ connection.onInitialize((params) => {
 
   const tsdkPath = params.initializationOptions?.typescript?.tsdk ?? process.env.QIN_LSP_TYPESCRIPT_TSDK
   const hasLegacyTsSdk = Boolean(tsdkPath && fs.existsSync(path.join(tsdkPath, 'typescript.js')))
+  // POLICY: Default is ALWAYS TypeScript 7 Native Mode (Mode 1).
+  // NEVER silently fall back to Mode 2 (Legacy Volar + typescript.js).
+  // Switching to Mode 2 requires explicit user notice and two consecutive explicit confirmations.
+  const legacyVolarExplicitlyConfirmed = process.env.QIN_LSP_LEGACY_VOLAR_CONFIRMED_TWICE === '1'
+    && params.initializationOptions?.qin?.legacyVolarConfirmedTwice === true
   const languageServerMetadata = resolveLanguageServerMetadata(params.initializationOptions)
   const sourceExtension = extensionWithoutDot(languageServerMetadata.sourceExtension)
   const ideaNativeMethodNavigation = params.initializationOptions?.qin?.ideaNativeMethodNavigation === true
@@ -50,7 +55,8 @@ connection.onInitialize((params) => {
   const languagePlugins = [QinLanguagePlugin(languageServerMetadata)]
   let project: ReturnType<typeof createSimpleProject> | ReturnType<typeof createTypeScriptProject>
   let languageServicePlugins: LanguageServicePlugin[]
-  if (hasLegacyTsSdk && tsdkPath && process.env.QIN_LSP_TS7_NATIVE !== '1') {
+  if (legacyVolarExplicitlyConfirmed && hasLegacyTsSdk && tsdkPath) {
+    logToFile('WARNING: Running in explicitly double-confirmed Mode 2 (Legacy Volar + typescript.js)')
     const tsdk = loadTsdkByPath(tsdkPath, params.locale)
     languageServicePlugins = [
       QinLanguageServicePlugin,
@@ -74,7 +80,10 @@ connection.onInitialize((params) => {
       })
     )
   } else {
-    logToFile('Running in TypeScript 7 native mode (no legacy typescript.js; pair with tsgo contentMappers / QinContentMapperMain)')
+    if (hasLegacyTsSdk) {
+      logToFile('Legacy typescript.js detected at tsdkPath, but Mode 1 (TypeScript 7 Native Mode) is enforced by default; Mode 2 requires explicit double confirmation.')
+    }
+    logToFile('Running in Mode 1: TypeScript 7 Native Mode (default; pair with tsgo contentMappers / QinContentMapperMain)')
     languageServicePlugins = [
       QinLanguageServicePlugin,
     ].map(plugin => withQinSourceImplementationProvider(plugin, sourceExtension))
