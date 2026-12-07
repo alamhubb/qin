@@ -121,11 +121,12 @@ def input_hashes():
             "publicParser": public_builder.fingerprint()[0]}
 
 
-def cache_valid(build_dir, manifest):
+def cache_valid(build_dir, manifest, backend="static"):
+    expected_backend = "JAVA_STATIC" if backend == "static" else "JAVA_CHEVROTAIN"
     try:
         report = json.loads((build_dir / "chevrotain-runtime.json").read_bytes())
         return (report["manifest"] == manifest
-                and report["backend"] == "JAVA_CHEVROTAIN"
+                and report["backend"] == expected_backend
                 and set(report["outputs"]) == {"qin-parser.jar", *(
                     str(path.relative_to(build_dir)) for path in (build_dir / "classes").rglob("*") if path.is_file())}
                 and all(digest(build_dir / path) == sha for path, sha in report["outputs"].items()))
@@ -341,24 +342,27 @@ def build(build_dir, manifest, backend="chevrotain"):
         raise
     outputs = {str(path.relative_to(build_dir)): digest(path) for path in destination.rglob("*") if path.is_file()}
     outputs["qin-parser.jar"] = digest(build_dir / "qin-parser.jar")
-    report = {"backend": "JAVA_CHEVROTAIN", "manifest": manifest, "outputs": outputs,
-              "evidence": str(out), "precomputedLookahead": True, "recordedGrammar": True}
+    backend_label = "JAVA_STATIC" if backend == "static" else "JAVA_CHEVROTAIN"
+    report = {"backend": backend_label, "manifest": manifest, "outputs": outputs,
+              "evidence": str(out), "precomputedLookahead": backend != "static",
+              "recordedGrammar": backend != "static"}
     pending = out / "report.json"
     pending.write_bytes((json.dumps(report, indent=2) + "\n").encode("utf-8"))
     os.replace(pending, build_dir / "chevrotain-runtime.json")
-    print("QIN_CHEVROTAIN_BUILD=PASSED", flush=True)
+    print(f"QIN_PARSER_BUILD=PASSED backend={backend_label}", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
-    parser.add_argument("--backend", choices=("chevrotain", "static"), default="chevrotain")
+    parser.add_argument("--backend", choices=("static", "chevrotain"), default="static")
     parsed = parser.parse_args()
     build_dir = parsed.build_dir.resolve()
     with build_lock(build_dir):
         manifest = input_hashes()
-        if parsed.backend == "chevrotain" and cache_valid(build_dir, manifest):
-            print("QIN_CHEVROTAIN_CACHE=HIT backend=JAVA_CHEVROTAIN")
+        if cache_valid(build_dir, manifest, backend=parsed.backend):
+            backend_label = "JAVA_STATIC" if parsed.backend == "static" else "JAVA_CHEVROTAIN"
+            print(f"QIN_PARSER_CACHE=HIT backend={backend_label}")
             return
         build(build_dir, manifest, backend=parsed.backend)
 
