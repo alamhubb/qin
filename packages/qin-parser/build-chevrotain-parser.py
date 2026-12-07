@@ -27,6 +27,7 @@ PACKED_LOOKAHEAD = (CANDIDATE / "src/main/java/com/subhuti/chevrotain/direct/che
                     / "grammar/PackedLookaheadStrategy.java")
 STABLE_SOURCE_LEXER = [
     JAVA_SLIME / "subhuti-java/src/main/java/com/subhuti/lexer/SubhutiLexer.java",
+    JAVA_SLIME / "subhuti-java/src/main/java/com/subhuti/lexer/SubhutiLexerVocabulary.java",
     CANDIDATE / "src/integration/java/com/slime/chevrotain/SlimeSourceInput.java",
 ]
 sys.path.insert(0, str(CANDIDATE))
