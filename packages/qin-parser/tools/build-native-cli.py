@@ -1,4 +1,4 @@
-"""Build and benchmark a standalone GraalVM 25 Native Image CLI for qin-parser."""
+"""Build and benchmark the default GraalVM 25 Native Image CLI for qin-parser."""
 import os
 from pathlib import Path
 import shutil
@@ -18,12 +18,19 @@ import com.qin.parser.*;
 import com.slime.generator.SlimeGenerator;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
 
 public final class QinNativeParserCliMain {
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
             System.err.println("Usage: qin-parser-cli <file.ovs|.ts> [--js] [--editor]");
+            System.err.println("       qin-parser-cli --batch <outDir> [--threads=4] <file1> <file2> ...");
             System.exit(2);
+        }
+        if ("--batch".equals(args[0])) {
+            runBatch(args);
+            return;
         }
         String file = args[0];
         boolean emitJs = false;
@@ -41,24 +48,118 @@ public final class QinNativeParserCliMain {
                     arena.nodeCount(), arena.diagnostics().size(), (t1 - t0) / 1e6);
             return;
         }
-        var p = new OvsParser(src);
-        var cst = p.Program(OvsParser.SourceType.MODULE);
-        if (cst == null || p.isParserFail()) {
-            System.err.println("PARSE_FAILED: " + p.getDiagnostics());
-            System.exit(1);
-        }
-        long t1 = System.nanoTime();
-        var ast = QinOvsCstToAst.convertFile(cst);
-        long t2 = System.nanoTime();
-        String js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(ast);
-        long t3 = System.nanoTime();
-        if (emitJs) {
-            System.out.print(js);
+        boolean isOvs = file.endsWith(".ovs");
+        if (isOvs) {
+            var p = new OvsParser(src);
+            var cst = p.Program(OvsParser.SourceType.MODULE);
+            if (cst == null || p.isParserFail()) {
+                System.err.println("PARSE_FAILED: " + p.getDiagnostics());
+                System.exit(1);
+            }
+            long t1 = System.nanoTime();
+            var ast = QinOvsCstToAst.convertFile(cst);
+            long t2 = System.nanoTime();
+            String js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(ast);
+            long t3 = System.nanoTime();
+            if (emitJs) System.out.print(js);
+            else System.out.printf("NATIVE_COMPILE parse=%.3f ms | cstToAst=%.3f ms | codegen_js=%.3f ms | total=%.3f ms | cstNodes=%d | jsChars=%d%n",
+                    (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6, (t3 - t0) / 1e6,
+                    p.getLastResult().stats().cstNodes(), js.length());
         } else {
-            System.out.printf("NATIVE_COMPILE parse=%.3f ms | cstToAst=%.3f ms | codegen_js=%.3f ms | total=%.3f ms | cstNodes=%d | jsChars=%d%n",
+            var p = new QinParser(src);
+            var cst = p.Program(QinParser.SourceType.MODULE);
+            if (cst == null || p.isParserFail()) {
+                System.err.println("PARSE_FAILED: " + p.getDiagnostics());
+                System.exit(1);
+            }
+            long t1 = System.nanoTime();
+            var ast = new QinParserFacade().createProgramAst(cst);
+            long t2 = System.nanoTime();
+            String js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT).generate(ast);
+            long t3 = System.nanoTime();
+            if (emitJs) System.out.print(js);
+            else System.out.printf("NATIVE_COMPILE parse=%.3f ms | cstToAst=%.3f ms | codegen_js=%.3f ms | total=%.3f ms | cstNodes=%d | jsChars=%d%n",
                     (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6, (t3 - t0) / 1e6,
                     p.getLastResult().stats().cstNodes(), js.length());
         }
+    }
+
+    private static void runBatch(String[] args) throws Exception {
+        if (args.length < 3) {
+            System.err.println("Usage: qin-parser-cli --batch <outDir> [--threads=4] <file1> ...");
+            System.exit(2);
+        }
+        Path outDir = Path.of(args[1]);
+        Files.createDirectories(outDir);
+        int threads = Math.min(4, Math.max(1, Runtime.getRuntime().availableProcessors()));
+        List<Path> files = new ArrayList<>();
+        for (int i = 2; i < args.length; i++) {
+            if (args[i].startsWith("--threads=")) {
+                threads = Math.max(1, Integer.parseInt(args[i].substring("--threads=".length())));
+            } else if (args[i].startsWith("@")) {
+                for (String line : Files.readAllLines(Path.of(args[i].substring(1)), StandardCharsets.UTF_8)) {
+                    String trimmed = line.trim();
+                    if (!trimmed.isEmpty()) files.add(Path.of(trimmed));
+                }
+            } else {
+                files.add(Path.of(args[i]));
+            }
+        }
+
+        long t0 = System.nanoTime();
+        var facade = new QinParserFacade();
+        List<String> failures = Collections.synchronizedList(new ArrayList<>());
+        var outChars = new java.util.concurrent.atomic.AtomicLong();
+        var okCount = new java.util.concurrent.atomic.AtomicInteger();
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<?>> futs = new ArrayList<>(files.size());
+            for (Path file : files) {
+                futs.add(pool.submit(() -> {
+                    try {
+                        String src = Files.readString(file, StandardCharsets.UTF_8);
+                        String name = file.getFileName().toString();
+                        String js;
+                        if (name.endsWith(".ovs")) {
+                            var p = new OvsParser(src);
+                            var cst = p.Program(OvsParser.SourceType.MODULE);
+                            if (cst == null || p.isParserFail()) {
+                                failures.add(name + ": " + p.getDiagnostics());
+                                return;
+                            }
+                            js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT)
+                                    .generate(QinOvsCstToAst.convertFile(cst));
+                        } else {
+                            var p = new QinParser(src);
+                            var cst = p.Program(QinParser.SourceType.MODULE);
+                            if (cst == null || p.isParserFail()) {
+                                failures.add(name + ": " + p.getDiagnostics());
+                                return;
+                            }
+                            js = new SlimeGenerator(SlimeGenerator.OutputLanguage.JAVASCRIPT)
+                                    .generate(facade.createProgramAst(cst));
+                        }
+                        String outName = name.replaceFirst("\\.(ts|ovs|qin)$", ".js");
+                        Files.writeString(outDir.resolve(outName), js, StandardCharsets.UTF_8);
+                        outChars.addAndGet(js.length());
+                        okCount.incrementAndGet();
+                    } catch (Throwable ex) {
+                        failures.add(file.getFileName() + ": " + ex.getClass().getSimpleName() + ": " + ex.getMessage());
+                    }
+                }));
+            }
+            for (var f : futs) f.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        double totalMs = (System.nanoTime() - t0) / 1e6;
+        System.out.printf("NATIVE_BATCH threads=%d | ok=%d/%d | outChars=%d | elapsed=%.2f ms%n",
+                threads, okCount.get(), files.size(), outChars.get(), totalMs);
+        for (String fail : failures) {
+            System.out.println("FAIL " + fail);
+        }
+        if (!failures.isEmpty()) System.exit(1);
     }
 }
 '''
@@ -84,7 +185,6 @@ def main():
     full_cp = os.pathsep.join([str(classes), cp])
 
     native_img = shutil.which("native-image") or "native-image.cmd"
-    # Build standalone GraalVM 25 Native Image with embedded .tsv token catalogs
     res = run([
         native_img,
         "--no-fallback",
@@ -102,36 +202,11 @@ def main():
     size_mb = exe_path.stat().st_size / (1024 * 1024)
     print(f"\nNATIVE_IMAGE_BUILT={exe_path} size={size_mb:.2f} MB", flush=True)
 
-    # Measure real OS process cold start: JVM vs Native Image (3 runs each, report median)
-    print("\n=== REAL OS PROCESS COLD-START BENCHMARK (BalanceRow.ovs -> JS) ===", flush=True)
-    jvm_times = []
-    for _ in range(3):
-        t0 = time.perf_counter()
-        out = subprocess.run(["java", "-Xmx1g", "-XX:-UseJVMCICompiler", "-cp", full_cp,
-                              "QinNativeParserCliMain", str(OVS_SAMPLE)],
-                             capture_output=True, text=True, check=True)
-        jvm_times.append((time.perf_counter() - t0) * 1000.0)
-        last_jvm = out.stdout.strip()
-
-    native_times = []
-    for _ in range(5):
-        t0 = time.perf_counter()
-        out = subprocess.run([str(exe_path), str(OVS_SAMPLE)],
-                             capture_output=True, text=True, check=True)
-        native_times.append((time.perf_counter() - t0) * 1000.0)
-        last_native = out.stdout.strip()
-
-    jvm_times.sort()
-    native_times.sort()
-    jvm_med = jvm_times[len(jvm_times) // 2]
-    nat_med = native_times[len(native_times) // 2]
-    print(f"JVM_PROCESS_MEDIAN    = {jvm_med:.2f} ms  ({last_jvm})", flush=True)
-    print(f"NATIVE_PROCESS_MEDIAN = {nat_med:.2f} ms  ({last_native})", flush=True)
-    print(f"NATIVE_COLD_SPEEDUP   = {jvm_med / nat_med:.2f}x faster", flush=True)
-
-    # Verify editor/LSP mode in native binary too
-    ed = subprocess.run([str(exe_path), str(OVS_SAMPLE), "--editor"], capture_output=True, text=True, check=True)
-    print(ed.stdout.strip(), flush=True)
+    # Single-file cold start check
+    t0 = time.perf_counter()
+    out = subprocess.run([str(exe_path), str(OVS_SAMPLE)], capture_output=True, text=True, check=True)
+    wall = (time.perf_counter() - t0) * 1000.0
+    print(f"NATIVE_SINGLE_PROCESS={wall:.2f} ms ({out.stdout.strip()})", flush=True)
 
 
 if __name__ == "__main__":
