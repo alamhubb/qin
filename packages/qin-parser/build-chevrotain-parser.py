@@ -138,8 +138,34 @@ def cache_valid(build_dir, manifest, backend="static"):
 
 def facade(name, parent, fingerprint, is_static=False):
     initialize_backend = "backend(true);" if name == "OvsParser" else ""
-    parser_arg = 'new com.subhuti.chevrotain.direct.chevrotain.parse.parser.Parser(VOCABULARY.declarations(), java.util.Map.of("skipValidations", true))' if is_static else "PARSER"
-    editor_entry = '''
+    if is_static:
+        backend_accessor = "Holder.BACKEND.get()"
+        holder_body = f'''        static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
+            loadVocabulary({name}.class, "/com/qin/parser/generated/{name}.tokens.tsv");
+        static final ThreadLocal<Backend> BACKEND = ThreadLocal.withInitial(() -> {{
+            var parser = new {name}ProgramParser(VOCABULARY);
+            var lock = new com.subhuti.chevrotain.direct.chevrotain.parse.parser.Parser(
+                VOCABULARY.declarations(), java.util.Map.of("skipValidations", true));
+            return new Backend(VOCABULARY, lock, parser::parse);
+        }});'''
+        editor_entry = '''
+    static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
+        var input = com.slime.chevrotain.SlimeSourceInput.lex(source, Holder.VOCABULARY);
+        return Editor.PARSER.get().parseRecovering(input,
+            new com.slime.chevrotain.SubhutiCstBuildSupport.Parameters(java.util.Map.of("sourceType", 1)));
+    }
+    private static final class Editor {
+        static final ThreadLocal<QinParserProgramParser> PARSER =
+            ThreadLocal.withInitial(() -> new QinParserProgramParser(Holder.VOCABULARY, java.util.Map.of(), true));
+    }
+''' if name == "QinParser" else ""
+    else:
+        backend_accessor = "Holder.BACKEND"
+        holder_body = f'''        static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
+            loadVocabulary({name}.class, "/com/qin/parser/generated/{name}.tokens.tsv");
+        static final {name}ProgramParser PARSER = new {name}ProgramParser(VOCABULARY);
+        static final Backend BACKEND = new Backend(VOCABULARY, PARSER, PARSER::parse);'''
+        editor_entry = '''
     static com.slime.chevrotain.SubhutiCstBuildSupport.ParseResult parseEditorCst(String source) {
         var input = com.slime.chevrotain.SlimeSourceInput.lex(source, Holder.VOCABULARY);
         return Editor.PARSER.parseRecovering(input,
@@ -154,12 +180,9 @@ import com.qin.parser.generated.{name}ProgramParser;
 public class {name} extends {parent} {{
     public static final String BACKEND_FINGERPRINT = "{fingerprint}";
     public {name}(String source) {{ super(source); {initialize_backend} }}
-    @Override protected Backend backend(boolean parameterized) {{ return Holder.BACKEND; }}
+    @Override protected Backend backend(boolean parameterized) {{ return {backend_accessor}; }}
     private static final class Holder {{
-        static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
-            loadVocabulary({name}.class, "/com/qin/parser/generated/{name}.tokens.tsv");
-        static final {name}ProgramParser PARSER = new {name}ProgramParser(VOCABULARY);
-        static final Backend BACKEND = new Backend(VOCABULARY, {parser_arg}, PARSER::parse);
+{holder_body}
     }}
     public void QinModule(SourceType sourceType) {{ Program(sourceType); }}{editor_entry}
 }}
@@ -167,20 +190,32 @@ public class {name} extends {parent} {{
 
 
 def json_facade(name, generated_name, parent, fingerprint, is_static=False):
-    parser_arg = 'new com.subhuti.chevrotain.direct.chevrotain.parse.parser.Parser(VOCABULARY.declarations(), java.util.Map.of("skipValidations", true))' if is_static else "PARSER"
+    if is_static:
+        backend_accessor = "Holder.BACKEND.get()"
+        holder_body = f'''        static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
+            loadVocabulary({name}.class, "/com/qin/subhutijson/generated/{name}.tokens.tsv");
+        static final ThreadLocal<Backend> BACKEND = ThreadLocal.withInitial(() -> {{
+            var parser = new {generated_name}(VOCABULARY);
+            var lock = new com.subhuti.chevrotain.direct.chevrotain.parse.parser.Parser(
+                VOCABULARY.declarations(), java.util.Map.of("skipValidations", true));
+            return new Backend(VOCABULARY, lock, parser::parse);
+        }});'''
+    else:
+        backend_accessor = "Holder.BACKEND"
+        holder_body = f'''        static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
+            loadVocabulary({name}.class, "/com/qin/subhutijson/generated/{name}.tokens.tsv");
+        static final {generated_name} PARSER = new {generated_name}(VOCABULARY);
+        static final Backend BACKEND = new Backend(VOCABULARY, PARSER, PARSER::parse);'''
     return f'''package com.qin.subhutijson;
 import com.qin.subhutijson.generated.{generated_name};
 import com.subhuti.struct.SubhutiCst;
 public final class {name} extends {parent} {{
     public static final String BACKEND_FINGERPRINT = "{fingerprint}";
     public {name}(String source) {{ super(source); }}
-    @Override protected Backend backend(boolean parameterized) {{ return Holder.BACKEND; }}
+    @Override protected Backend backend(boolean parameterized) {{ return {backend_accessor}; }}
     public SubhutiCst parseJsonDocument() {{ return Program(SourceType.MODULE); }}
     private static final class Holder {{
-        static final com.slime.chevrotain.StableTokenInput.Vocabulary VOCABULARY =
-            loadVocabulary({name}.class, "/com/qin/subhutijson/generated/{name}.tokens.tsv");
-        static final {generated_name} PARSER = new {generated_name}(VOCABULARY);
-        static final Backend BACKEND = new Backend(VOCABULARY, {parser_arg}, PARSER::parse);
+{holder_body}
     }}
 }}
 '''
