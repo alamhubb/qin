@@ -1,6 +1,5 @@
 package com.qin.parser;
 
-import com.subhuti.chevrotain.direct.compat.Json;
 import com.subhuti.struct.SubhutiCst;
 
 import java.io.BufferedReader;
@@ -45,7 +44,7 @@ public final class QinParserWorkerMain {
                 reply.put("version", version);
                 reply.put("error", failure.toString());
             }
-            output.println(Json.stringify(reply));
+            output.println(toJson(reply));
         }
     }
 
@@ -61,6 +60,63 @@ public final class QinParserWorkerMain {
             if (item.expected() != null) diagnostic.put("expected", item.expected());
             return diagnostic;
         }).toList());
+    }
+
+    private static String toJson(Object value) {
+        var sb = new StringBuilder(256);
+        appendJson(sb, value);
+        return sb.toString();
+    }
+
+    private static void appendJson(StringBuilder sb, Object value) {
+        if (value == null) { sb.append("null"); return; }
+        if (value instanceof Boolean || value instanceof Number) { sb.append(value); return; }
+        if (value instanceof String s) {
+            sb.append('"');
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                switch (c) {
+                    case '"' -> sb.append("\\\"");
+                    case '\\' -> sb.append("\\\\");
+                    case '\b' -> sb.append("\\b");
+                    case '\f' -> sb.append("\\f");
+                    case '\n' -> sb.append("\\n");
+                    case '\r' -> sb.append("\\r");
+                    case '\t' -> sb.append("\\t");
+                    default -> {
+                        if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                        else sb.append(c);
+                    }
+                }
+            }
+            sb.append('"');
+            return;
+        }
+        if (value instanceof Map<?, ?> map) {
+            sb.append('{');
+            boolean first = true;
+            for (var e : map.entrySet()) {
+                if (!first) sb.append(',');
+                first = false;
+                appendJson(sb, String.valueOf(e.getKey()));
+                sb.append(':');
+                appendJson(sb, e.getValue());
+            }
+            sb.append('}');
+            return;
+        }
+        if (value instanceof Iterable<?> it) {
+            sb.append('[');
+            boolean first = true;
+            for (var item : it) {
+                if (!first) sb.append(',');
+                first = false;
+                appendJson(sb, item);
+            }
+            sb.append(']');
+            return;
+        }
+        appendJson(sb, String.valueOf(value));
     }
 
     private static String decodeSource(String entry) {

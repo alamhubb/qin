@@ -1,9 +1,8 @@
 package com.qin.parser;
 
 import com.slime.chevrotain.FlatCstArena;
+import com.slime.chevrotain.SlimeRecognitionException;
 import com.slime.chevrotain.validation.ArenaValidationSupport;
-import com.subhuti.chevrotain.direct.chevrotain.parse.ExceptionsPublic.RecognitionException;
-import com.subhuti.chevrotain.direct.types.IToken;
 import com.subhuti.lexer.SubhutiLexer.LexerException;
 import com.subhuti.struct.SubhutiCst;
 
@@ -31,7 +30,7 @@ public final class QinEditorParser {
         var parsed = QinParser.parseEditorCst(stream);
         var diags = new ArrayList<FlatCstArena.Diagnostic>();
         for (var error : parsed.diagnostics()) {
-            var d = syntaxDiagnostic((RecognitionException) error, source.length());
+            var d = syntaxDiagnostic((SlimeRecognitionException) error, source.length());
             diags.add(new FlatCstArena.Diagnostic("SYNTAX", d.message(), d.offset(), d.length(), d.expected()));
         }
         var arena = FlatCstArena.fromSubhutiCst(parsed.cst(), stream, diags);
@@ -46,12 +45,12 @@ public final class QinEditorParser {
             var parsed = QinParser.parseEditorCst(maskSourcePrefix(source));
             var diagnostics = new ArrayList<Diagnostic>();
             for (var error : parsed.diagnostics()) {
-                diagnostics.add(syntaxDiagnostic((RecognitionException) error, source.length()));
+                diagnostics.add(syntaxDiagnostic((SlimeRecognitionException) error, source.length()));
             }
             collectIncompleteMembers(parsed.cst(), diagnostics);
             diagnostics.sort(Comparator.comparingInt(Diagnostic::offset));
             return new Result(parsed.cst(), diagnostics);
-        } catch (RecognitionException error) {
+        } catch (SlimeRecognitionException error) {
             return new Result(null, List.of(syntaxDiagnostic(error, source.length())));
         } catch (LexerException error) {
             if (error.getKind() != LexerException.Kind.INVALID_INPUT) throw error;
@@ -62,19 +61,10 @@ public final class QinEditorParser {
         }
     }
 
-    private static Diagnostic syntaxDiagnostic(RecognitionException error, int sourceLength) {
-        String expected = error.data.get("expectedText") instanceof String text ? text : null;
-        String message = error.getMessage();
-        if (message != null && message.startsWith("Expecting: one of these possible Token sequences:")) {
-            message = "Unexpected " + (error.data.get("token") instanceof IToken token && !token.image().isEmpty()
-                    ? "token '" + token.image() + "'" : "end of input");
-        }
-        if (error.data.get("token") instanceof IToken token && token.get("startOffset") instanceof Number offset
-                && offset.intValue() >= 0 && offset.intValue() < sourceLength) {
-            int start = offset.intValue();
-            return new Diagnostic(message, start, Math.min(token.image().length(), sourceLength - start), expected);
-        }
-        return new Diagnostic(message, sourceLength, 0, expected);
+    private static Diagnostic syntaxDiagnostic(SlimeRecognitionException error, int sourceLength) {
+        int start = Math.min(Math.max(0, error.offset()), sourceLength);
+        int length = Math.min(Math.max(0, error.length()), sourceLength - start);
+        return new Diagnostic(error.getMessage(), start, length, error.expectedText());
     }
 
     private static void collectIncompleteMembers(SubhutiCst root, List<Diagnostic> diagnostics) {
