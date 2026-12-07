@@ -1,8 +1,8 @@
 import type { LanguageServicePlugin } from '@volar/language-service'
 import type { Provide } from 'volar-service-typescript'
-import ts from 'typescript'
 import { URI } from 'vscode-uri'
 import { QinVirtualCode } from './QinLanguagePlugin'
+import { collectClassesAndInterfaces } from './QinTsLightSyntax'
 
 const qinNativeMember = 'qinNativeMember'
 
@@ -64,9 +64,10 @@ export function withQinObjectSemanticTokens(plugin: LanguageServicePlugin): Lang
               const [definitionSource, codeId] = definitionUri ? context.decodeEmbeddedDocumentUri(definitionUri) ?? [] : []
               const root = definitionSource && context.language.scripts.get(definitionSource)?.generated?.root
               const qinCode = root instanceof QinVirtualCode ? root : undefined
+              const sourceText = program?.getSourceFile(fileName)?.getText?.()
               owner = {
                 bindingOffsets: qinCode?.objectBindingOffsets,
-                memberOffsets: objectMemberOffsets(program?.getSourceFile(fileName), qinCode?.objectClassNameOffsets),
+                memberOffsets: objectMemberOffsets(sourceText, qinCode?.objectClassNameOffsets),
                 java: codeId === 'qin-java-symbols',
               }
               generatedOwners.set(fileName, owner)
@@ -82,7 +83,7 @@ export function withQinObjectSemanticTokens(plugin: LanguageServicePlugin): Lang
             }
             const offset = document.offsetAt({ line: token[0], character: token[1] })
             const definitions = tsService.getDefinitionAtPosition(file, offset)
-            const native = definitions?.some(({ fileName, textSpan }) => {
+            const native = definitions?.some(({ fileName, textSpan }: { fileName: string; textSpan: { start: number } }) => {
               const owner = ownerOf(fileName)
               return topLevelVariable
                 ? owner.bindingOffsets?.has(textSpan.start)
@@ -101,21 +102,18 @@ export function withQinObjectSemanticTokens(plugin: LanguageServicePlugin): Lang
   }
 }
 
-function objectMemberOffsets(source: ts.SourceFile | undefined, objects: ReadonlySet<number> | undefined): ReadonlySet<number> | undefined {
+function objectMemberOffsets(source: string | undefined, objects: ReadonlySet<number> | undefined): ReadonlySet<number> | undefined {
   if (!source || !objects?.size) {
     return undefined
   }
   const members = new Set<number>()
-  function visit(node: ts.Node) {
-    if (ts.isClassDeclaration(node) && node.name && objects.has(node.name.getStart(source))) {
-      for (const member of node.members) {
-        if (member.name) {
-          members.add(member.name.getStart(source))
-        }
+  const { classes } = collectClassesAndInterfaces(source)
+  for (const cls of classes) {
+    if (objects.has(cls.name.start)) {
+      for (const member of cls.members) {
+        members.add(member.selectionStart)
       }
     }
-    ts.forEachChild(node, visit)
   }
-  ts.forEachChild(source, visit)
   return members
 }

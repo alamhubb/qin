@@ -1,9 +1,9 @@
-import ts from 'typescript'
 import { readCstChildren, readCstName, readCstValue, readTokenStart, readTokenEnd } from './QinCst'
 import type { DocumentSymbol } from 'vscode-languageserver-protocol'
 import { SymbolKind } from 'vscode-languageserver-protocol'
 import type { TextDocument } from 'vscode-languageserver-textdocument'
 import { parseGeneratedQinSource } from './QinGeneratedParserProbe'
+import { collectClassesAndInterfaces, findMatchingClose, LightTokenKind, scanLightTokens, type LightMemberDecl } from './QinTsLightSyntax'
 
 interface QinObjectSymbolInfo {
   name: string
@@ -23,98 +23,101 @@ export function provideSourceDocumentSymbols(document: TextDocument): DocumentSy
 }
 
 function provideTypeScriptSourceDocumentSymbols(document: TextDocument): DocumentSymbol[] {
-  const sourceFile = ts.createSourceFile(
-    document.uri,
-    document.getText(),
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  )
-  return sourceFile.statements
-    .map(statement => symbolFromStatement(document, statement))
-    .filter((symbol): symbol is DocumentSymbol => Boolean(symbol))
-}
+  const source = document.getText()
+  const symbols: DocumentSymbol[] = []
+  const { interfaces, classes } = collectClassesAndInterfaces(source)
 
-function symbolFromStatement(document: TextDocument, statement: ts.Statement): DocumentSymbol | undefined {
-  if (ts.isInterfaceDeclaration(statement)) {
-    return createSymbol(document, statement.name, statement, SymbolKind.Interface, statement.members.map(member => symbolFromTypeElement(document, member)).filter(Boolean) as DocumentSymbol[])
+  for (const iface of interfaces) {
+    symbols.push(createSpanSymbol(
+      document, iface.name.text, SymbolKind.Interface,
+      iface.start, iface.end, iface.name.start, iface.name.end,
+      iface.members.map(m => memberToSymbol(document, m)),
+    ))
   }
-  if (ts.isTypeAliasDeclaration(statement)) {
-    const children = ts.isTypeLiteralNode(statement.type)
-      ? statement.type.members.map(member => symbolFromTypeElement(document, member)).filter(Boolean) as DocumentSymbol[]
-      : []
-    return createSymbol(document, statement.name, statement, SymbolKind.TypeParameter, children)
+  for (const cls of classes) {
+    symbols.push(createSpanSymbol(
+      document, cls.name.text, SymbolKind.Class,
+      cls.start, cls.end, cls.name.start, cls.name.end,
+      cls.members.map(m => memberToSymbol(document, m)),
+    ))
   }
-  if (ts.isClassDeclaration(statement) && statement.name) {
-    return createSymbol(document, statement.name, statement, SymbolKind.Class, statement.members.map(member => symbolFromClassElement(document, member)).filter(Boolean) as DocumentSymbol[])
-  }
-  if (ts.isFunctionDeclaration(statement) && statement.name) {
-    return createSymbol(document, statement.name, statement, SymbolKind.Function)
-  }
-  if (ts.isVariableStatement(statement)) {
-    const declarations = statement.declarationList.declarations
-    if (declarations.length === 1 && ts.isIdentifier(declarations[0].name)) {
-      return createSymbol(document, declarations[0].name, statement, SymbolKind.Variable, symbolChildrenFromInitializer(document, declarations[0].initializer))
+
+  // Top-level type aliases, functions, and single-binding const/let/var declarations
+  const tokens = scanLightTokens(source)
+  let depth = 0
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]
+    if (t.text === '{') { depth++; continue }
+    if (t.text === '}') { if (depth > 0) depth--; continue }
+    if (depth !== 0) continue
+
+    if (t.text === 'function' && i + 1 < tokens.length && tokens[i + 1].kind === LightTokenKind.Identifier) {
+      const nameTok = tokens[i + 1]
+      let j = i + 2
+      while (j < tokens.length && tokens[j].text !== '{' && tokens[j].text !== ';') j++
+      const endIdx = j < tokens.length && tokens[j].text === '{' ? findMatchingClose(tokens, j, '{', '}') : Math.min(j, tokens.length - 1)
+      symbols.push(createSpanSymbol(document, nameTok.text, SymbolKind.Function, t.start, tokens[endIdx].end, nameTok.start, nameTok.end))
+      i = endIdx
+    } else if (t.text === 'type' && i + 2 < tokens.length && tokens[i + 1].kind === LightTokenKind.Identifier && tokens[i + 2].text === '=') {
+      const nameTok = tokens[i + 1]
+      let j = i + 3
+      let endIdx = j
+      if (j < tokens.length && tokens[j].text === '{') {
+        endIdx = findMatchingClose(tokens, j, '{', '}')
+      } else {
+        while (j < tokens.length && tokens[j].text !== ';') j++
+        endIdx = Math.min(j, tokens.length - 1)
+      }
+      symbols.push(createSpanSymbol(document, nameTok.text, SymbolKind.TypeParameter, t.start, tokens[endIdx].end, nameTok.start, nameTok.end))
+      i = endIdx
+    } else if ((t.text === 'const' || t.text === 'let' || t.text === 'var')
+        && i + 1 < tokens.length && tokens[i + 1].kind === LightTokenKind.Identifier) {
+      const nameTok = tokens[i + 1]
+      let j = i + 2
+      let braceDepth = 0
+      let parenDepth = 0
+      while (j < tokens.length) {
+        const jt = tokens[j].text
+        if (jt === '{') braceDepth++
+        else if (jt === '}') { if (braceDepth > 0) braceDepth-- }
+        else if (jt === '(') parenDepth++
+        else if (jt === ')') { if (parenDepth > 0) parenDepth-- }
+        else if (braceDepth === 0 && parenDepth === 0 && jt === ';') break
+        j++
+      }
+      const endIdx = Math.min(j, tokens.length - 1)
+      symbols.push(createSpanSymbol(document, nameTok.text, SymbolKind.Variable, t.start, tokens[endIdx].end, nameTok.start, nameTok.end))
     }
   }
-  return undefined
+
+  symbols.sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character)
+  return symbols
 }
 
-function symbolFromTypeElement(document: TextDocument, member: ts.TypeElement): DocumentSymbol | undefined {
-  const name = getDeclarationName(member)
-  if (!name) return undefined
-  if (ts.isMethodSignature(member) || ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member)) {
-    return createSymbol(document, name, member, SymbolKind.Method)
-  }
-  return createSymbol(document, name, member, SymbolKind.Property)
+function memberToSymbol(document: TextDocument, m: LightMemberDecl): DocumentSymbol {
+  const kind = (m.kind === 'method' || m.kind === 'constructor' || m.kind === 'callSignature' || m.kind === 'constructSignature')
+    ? SymbolKind.Method
+    : SymbolKind.Property
+  return createSpanSymbol(document, m.name, kind, m.start, m.end, m.selectionStart, m.selectionEnd)
 }
 
-function symbolFromClassElement(document: TextDocument, member: ts.ClassElement): DocumentSymbol | undefined {
-  const name = getDeclarationName(member)
-  if (!name) return undefined
-  if (ts.isMethodDeclaration(member) || ts.isConstructorDeclaration(member)) {
-    return createSymbol(document, name, member, SymbolKind.Method)
-  }
-  return createSymbol(document, name, member, SymbolKind.Property)
-}
-
-function symbolChildrenFromInitializer(document: TextDocument, initializer: ts.Expression | undefined): DocumentSymbol[] {
-  if (!initializer || !ts.isObjectLiteralExpression(initializer)) return []
-  return initializer.properties
-    .map(property => {
-      const name = getDeclarationName(property)
-      return name ? createSymbol(document, name, property, SymbolKind.Property) : undefined
-    })
-    .filter((symbol): symbol is DocumentSymbol => Boolean(symbol))
-}
-
-function getDeclarationName(node: ts.Node): ts.Node | undefined {
-  const named = node as ts.NamedDeclaration
-  if (named.name) return named.name
-  if (ts.isConstructorDeclaration(node)) return node
-  return undefined
-}
-
-function createSymbol(document: TextDocument, nameNode: ts.Node, rangeNode: ts.Node, kind: SymbolKind, children: DocumentSymbol[] = []): DocumentSymbol {
+function createSpanSymbol(
+  document: TextDocument,
+  name: string,
+  kind: SymbolKind,
+  start: number,
+  end: number,
+  selectionStart: number,
+  selectionEnd: number,
+  children: DocumentSymbol[] = [],
+): DocumentSymbol {
   return {
-    name: symbolName(nameNode),
+    name,
     kind,
-    range: {
-      start: document.positionAt(rangeNode.getStart()),
-      end: document.positionAt(rangeNode.getEnd()),
-    },
-    selectionRange: {
-      start: document.positionAt(nameNode.getStart()),
-      end: document.positionAt(nameNode.getEnd()),
-    },
+    range: { start: document.positionAt(start), end: document.positionAt(end) },
+    selectionRange: { start: document.positionAt(selectionStart), end: document.positionAt(selectionEnd) },
     children,
   }
-}
-
-function symbolName(node: ts.Node): string {
-  if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node)) return node.text
-  if (ts.isConstructorDeclaration(node)) return 'constructor'
-  return node.getText()
 }
 
 function collectQinObjectSymbols(source: string): QinObjectSymbolInfo[] {

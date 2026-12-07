@@ -1,4 +1,4 @@
-import ts from 'typescript'
+import { LightTokenKind, scanLightTokens } from './QinTsLightSyntax'
 
 export interface SourceModuleSpecifierInfo {
   text: string
@@ -8,28 +8,76 @@ export interface SourceModuleSpecifierInfo {
 }
 
 export function collectModuleSpecifiers(source: string): SourceModuleSpecifierInfo[] {
-  const sourceFile = ts.createSourceFile('source.qin', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const tokens = scanLightTokens(source)
   const specifiers: SourceModuleSpecifierInfo[] = []
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      const literal = node.moduleSpecifier
-      if (literal && (ts.isStringLiteral(literal) || ts.isNoSubstitutionTemplateLiteral(literal))) {
-        const clause = ts.isImportDeclaration(node) ? node.importClause : undefined
-        const bindings = clause?.namedBindings
-        specifiers.push({
-          text: literal.text,
-          start: literal.getStart(sourceFile) + 1,
-          end: literal.getEnd() - (literal.isUnterminated ? 0 : 1),
-          namedImports: !clause?.name && bindings && ts.isNamedImports(bindings)
-            ? bindings.elements.map(binding => (binding.propertyName ?? binding.name).text)
-            : undefined,
-        })
-      }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (tok.text !== 'import' && tok.text !== 'export') continue
+    const isImport = tok.text === 'import'
+
+    // Bare side-effect import: import 'mod'
+    if (isImport && i + 1 < tokens.length && isStringLike(tokens[i + 1].kind)) {
+      const lit = tokens[i + 1]
+      specifiers.push({
+        text: lit.text,
+        start: lit.start + 1,
+        end: lit.end - (lit.unterminated ? 0 : 1),
+      })
+      i = i + 1
+      continue
     }
-    ts.forEachChild(node, visit)
+
+    // Scan forward until 'from' or statement boundary
+    let j = i + 1
+    let hasDefaultImport = false
+    let namedImports: string[] | undefined
+    while (j < tokens.length) {
+      const t = tokens[j]
+      if (t.text === ';') break
+      if (t.text === 'from' && j + 1 < tokens.length && isStringLike(tokens[j + 1].kind)) {
+        const lit = tokens[j + 1]
+        specifiers.push({
+          text: lit.text,
+          start: lit.start + 1,
+          end: lit.end - (lit.unterminated ? 0 : 1),
+          namedImports: isImport && !hasDefaultImport ? namedImports : undefined,
+        })
+        i = j + 1
+        break
+      }
+      if (isImport) {
+        if (t.text === '{') {
+          const names: string[] = []
+          j++
+          while (j < tokens.length && tokens[j].text !== '}') {
+            if (tokens[j].text === 'type' && j + 1 < tokens.length && tokens[j + 1].kind === LightTokenKind.Identifier) {
+              j++
+            }
+            if (tokens[j].kind === LightTokenKind.Identifier || tokens[j].kind === LightTokenKind.Keyword) {
+              names.push(tokens[j].text)
+              j++
+              if (j < tokens.length && tokens[j].text === 'as') {
+                j += 2
+              }
+            } else {
+              j++
+            }
+          }
+          namedImports = names
+        } else if (t.kind === LightTokenKind.Identifier && t.text !== 'type' && namedImports === undefined) {
+          hasDefaultImport = true
+        }
+      }
+      j++
+    }
   }
-  ts.forEachChild(sourceFile, visit)
+
   return specifiers
+}
+
+function isStringLike(kind: LightTokenKind): boolean {
+  return kind === LightTokenKind.StringLiteral || kind === LightTokenKind.NoSubstitutionTemplate
 }
 
 export function javaImportVersionRanges(source: string) {

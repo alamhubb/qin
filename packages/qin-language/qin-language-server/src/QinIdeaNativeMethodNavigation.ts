@@ -1,7 +1,7 @@
 import type { LanguageServicePlugin } from '@volar/language-service'
 import type { Provide } from 'volar-service-typescript'
-import ts from 'typescript'
 import { URI } from 'vscode-uri'
+import { collectClassesAndInterfaces } from './QinTsLightSyntax'
 
 export function withQinIdeaNativeMethodNavigation(plugin: LanguageServicePlugin): LanguageServicePlugin {
   return {
@@ -24,8 +24,8 @@ export function withQinIdeaNativeMethodNavigation(plugin: LanguageServicePlugin)
 
           const file = context.inject<Provide, 'typescript/documentFileName'>('typescript/documentFileName', uri)
           const tsService = context.inject<Provide, 'typescript/languageService'>('typescript/languageService')
-          const source = file && tsService?.getProgram()?.getSourceFile(file)
-          if (!source || !isClassMethodNameAt(source, offset)) return definitions
+          const sourceText = file && tsService?.getProgram()?.getSourceFile(file)?.getText?.()
+          if (!sourceText || !isClassMethodNameAt(sourceText, offset)) return definitions
 
           // IDEA turns a definition at the caret into an LSP-only usages target.
           // Native Qin PSI already owns references to this method.
@@ -41,13 +41,12 @@ export function withQinIdeaNativeMethodNavigation(plugin: LanguageServicePlugin)
   }
 }
 
-function isClassMethodNameAt(source: ts.SourceFile, offset: number): boolean {
-  for (const statement of source.statements) {
-    if (!ts.isClassDeclaration(statement) || !statement.name
-      || offset < statement.getStart(source) || offset >= statement.end) continue
-    return statement.members.some(member => ts.isMethodDeclaration(member) && ts.isIdentifier(member.name)
-      && member.body && !member.typeParameters && !member.questionToken
-      && member.name.getStart(source) <= offset && offset < member.name.end)
+function isClassMethodNameAt(source: string, offset: number): boolean {
+  const { classes } = collectClassesAndInterfaces(source)
+  for (const cls of classes) {
+    if (offset < cls.start || offset >= cls.end) continue
+    return cls.members.some(member => member.kind === 'method'
+      && member.selectionStart <= offset && offset < member.selectionEnd)
   }
   return false
 }

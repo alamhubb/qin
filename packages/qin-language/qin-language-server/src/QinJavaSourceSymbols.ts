@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import { collectModuleSpecifiers } from './QinModuleSpecifiers'
 import { URI } from 'vscode-uri'
 import { readJavaEntities, type QinJavaEntities } from './QinGeneratedParserProbe'
 
@@ -52,18 +52,12 @@ export function buildJavaSourceSymbolDts(sourceUri: URI, qinSource: string): str
 }
 
 function collectImportedJavaModules(source: string): Set<string> {
-  const sourceFile = ts.createSourceFile('source.qin', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const modules = new Set<string>()
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
-      const specifier = node.moduleSpecifier.text
-      if (specifier.startsWith('java:')) {
-        modules.add(specifier)
-      }
+  for (const specifier of collectModuleSpecifiers(source)) {
+    if (specifier.text.startsWith('java:')) {
+      modules.add(specifier.text)
     }
-    ts.forEachChild(node, visit)
   }
-  ts.forEachChild(sourceFile, visit)
   return modules
 }
 

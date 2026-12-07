@@ -1,7 +1,7 @@
 import type { LanguageServicePlugin } from '@volar/language-service'
 import { readCstChildren, readCstName, readCstValue, readTokenStart, readTokenEnd } from './QinCst'
 import path from 'node:path'
-import ts from 'typescript'
+import { collectClassesAndInterfaces, LightTokenKind, scanLightTokens, type LightIdentifierSpan } from './QinTsLightSyntax'
 import {
   type CodeAction,
   CodeActionKind,
@@ -165,43 +165,23 @@ export const QinLanguageServicePlugin: LanguageServicePlugin = {
 
 export function provideSourceImplementations(document: TextDocument, position: Position, targetUri: string): LocationLink[] {
   const source = document.getText()
-  const sourceFile = ts.createSourceFile(document.uri, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const { interfaces, classes } = collectClassesAndInterfaces(source)
   const offset = document.offsetAt(position)
-  const interfaceName = findInterfaceNameAtOffset(sourceFile, offset)
-    ?? findInterfaceNameByText(sourceFile, readWordAtOffset(source, offset))
+  const interfaceName = interfaces.find(iface => offset >= iface.name.start && offset <= iface.name.end)?.name
+    ?? (() => {
+      const word = readWordAtOffset(source, offset)
+      return word ? interfaces.find(iface => iface.name.text === word)?.name : undefined
+    })()
   if (!interfaceName) {
     return []
   }
   const links: LocationLink[] = []
-  const visit = (node: ts.Node) => {
-    if (ts.isClassDeclaration(node)
-        && node.name
-        && classImplementsInterface(node, interfaceName.text)) {
-      links.push(createLocationLink(document, targetUri, node, node.name, interfaceName))
+  for (const cls of classes) {
+    if (cls.implementsNames.includes(interfaceName.text)) {
+      links.push(createLocationLink(document, targetUri, cls, cls.name, interfaceName))
     }
-    ts.forEachChild(node, visit)
   }
-  ts.forEachChild(sourceFile, visit)
   return links
-}
-
-function findInterfaceNameByText(sourceFile: ts.SourceFile, name: string | undefined): ts.Identifier | undefined {
-  if (!name) {
-    return
-  }
-  let found: ts.Identifier | undefined
-  const visit = (node: ts.Node) => {
-    if (found) {
-      return
-    }
-    if (ts.isInterfaceDeclaration(node) && node.name.text === name) {
-      found = node.name
-      return
-    }
-    ts.forEachChild(node, visit)
-  }
-  ts.forEachChild(sourceFile, visit)
-  return found
 }
 
 function readWordAtOffset(source: string, offset: number): string | undefined {
@@ -219,47 +199,18 @@ function readWordAtOffset(source: string, offset: number): string | undefined {
   return end > start ? source.slice(start, end) : undefined
 }
 
-function findInterfaceNameAtOffset(sourceFile: ts.SourceFile, offset: number): ts.Identifier | undefined {
-  let found: ts.Identifier | undefined
-  const visit = (node: ts.Node) => {
-    if (found) {
-      return
-    }
-    if (ts.isInterfaceDeclaration(node)
-        && offset >= node.name.getStart(sourceFile)
-        && offset <= node.name.getEnd()) {
-      found = node.name
-      return
-    }
-    ts.forEachChild(node, visit)
-  }
-  ts.forEachChild(sourceFile, visit)
-  return found
-}
-
-function classImplementsInterface(node: ts.ClassDeclaration, interfaceName: string): boolean {
-  return node.heritageClauses?.some(clause =>
-    clause.token === ts.SyntaxKind.ImplementsKeyword
-    && clause.types.some(type => type.expression.getText() === interfaceName)
-  ) === true
-}
-
 function createLocationLink(
   document: TextDocument,
   targetUri: string,
-  targetNode: ts.Node,
-  targetName: ts.Node,
-  originName: ts.Node,
+  targetNode: { start: number; end: number },
+  targetName: LightIdentifierSpan,
+  originName: LightIdentifierSpan,
 ): LocationLink {
-  const targetStart = targetNode.getStart()
-  const targetEnd = targetNode.getEnd()
-  const targetNameStart = targetName.getStart()
-  const targetNameEnd = targetName.getEnd()
   return {
     targetUri,
-    targetRange: createRange(document, targetStart, targetEnd),
-    targetSelectionRange: createRange(document, targetNameStart, targetNameEnd),
-    originSelectionRange: createRange(document, originName.getStart(), originName.getEnd()),
+    targetRange: createRange(document, targetNode.start, targetNode.end),
+    targetSelectionRange: createRange(document, targetName.start, targetName.end),
+    originSelectionRange: createRange(document, originName.start, originName.end),
   }
 }
 
@@ -556,17 +507,10 @@ function collectIdentifierRanges(source: string, name: string): SourceIdentifier
 
 function collectAllIdentifierRanges(source: string): SourceIdentifierRange[] {
   const identifiers: SourceIdentifierRange[] = []
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source)
-  let token = scanner.scan()
-  while (token !== ts.SyntaxKind.EndOfFileToken) {
-    if (token === ts.SyntaxKind.Identifier) {
-      identifiers.push({
-        text: scanner.getTokenText(),
-        start: scanner.getTokenPos(),
-        end: scanner.getTextPos(),
-      })
+  for (const tok of scanLightTokens(source)) {
+    if (tok.kind === LightTokenKind.Identifier) {
+      identifiers.push({ text: tok.text, start: tok.start, end: tok.end })
     }
-    token = scanner.scan()
   }
   return identifiers
 }

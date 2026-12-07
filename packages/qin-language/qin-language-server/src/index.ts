@@ -1,6 +1,9 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   createConnection,
   createServer,
+  createSimpleProject,
   createTypeScriptProject,
   loadTsdkByPath,
 } from '@volar/language-server/node'
@@ -38,39 +41,48 @@ connection.onInitialize((params) => {
   logToFile('Initialization options: ' + JSON.stringify(params.initializationOptions))
 
   const tsdkPath = params.initializationOptions?.typescript?.tsdk ?? process.env.QIN_LSP_TYPESCRIPT_TSDK
-  if (!tsdkPath) {
-    throw new Error('Qin language server requires initializationOptions.typescript.tsdk or QIN_LSP_TYPESCRIPT_TSDK')
-  }
+  const hasLegacyTsSdk = Boolean(tsdkPath && fs.existsSync(path.join(tsdkPath, 'typescript.js')))
   const languageServerMetadata = resolveLanguageServerMetadata(params.initializationOptions)
   const sourceExtension = extensionWithoutDot(languageServerMetadata.sourceExtension)
   const ideaNativeMethodNavigation = params.initializationOptions?.qin?.ideaNativeMethodNavigation === true
   logToFile('Language server metadata: ' + JSON.stringify(languageServerMetadata))
 
-  const tsdk = loadTsdkByPath(tsdkPath, params.locale)
   const languagePlugins = [QinLanguagePlugin(languageServerMetadata)]
-  const languageServicePlugins = [
-    QinLanguageServicePlugin,
-    ...withTypeScriptDeclarationProvider(withoutTypeScriptDocumentSymbols(createTypeScriptServices(tsdk.typescript, {
-      disableAutoImportCache: true,
-      isValidationEnabled(document) {
-        return document.languageId !== 'qin' && !isQinDocumentUri(document.uri, sourceExtension)
-      },
-    })))
-      .map(plugin => ideaNativeMethodNavigation ? withQinIdeaNativeMethodNavigation(plugin) : plugin)
-      .map(withQinObjectSemanticTokens)
-      .map(plugin => withQinSourceImplementationProvider(plugin, sourceExtension))
-      .map(withoutTypeScriptJavaVersionCompletion)
-      .map(withCompletionLogging),
-  ]
-  const tsProject = createTypeScriptProject(
-    tsdk.typescript,
-    tsdk.diagnosticMessages,
-    () => ({
-      languagePlugins,
-    })
-  )
+  let project: ReturnType<typeof createSimpleProject> | ReturnType<typeof createTypeScriptProject>
+  let languageServicePlugins: LanguageServicePlugin[]
+  if (hasLegacyTsSdk && tsdkPath && process.env.QIN_LSP_TS7_NATIVE !== '1') {
+    const tsdk = loadTsdkByPath(tsdkPath, params.locale)
+    languageServicePlugins = [
+      QinLanguageServicePlugin,
+      ...withTypeScriptDeclarationProvider(withoutTypeScriptDocumentSymbols(createTypeScriptServices(tsdk.typescript, {
+        disableAutoImportCache: true,
+        isValidationEnabled(document) {
+          return document.languageId !== 'qin' && !isQinDocumentUri(document.uri, sourceExtension)
+        },
+      })))
+        .map(plugin => ideaNativeMethodNavigation ? withQinIdeaNativeMethodNavigation(plugin) : plugin)
+        .map(withQinObjectSemanticTokens)
+        .map(plugin => withQinSourceImplementationProvider(plugin, sourceExtension))
+        .map(withoutTypeScriptJavaVersionCompletion)
+        .map(withCompletionLogging),
+    ]
+    project = createTypeScriptProject(
+      tsdk.typescript,
+      tsdk.diagnosticMessages,
+      () => ({
+        languagePlugins,
+      })
+    )
+  } else {
+    logToFile('Running in TypeScript 7 native mode (no legacy typescript.js; pair with tsgo contentMappers / QinContentMapperMain)')
+    languageServicePlugins = [
+      QinLanguageServicePlugin,
+    ].map(plugin => withQinSourceImplementationProvider(plugin, sourceExtension))
+      .map(withCompletionLogging)
+    project = createSimpleProject(languagePlugins)
+  }
 
-  const result = withQinCompletionTriggerCharacters(server.initialize(params, tsProject, [...languageServicePlugins]))
+  const result = withQinCompletionTriggerCharacters(server.initialize(params, project, [...languageServicePlugins]))
   logToFile('=== Qin Language Server Initialized ===')
   return result
 })

@@ -6,7 +6,6 @@ import {
 } from '@volar/language-core'
 import { readCstChildren, readCstName, readCstValue, readTokenStart, readTokenEnd } from './QinCst'
 import type { TypeScriptExtraServiceScript } from '@volar/typescript'
-import ts, { type IScriptSnapshot } from 'typescript'
 import { URI } from 'vscode-uri'
 import type { LanguageServerMetadata } from './LanguageServerMetadata'
 import { extensionWithoutDot } from './LanguageServerMetadata'
@@ -14,6 +13,13 @@ import { buildJavaSourceSymbolDts } from './QinJavaSourceSymbols'
 import { parseGeneratedQinSource, probeGeneratedQinParser } from './QinGeneratedParserProbe'
 import { logToFile } from './logutil'
 import { javaImportVersionRanges } from './QinModuleSpecifiers'
+import { LightTokenKind, scanLightTokens } from './QinTsLightSyntax'
+
+interface IScriptSnapshot {
+  getText(start: number, end: number): string
+  getLength(): number
+  getChangeRange(oldSnapshot: IScriptSnapshot): { span: { start: number; length: number }; newLength: number } | undefined
+}
 
 const ScriptKind = {
   Deferred: 0,
@@ -553,21 +559,16 @@ function createTransformErrorResult(source: string, message: string): QinLowerin
 
 function collectDanglingMemberAccessOffsets(source: string): number[] {
   const offsets: number[] = []
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, source)
-  let token = scanner.scan()
-  while (token !== ts.SyntaxKind.EndOfFileToken) {
-    const tokenEnd = scanner.getTextPos()
-    if (token !== ts.SyntaxKind.DotToken) {
-      token = scanner.scan()
-      continue
+  const tokens = scanLightTokens(source)
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token.kind !== LightTokenKind.Dot) continue
+    const nextToken = i + 1 < tokens.length ? tokens[i + 1] : undefined
+    const nextTokenStart = nextToken ? nextToken.start : source.length
+    const gap = source.slice(token.end, nextTokenStart)
+    if (!nextToken || containsLineTerminator(gap)) {
+      offsets.push(token.end)
     }
-    const nextToken = scanner.scan()
-    const nextTokenStart = nextToken === ts.SyntaxKind.EndOfFileToken ? source.length : scanner.getTokenPos()
-    const gap = source.slice(tokenEnd, nextTokenStart)
-    if (nextToken === ts.SyntaxKind.EndOfFileToken || containsLineTerminator(gap)) {
-      offsets.push(tokenEnd)
-    }
-    token = nextToken
   }
   return offsets
 }

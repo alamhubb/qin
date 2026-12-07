@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "vite": "^5.4.11",
-    "typescript": "^5.0.0"
+    "typescript": "^7.0.2"
   },
   "keywords": [
     "qin",
